@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "674609073282",
+    "project_id": "singular-server-510919-j6",
+    "storage_bucket": "singular-server-510919-j6.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:674609073282:android:b317e8ed202574c309f89b",
+        "android_client_info": {
+          "package_name": "com.svstraders.mobileinvoice"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "674609073282-deqm6p91pri2sogt6h3nkglkvtqosuui.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.svstraders.mobileinvoice",
+            "certificate_hash": "c2a307e94bb5a4a3d502f5df70ed910f1a4ec916"
+          }
+        },
+        {
+          "client_id": "674609073282-bee1l5pprgs4eu662vsgvlt7s6vlq9pe.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCF0CfnUdGe2yhp6Tv_7ke9cdLjF8bOsgo"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "674609073282-bee1l5pprgs4eu662vsgvlt7s6vlq9pe.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

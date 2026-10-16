@@ -1,0 +1,94 @@
+/* Alternative B: classic white ledger with restrained green accents. */
+body:has(#ledgerStatementView) { background: #f3f6f5 !important; }
+#ledgerStatementView {
+  width: min(100% - 20px, 600px) !important; max-width: 600px !important; margin: 10px auto 28px !important;
+  padding: 0 0 94px !important; overflow: hidden !important; border: 1px solid #e0e7e3 !important;
+  border-radius: 18px !important; background: #fff !important; color: #283c36 !important;
+  box-shadow: 0 6px 22px #233c3210 !important; font-family: Inter, "Segoe UI", Arial, sans-serif !important;
+}
+#ledgerStatementView, #ledgerStatementView * { box-sizing: border-box !important; }
+#ledgerStatementView .statement-header {
+  display: grid !important; grid-template-columns: minmax(0,1fr) !important; gap: 12px !important;
+  padding: 14px 15px 15px !important; color: #243b34 !important; background: #fff !important;
+  border-radius: 0 !important; border-bottom: 1px solid #e8eeeb !important; box-shadow: none !important;
+}
+#ledgerStatementView .statement-contact { display: grid !important; grid-template-columns: 38px 48px minmax(0,1fr) 38px !important; gap: 9px !important; align-items: center !important; }
+#ledgerStatementView .statement-contact > button:first-child, #ledgerStatementView #statementCall {
+  display: grid !important; place-items: center !important; width: 38px !important; height: 38px !important; margin: 0 !important; padding: 8px !important;
+  border: 1px solid #dfe8e3 !important; border-radius: 11px !important; background: #f8faf9 !important; color: #315d4d !important; box-shadow: none !important;
+}
+#ledgerStatementView .statement-contact > button:first-child svg, #ledgerStatementView #statementCall svg { width: 21px !important; height: 21px !important; fill: none !important; stroke: currentColor !important; stroke-width: 1.8 !important; stroke-linecap: round !important; stroke-linejoin: round !important; }
+#ledgerStatementView #statementAvatar { display: grid !important; place-items: center !important; width: 48px !important; height: 48px !important; border: 1px solid #d5e8dd !important; border-radius: 50% !important; background: #eaf5ef !important; color: #28624b !important; font-size: 15px !important; font-weight: 800 !important; }
+#ledgerStatementView .statement-contact > div { display: grid !important; gap: 3px !important; min-width: 0 !important; }
+#ledgerStatementView #statementName { overflow: hidden !important; color: #263b34 !important; font-size: 16px !important; font-weight: 740 !important; text-overflow: ellipsis !important; white-space: nowrap !important; }
+#ledgerStatementView #statementPartyType { color: #718078 !important; font-size: 11px !important; }
+#ledgerStatementView #statementViewSettings { justify-self: start !important; margin: 3px 0 0 !important; padding: 3px 0 !important; border: 0 !important; background: transparent !important; color: #24704f !important; font-size: 11px !important; font-weight: 650 !important; box-shadow: none !important; }
+#ledgerStatementView #statementPhone { color: #68766f !important; font-size: 11px !important; }
+#ledgerStatementView .statement-balance { display: flex !important; align-items: center !important; justify-content: space-between !important; gap: 10px !important; min-height: 70px !important; margin: 0 !important; padding: 13px 15px !important; border: 1px solid #dcebe2 !important; border-radius: 14px !important; background: #f1f8f4 !important; color: #65756d !important; box-shadow: none !important; }
+#ledgerStatementView #statementBalanceLabel { font-size: 12px !important; font-weight: 600 !important; }
+#ledgerStatementView #statementBalance { color: #a2334b !important; font-size: 21px !important; font-weight: 760 !important; }
+#ledgerStatementView .statement-reminder { display: flex !important; align-items: center !important; justify-content: space-between !important; gap: 9px !important; margin: 0 !important; padding: 10px 12px !important; border: 1px solid #e7ece9 !important; border-radius: 12px !important; background: #fff !important; color: #43574e !important; font-size: 11px !important; font-weight: 650 !important; }
+#ledgerStatementView .statement-reminder input { width: 145px !important; max-width: 52% !important; min-height: 33px !important; margin: 0 !important; padding: 6px 8px !important; border: 1px solid #dfe7e2 !important; border-radius: 9px !important; background: #fff !important; color: #344b40 !important; font-size: 11px !important; }
+#statementReminderHint { margin: -6px 2px 0 !important; color: #748178 !important; font-size: 10px !important; }
+#ledgerStatementView .statement-tools { display: grid !important; grid-template-columns: repeat(3,minmax(0,1fr)) !important; gap: 8px !important; padding: 12px !important; border: 0 !important; border-bottom: 1px solid #e9eeeb !important; background: #fff !important; }
+#ledgerStatementView .statement-tools button, #ledgerStatementView .statement-tools a { display: flex !important; flex-direction: column !important; align-items: center !important; justify-content: center !important; gap: 6px !important; min-width: 0 !important; min-height: 72px !important; margin: 0 !important; padding: 8px 4px !important; border: 1px solid #e4ebe7 !important; border-radius: 13px !important; background: #fff !important; color: #315f4c !important; text-decoration: none !important; box-shadow: none !important; font-size: 10px !important; font-weight: 650 !important; }
+#ledgerStatementView .statement-tools .statement-action-icon { width: 22px !important; height: 22px !important; fill: none !important; stroke: currentColor !important; stroke-width: 1.8 !important; stroke-linecap: round !important; stroke-linejoin: round !important; }
+#ledgerStatementView .statement-tools #statementShareWhatsApp { gap: 5px !important; border-color: #d7eadc !important; background: #f5faf6 !important; color: #21734b !important; }
+#ledgerStatementView .statement-tools #statementShareWhatsApp .statement-whatsapp-badge { display: grid !important; place-items: center !important; width: 38px !important; height: 38px !important; flex: 0 0 38px !important; border-radius: 50% !important; background: #25d366 !important; color: #fff !important; box-shadow: none !important; }
+#ledgerStatementView .statement-tools #statementShareWhatsApp .statement-whatsapp-icon { display: block !important; width: 23px !important; height: 23px !important; padding: 0 !important; border: 0 !important; background: transparent !important; fill: currentColor !important; stroke: none !important; }
+#ledgerStatementView .statement-tools #statementShareWhatsApp span:last-child { color: #236a47 !important; font-weight: 700 !important; }
+#ledgerStatementView .statement-options, #ledgerStatementView .statement-period { margin: 10px 12px 0 !important; overflow: hidden !important; border: 1px solid #e5ebe7 !important; border-radius: 12px !important; background: #fff !important; box-shadow: none !important; }
+#ledgerStatementView .statement-options > summary, #ledgerStatementView .statement-period > summary { min-height: 44px !important; padding: 13px 13px !important; color: #315f4c !important; font-size: 12px !important; font-weight: 700 !important; }
+#ledgerStatementView .statement-options > summary { font-size: 0 !important; }
+#ledgerStatementView .statement-options > summary::before { content: "⌕" !important; margin-right: 7px !important; color: #347c5d !important; font-size: 18px !important; vertical-align: -1px !important; }
+#ledgerStatementView .statement-options > summary::after { content: "Search, filters & export" !important; color: #315f4c !important; font-size: 12px !important; }
+#ledgerStatementView .statement-contact > button:first-child { font-size: 18px !important; }
+#ledgerStatementView .statement-options > .grid, #ledgerStatementView .statement-period > .grid { display: grid !important; grid-template-columns: repeat(2,minmax(0,1fr)) !important; gap: 9px !important; padding: 0 12px 12px !important; }
+#ledgerStatementView .statement-options label, #ledgerStatementView .statement-period label { color: #63756b !important; font-size: 10px !important; font-weight: 650 !important; }
+#ledgerStatementView .statement-options input, #ledgerStatementView .statement-period input { min-height: 38px !important; margin-top: 4px !important; padding: 7px 8px !important; border: 1px solid #dfe7e2 !important; border-radius: 9px !important; background: #fff !important; color: #344b40 !important; font-size: 11px !important; }
+#ledgerStatementView .statement-options button { min-height: 36px !important; margin: 0 12px 12px !important; padding: 7px 10px !important; border: 0 !important; border-radius: 9px !important; background: #edf5f0 !important; color: #286448 !important; font-size: 11px !important; font-weight: 700 !important; }
+#ledgerStatementView .statement-columns { display: grid !important; grid-template-columns: minmax(0,1fr) 82px 82px !important; gap: 6px !important; margin: 13px 12px 0 !important; padding: 11px 10px !important; border: 1px solid #e4ebe7 !important; border-bottom: 0 !important; border-radius: 12px 12px 0 0 !important; background: #f4f7f5 !important; color: #65756c !important; font-size: 9px !important; font-weight: 750 !important; letter-spacing: .03em !important; }
+#ledgerStatementView .statement-columns span:nth-child(2) { color: #a13c56 !important; } #ledgerStatementView .statement-columns span:nth-child(3) { color: #287851 !important; }
+#statementEntries { padding: 0 12px 14px !important; background: #fff !important; }
+#statementEntries > p:not(.statement-date) { margin: 0 !important; padding: 22px 10px !important; color: #758179 !important; text-align: center !important; }
+#statementEntries .statement-date { margin: 0 !important; padding: 13px 8px 7px !important; color: #758179 !important; font-size: 10px !important; text-align: center !important; }
+#statementEntries .statement-entry { display: grid !important; grid-template-columns: minmax(0,1fr) 82px 82px !important; gap: 0 !important; margin: 0 0 8px !important; overflow: hidden !important; border: 1px solid #e4ebe7 !important; border-radius: 12px !important; background: #fff !important; box-shadow: none !important; }
+#statementEntries .statement-entry-info { min-width: 0 !important; padding: 12px 8px 12px 11px !important; color: #344a40 !important; font-size: 11px !important; }
+#statementEntries .statement-entry-info strong { display: block !important; margin-top: 5px !important; color: #607269 !important; font-size: 10px !important; }
+#statementEntries .statement-entry-info small { display: block !important; margin-top: 3px !important; color: #829087 !important; font-size: 9px !important; overflow-wrap: anywhere !important; }
+#statementEntries .statement-entry-amount { display: flex !important; align-items: flex-start !important; justify-content: center !important; padding: 13px 3px !important; font-size: 10px !important; font-weight: 700 !important; overflow-wrap: anywhere !important; }
+#statementEntries .statement-entry-amount.gave { background: #fff7f7 !important; color: #9d344d !important; }
+#statementEntries .statement-entry-amount.got { background: #f4faf6 !important; color: #287851 !important; }
+#statementEntries .statement-entry-actions { display: none !important; flex-wrap: wrap !important; gap: 5px !important; margin-top: 8px !important; }
+#statementEntries .statement-entry.selected .statement-entry-actions { display: flex !important; }
+#statementEntries .statement-entry-actions button { min-height: 28px !important; margin: 0 !important; padding: 4px 7px !important; border: 1px solid #dfe8e2 !important; border-radius: 8px !important; background: #f8faf9 !important; color: #315f4c !important; font-size: 9px !important; box-shadow: none !important; }
+#ledgerStatementView .statement-bottom { position: fixed !important; left: 50% !important; bottom: max(9px, env(safe-area-inset-bottom)) !important; transform: translateX(-50%) !important; z-index: 20 !important; display: grid !important; grid-template-columns: 1fr 1fr !important; gap: 8px !important; width: min(560px, calc(100% - 20px)) !important; margin: 0 !important; padding: 8px !important; border: 1px solid #e1e8e4 !important; border-radius: 15px !important; background: #ffffffed !important; box-shadow: 0 5px 18px #17382e1a !important; backdrop-filter: blur(8px) !important; }
+#ledgerStatementView .statement-bottom button { min-height: 43px !important; margin: 0 !important; border: 0 !important; border-radius: 10px !important; background: #286448 !important; color: #fff !important; font-size: 11px !important; font-weight: 700 !important; box-shadow: none !important; }
+#ledgerStatementView .statement-bottom button:last-child { background: #178354 !important; }
+@media(max-width:390px) {
+  #ledgerStatementView { width: calc(100% - 12px) !important; margin: 6px auto 20px !important; border-radius: 15px !important; }
+  #ledgerStatementView .statement-header { padding: 12px 10px !important; gap: 9px !important; }
+  #ledgerStatementView .statement-contact { grid-template-columns: 34px 42px minmax(0,1fr) 34px !important; gap: 7px !important; }
+  #ledgerStatementView .statement-contact > button:first-child, #ledgerStatementView #statementCall { width: 34px !important; height: 34px !important; padding: 6px !important; }
+  #ledgerStatementView #statementAvatar { width: 42px !important; height: 42px !important; }
+  #ledgerStatementView #statementName { font-size: 14px !important; }
+  #ledgerStatementView .statement-balance { min-height: 62px !important; padding: 11px !important; }
+  #ledgerStatementView #statementBalance { font-size: 19px !important; }
+  #ledgerStatementView .statement-tools { gap: 5px !important; padding: 9px 7px !important; }
+  #ledgerStatementView .statement-tools button, #ledgerStatementView .statement-tools a { min-height: 68px !important; font-size: 9px !important; }
+  #ledgerStatementView .statement-tools #statementShareWhatsApp .statement-whatsapp-badge { width: 35px !important; height: 35px !important; flex-basis: 35px !important; }
+  #statementEntries .statement-entry, #ledgerStatementView .statement-columns { grid-template-columns: minmax(0,1fr) 68px 68px !important; }
+  #statementEntries .statement-entry-info { padding-left: 8px !important; }
+}
+@media print {
+  #ledgerStatementView { width: 100% !important; max-width: none !important; margin: 0 !important; padding: 0 !important; border: 0 !important; box-shadow: none !important; }
+  #ledgerStatementView .statement-tools, #ledgerStatementView .statement-bottom, #ledgerStatementView .statement-reminder, #ledgerStatementView .statement-options, #statementReminderHint, #statementCall { display: none !important; }
+  #statementEntries { padding-bottom: 0 !important; }
+  #statementEntries .statement-entry { break-inside: avoid !important; }
+}
+/* WhatsApp uses the same restrained treatment as the other statement actions. */
+#ledgerStatementView .statement-tools #statementShareWhatsApp .statement-whatsapp-badge {
+  background: #e8f4ec !important; color: #315f4c !important;
+  border: 1px solid #d7e8dc !important; box-shadow: none !important;
+}
+#ledgerStatementView .statement-tools #statementShareWhatsApp .statement-whatsapp-icon path { fill: currentColor !important; }

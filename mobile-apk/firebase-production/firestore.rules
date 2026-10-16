@@ -1,0 +1,66 @@
+rules_version = '2';
+service cloud.firestore {
+ match /databases/{database}/documents {
+  function verified(){return request.auth != null && request.auth.token.email_verified == true;}
+  function admin(){return verified() && request.auth.token.email == 'dattusamudrala@gmail.com' && exists(/databases/$(database)/documents/users/$(request.auth.uid)) && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.enabled == true;}
+  function enabled(uid){return exists(/databases/$(database)/documents/users/$(uid)) && get(/databases/$(database)/documents/users/$(uid)).data.enabled == true;}
+  function owner(uid){return verified() && request.auth.uid == uid && enabled(uid);}
+  function validProfile(d,uid){return d.keys().hasOnly(['uid','email','displayName','enabled','createdAt','lastSignInAt','updatedAt']) && d.keys().hasAll(['uid','email','displayName','enabled','createdAt','lastSignInAt','updatedAt']) && d.uid == uid && d.email is string && d.email.size()<=320 && d.displayName is string && d.displayName.size()<=120 && d.enabled is bool && d.createdAt is timestamp && d.lastSignInAt is timestamp && d.lastSignInAt <= request.time && d.updatedAt == request.time;}
+  match /users/{uid}{
+   allow get: if verified() && (request.auth.uid == uid || admin());
+   allow list: if admin() && request.query.limit != null && request.query.limit <= 500;
+   allow create: if verified() && validProfile(request.resource.data,uid) && request.resource.data.createdAt == request.time && ((request.auth.uid == uid && request.resource.data.email == request.auth.token.email && request.resource.data.enabled == true && request.resource.data.lastSignInAt == request.time) || (admin() && request.auth.uid != uid && request.resource.data.enabled == false));
+   allow update: if verified() && validProfile(request.resource.data,uid) && request.resource.data.uid == resource.data.uid && request.resource.data.createdAt == resource.data.createdAt && ((request.auth.uid == uid && resource.data.enabled == true && request.resource.data.enabled == resource.data.enabled && request.resource.data.email == request.auth.token.email && request.resource.data.lastSignInAt == request.time) || (admin() && request.auth.uid != uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['enabled','updatedAt'])));
+   allow delete: if false;
+  }
+  function validAccess(d){return d.keys().hasOnly(['enabled','updatedAt']) && d.keys().hasAll(['enabled','updatedAt']) && d.enabled is bool && d.updatedAt == request.time;}
+  function validTable(d,uid,id){
+   return d.keys().hasOnly(['ownerUid','table','rowsJson','revision','updatedAt','chunkCount']) && d.keys().hasAll(['ownerUid','table','rowsJson','revision','updatedAt']) &&
+    d.ownerUid is string && d.ownerUid == uid && d.table is string && d.table in ['InvoiceData','Customers','Ledger','Ledger Parties','Bills','Settings'] &&
+    (id == d.table || (id == 'Ledger_Parties' && d.table == 'Ledger Parties')) && (!('chunkCount' in d) || (d.chunkCount is int && d.chunkCount >= 0 && d.chunkCount <= 400)) && d.rowsJson is string && d.rowsJson.size() <= 800000 &&
+    d.rowsJson.matches('^\\[.*\\]$') && d.revision is int && d.revision > 0 && d.revision <= 9000000000 && d.updatedAt is timestamp && d.updatedAt == request.time;
+  }
+  match /access/{uid}{
+   allow get: if verified() && (request.auth.uid == uid || admin());
+   allow list: if admin();
+   allow create, update: if admin() && request.auth.uid != uid && validAccess(request.resource.data);
+   allow delete: if false;
+  }
+  match /users/{uid}/tables/{id}{
+   allow get: if owner(uid);
+   allow list: if false;
+   allow create: if owner(uid) && validTable(request.resource.data,uid,id) && request.resource.data.revision == 1;
+   allow update: if owner(uid) && validTable(request.resource.data,uid,id) && request.resource.data.ownerUid == resource.data.ownerUid && request.resource.data.table == resource.data.table && request.resource.data.revision == resource.data.revision + 1;
+   allow delete: if false;
+   match /chunks/{chunkId}{
+    allow get: if owner(uid);
+    allow list: if owner(uid) && request.query.limit != null && request.query.limit <= 400;
+    allow create,update: if owner(uid) && chunkId.matches('c(0|[1-9][0-9]?|[1-3][0-9]{2})') && validTable(request.resource.data,uid,id) &&
+      !('chunkCount' in request.resource.data) && request.resource.data.rowsJson.size() <= 80000 &&
+      int(chunkId.replace('c','')) < getAfter(/databases/$(database)/documents/users/$(uid)/tables/$(id)).data.chunkCount && getAfter(/databases/$(database)/documents/users/$(uid)/tables/$(id)).data.revision == request.resource.data.revision &&
+      getAfter(/databases/$(database)/documents/users/$(uid)/tables/$(id)).data.updatedAt == request.time;
+    allow delete: if owner(uid) && int(chunkId.replace('c','')) >= getAfter(/databases/$(database)/documents/users/$(uid)/tables/$(id)).data.chunkCount && getAfter(/databases/$(database)/documents/users/$(uid)/tables/$(id)).data.updatedAt == request.time;
+   }
+  }
+  function validCustomer(d){
+   return d.keys().hasOnly(['name','nameNormalized','address','cellNo','gstNumber','city','state','photoData','createdAt','updatedAt']) &&
+    d.keys().hasAll(['name','nameNormalized','address','cellNo','gstNumber','city','state','photoData','createdAt','updatedAt']) &&
+    d.name is string && d.name.size()>0 && d.name.size()<=120 && d.nameNormalized is string && d.nameNormalized.size()>0 && d.nameNormalized.size()<=120 &&
+    d.address is string && d.address.size()<=500 && d.cellNo is string && d.cellNo.size()<=32 && d.gstNumber is string && d.gstNumber.size()<=40 &&
+    d.city is string && d.city.size()<=100 && d.state is string && d.state.size()<=100 && d.photoData is string && d.photoData.size()<=45000 &&
+    (d.photoData == '' || d.photoData.matches('^data:image/jpeg;base64,[A-Za-z0-9+/=]+$')) && d.createdAt is timestamp && d.updatedAt == request.time;
+  }
+  match /users/{uid}/customers/{id}{
+   allow get,list: if owner(uid);
+   allow create: if owner(uid) && validCustomer(request.resource.data) && request.resource.data.createdAt == request.time;
+   allow update: if owner(uid) && validCustomer(request.resource.data) && request.resource.data.createdAt == resource.data.createdAt;
+   allow delete: if owner(uid);
+  }
+  match /users/{uid}/migration/{id}{
+   allow get: if owner(uid);
+   allow create: if owner(uid) && id == 'customers_v1' && request.resource.data.keys().hasOnly(['migratedAt']) && request.resource.data.migratedAt == request.time;
+   allow list,update,delete: if false;
+  }
+  match /{document=**}{allow read,write: if false;}
+ }
+}

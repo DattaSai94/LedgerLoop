@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">LedgerLoop</string>
+    <!-- Public OAuth audience ID; the API validates ID tokens against this value. -->
+    <string name="google_server_client_id">674609073282-tk3smdgl6cei2m9l2kkbo2guvute0bda.apps.googleusercontent.com</string>
+</resources>

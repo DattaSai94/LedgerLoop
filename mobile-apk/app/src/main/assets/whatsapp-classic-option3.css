@@ -1,0 +1,20 @@
+/* Classic WhatsApp badge, selected option 3. */
+#ledgerStatementView .statement-tools #statementShareWhatsApp {
+  background: #f3fbf5 !important;
+  border-color: #d5ecdc !important;
+  color: #147a45 !important;
+  border-radius: 17px !important;
+  gap: 8px !important;
+}
+#ledgerStatementView .statement-tools #statementShareWhatsApp .statement-whatsapp-badge {
+  width: 48px !important; height: 48px !important; display: grid !important; place-items: center !important;
+  flex: 0 0 48px !important; border-radius: 50% !important; background: #25d366 !important;
+  color: #fff !important; box-shadow: 0 3px 8px #159b5b30 !important;
+}
+#ledgerStatementView .statement-tools #statementShareWhatsApp .statement-whatsapp-icon {
+  display: block !important; width: 27px !important; height: 27px !important; padding: 0 !important;
+  border: 0 !important; background: transparent !important; fill: currentColor !important; stroke: none !important;
+}
+#ledgerStatementView .statement-tools #statementShareWhatsApp span:last-child {
+  color: #147a45 !important; font-weight: 750 !important;
+}

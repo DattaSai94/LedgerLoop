@@ -1,0 +1,1526 @@
+const INVOICE_DATA_SHEET_NAME = 'InvoiceData';
+const TEMPLATE_SHEET_NAME = 'InvoiceTemplate';
+function getTargetFolder_() { return DriveApp.getFolderById(mobileTenant_ ? mobileTenant_.folderId : '11mPdNWzfdEquMz4s2MbVdN6FxE-Uhtc4'); }
+// Test copy: Taxable Updated File - Invoice App Test
+const MASTER_TEMPLATE_ID = '1nDq-wLGH-6ptl3YPT7YH7xpFLaASrmv76TvOZ31YIqE';
+
+const C = { invoiceNumber: 1, invoiceDate: 2, clientName: 3, clientAddress1: 4,
+  cellNo: 5, gstNumber: 6, city: 7, state: 8, quantity: 9, rate: 10,
+  amount: 11, tax18: 12, totalValue: 13, fileName: 15, fileUrl: 16, documentType: 17,
+  nonTaxableAmount: 19, itemName: 22, hsnSac: 23, itemsJson: 25 };
+// Write only user-input cells; calculated amount/tax/total cells stay formula-driven in the template.
+const T = { invoiceNumber: 'D4', invoiceDate: 'F4', clientName: 'A10:C10',
+  clientAddress1: 'A11:C11', cellNo: 'A12:C12', gstNumber: 'A13:C13',
+  city: 'A14:C14', state: 'A15:C15', itemName: 'B18', hsnSac: 'C18', quantity: 'D18', rate: 'E18' };
+
+function doGet() {
+  return ContentService.createTextOutput(JSON.stringify({
+    ok: true,
+    service: 'LedgerLoop Mobile API'
+  })).setMimeType(ContentService.MimeType.JSON);
+}
+
+function getNextInvoiceNumber() {
+  const sheet = SpreadsheetApp.openById(tenantSpreadsheetId_()).getSheetByName(INVOICE_DATA_SHEET_NAME);
+  const rows = sheet.getLastRow() > 1 ? sheet.getRange(2, 1, sheet.getLastRow() - 1, C.documentType).getDisplayValues() : [];
+  const nums = rows.filter(r => !r[C.documentType - 1] || r[C.documentType - 1] === 'Tax Invoice')
+    .map(r => Number(r[C.invoiceNumber - 1])).filter(Number.isFinite);
+  const start = Number(getSettings().invoiceStartNumber) || 1;
+  return nums.length ? Math.max(start, Math.max.apply(null, nums) + 1) : start;
+}
+
+function getNextBillOfSupplyNumber() {
+  const sheet = SpreadsheetApp.openById(tenantSpreadsheetId_()).getSheetByName(INVOICE_DATA_SHEET_NAME);
+  const rows = sheet.getLastRow() > 1 ? sheet.getRange(2, 1, sheet.getLastRow() - 1, C.documentType).getDisplayValues() : [];
+  const nums = rows.filter(r => r[C.documentType - 1] === 'Bill of Supply')
+    .map(r => { const match = String(r[C.invoiceNumber - 1] || '').match(/(?:BOS-)?(\d+)/i); return match ? Number(match[1]) : NaN; })
+    .filter(Number.isFinite);
+  const next = nums.length ? Math.max.apply(null, nums) + 1 : 1;
+  return 'BOS-' + String(next).padStart(4, '0');
+}
+
+function getCustomers() {
+  const sheet = ensureCustomersSheet();
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return [];
+  return sheet.getRange(2, 1, lastRow - 1, 7).getDisplayValues().filter(r => r[0]).map(r => ({ name:r[0], address:r[1], cellNo:r[2], gstNumber:r[3], city:r[4], state:r[5], photoData:r[6] || '' }));
+}
+
+function ensureCustomersSheet() {
+  const ss = SpreadsheetApp.openById(tenantSpreadsheetId_());
+  let sheet = ss.getSheetByName('Customers');
+  if (!sheet) {
+    sheet = ss.insertSheet('Customers');
+    sheet.getRange(1, 1, 1, 7).setValues([['Customer Name','Address','Mobile','GSTIN','City','State','Profile Photo']]).setFontWeight('bold');
+    const source = ss.getSheetByName(INVOICE_DATA_SHEET_NAME);
+    if (source && source.getLastRow() > 1) {
+      const rows = source.getRange(2, 3, source.getLastRow() - 1, 6).getDisplayValues();
+      const seen = {};
+      const customers = rows.filter(r => r[0] && !seen[r[0].toLowerCase()] && (seen[r[0].toLowerCase()] = true));
+      if (customers.length) sheet.getRange(2, 1, customers.length, 6).setValues(customers);
+    }
+  }
+  if (sheet.getRange(1, 7).getDisplayValue() !== 'Profile Photo') sheet.getRange(1, 7).setValue('Profile Photo');
+  return sheet;
+}
+
+function saveCustomer(form) {
+  const name = String(form.clientName || '').trim();
+  if (!name) throw new Error('Customer name is required.');
+  const sheet = ensureCustomersSheet();
+  const names = sheet.getRange(2, 1, Math.max(sheet.getLastRow() - 1, 1), 1).getDisplayValues();
+  const existingIndex = names.findIndex(r => String(r[0]).trim().toLowerCase() === name.toLowerCase());
+  const previous = existingIndex >= 0 ? sheet.getRange(existingIndex + 2, 1, 1, 7).getDisplayValues()[0] : [];
+  const photoData = form.photoData === undefined ? (previous[6] || '') : String(form.photoData || '');
+  if (photoData && (!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(photoData) || photoData.length > 45000)) throw new Error('Contact photo is invalid or too large. Please select the contact again.');
+  const details = [name, form.clientAddress1 || '', form.cellNo || '', form.gstNumber || '', form.city || '', form.state || '', photoData];
+  if (existingIndex >= 0) sheet.getRange(existingIndex + 2, 1, 1, 7).setValues([details.map(safeFirestoreCell_)]);
+  else sheet.appendRow(details.map(safeFirestoreCell_));
+  return { name, updated: existingIndex >= 0 };
+}
+
+function deleteCustomer(name) {
+  const customerName = String(name || '').trim();
+  if (!customerName) throw new Error('Customer name is required.');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const sheet = ensureCustomersSheet();
+    const lastRow = sheet.getLastRow();
+    if (lastRow < 2) throw new Error('Customer not found. Refresh the customer list and try again.');
+    const rows = sheet.getRange(2, 1, lastRow - 1, 1).getDisplayValues();
+    const index = rows.findIndex(r => String(r[0]).trim().toLowerCase() === customerName.toLowerCase());
+    if (index < 0) throw new Error('Customer not found. Refresh the customer list and try again.');
+
+    // Deleting a saved customer must not be blocked by a ledger cleanup error.
+    // Remove the saved profile first; retain ledger transactions and best-effort
+    // hide/remove the matching Customer party afterwards.
+    sheet.deleteRow(index + 2);
+    let ledgerHistoryPreserved = false;
+    let ledgerPartyUpdated = false;
+    try {
+      const ledgerParty = listLedgerCustomers().find(p =>
+        String(p.name).trim().toLowerCase() === customerName.toLowerCase() &&
+        String(p.partyType || 'Customer').trim().toLowerCase() === 'customer');
+      if (ledgerParty) {
+        const result = deleteLedgerCustomer(customerName);
+        ledgerHistoryPreserved = !!(result && (result.hidden || result.preservedEntries));
+        ledgerPartyUpdated = !!(result && (result.deleted || result.hidden));
+      }
+    } catch (cleanupError) {
+      console.warn('Customer deleted, but ledger party cleanup failed: ' + cleanupError.message);
+    }
+    return { deleted: true, name: customerName, ledgerHistoryPreserved, ledgerPartyUpdated };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function listInvoices(filters) {
+  ensureInvoiceRecycleColumns_();
+  const sheet = SpreadsheetApp.openById(tenantSpreadsheetId_()).getSheetByName(INVOICE_DATA_SHEET_NAME);
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return [];
+  const range = sheet.getRange(2, 1, lastRow - 1, C.hsnSac);
+  const values = range.getValues();
+  const display = range.getDisplayValues();
+  const from = filters && filters.fromDate ? new Date(filters.fromDate + 'T00:00:00').getTime() : null;
+  const to = filters && filters.toDate ? new Date(filters.toDate + 'T23:59:59').getTime() : null;
+  const q = String((filters && filters.customer) || '').trim().toLowerCase();
+  return values.map((r, i) => {
+    const d = r[1] instanceof Date ? r[1] : new Date(r[1]);
+    return { invoiceNumber: r[0], date: display[i][1], dateMs: d.getTime(), clientName: r[2],
+      address: r[3], cellNo: r[4], gstNumber: r[5], city: r[6], state: r[7], quantity: r[8],
+      rate: r[9], amount: r[10], tax18: r[11], totalValue: r[12], fileName: r[14], fileUrl: r[15],
+      itemName: r[C.itemName - 1] || '', hsnSac: r[C.hsnSac - 1] || '',
+      documentType: r[16] || 'Tax Invoice', nonTaxableAmount: Number(r[18]) || 0, deleted: r[19] === true || String(r[19]).toLowerCase() === 'true' };
+  }).filter(x => x.invoiceNumber && !x.deleted && (!from || x.dateMs >= from) && (!to || x.dateMs <= to) && (!q || String(x.clientName).toLowerCase().includes(q)))
+     .filter(x => !filters || !filters.documentType || filters.documentType === 'All' || x.documentType === filters.documentType)
+    .reverse().map(x => { delete x.dateMs; return x; });
+}
+
+function ensureInvoiceRecycleColumns_() {
+  const sheet = SpreadsheetApp.openById(tenantSpreadsheetId_()).getSheetByName(INVOICE_DATA_SHEET_NAME);
+  if (!sheet) throw new Error('InvoiceData sheet was not found.');
+  const headers = sheet.getRange(1, 20, 1, 2).getDisplayValues()[0];
+  if (headers[0] !== 'Recycle Bin') sheet.getRange(1, 20).setValue('Recycle Bin');
+  if (headers[1] !== 'Deleted At') sheet.getRange(1, 21).setValue('Deleted At');
+  return sheet;
+}
+
+function listRecycleBin() {
+  const sheet = ensureInvoiceRecycleColumns_();
+  if (sheet.getLastRow() < 2) return [];
+  const values = sheet.getRange(2, 1, sheet.getLastRow() - 1, 21).getValues();
+  const display = sheet.getRange(2, 1, sheet.getLastRow() - 1, 21).getDisplayValues();
+  return values.map((row, i) => ({
+    invoiceNumber: row[0], date: display[i][1], clientName: row[2], totalValue: Number(row[12]) || 0,
+    documentType: row[16] || 'Tax Invoice', deletedAt: display[i][20] || '',
+    deleted: row[19] === true || String(row[19]).toLowerCase() === 'true'
+  })).filter(row => row.invoiceNumber && row.deleted).reverse().map(({ deleted, ...row }) => row);
+}
+
+function restoreInvoice(invoiceNumber, documentType) {
+  const sheet = ensureInvoiceRecycleColumns_();
+  const rows = sheet.getRange(2, 1, Math.max(sheet.getLastRow() - 1, 1), 21).getValues();
+  const index = rows.findIndex(row => String(row[0]).trim() === String(invoiceNumber).trim()
+    && (!documentType || String(row[16] || 'Tax Invoice') === String(documentType))
+    && (row[19] === true || String(row[19]).toLowerCase() === 'true'));
+  if (index < 0) throw new Error('Invoice not found in the Recycle Bin.');
+  sheet.getRange(index + 2, 20, 1, 2).setValues([[false, '']]);
+  return { restored: true, invoiceNumber, documentType: rows[index][16] || 'Tax Invoice' };
+}
+
+function permanentlyDeleteInvoice(invoiceNumber, documentType) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const sheet = ensureInvoiceRecycleColumns_();
+    const rows = sheet.getRange(2, 1, Math.max(sheet.getLastRow() - 1, 1), 21).getValues();
+    const index = rows.findIndex(row => String(row[0]).trim() === String(invoiceNumber).trim()
+      && (!documentType || String(row[16] || 'Tax Invoice') === String(documentType))
+      && (row[19] === true || String(row[19]).toLowerCase() === 'true'));
+    if (index < 0) return { deleted: true, permanent: true, alreadyDeleted: true, invoiceNumber, documentType: documentType || 'Tax Invoice' };
+    const fileUrl = String(rows[index][15] || ''), fileId = (fileUrl.match(/(?:\/d\/|[?&]id=)([-\w]+)/) || [])[1];
+    const deletedType = rows[index][16] || 'Tax Invoice';
+    let fileCleanupPending = false;
+    if (fileId) {
+      try { DriveApp.getFileById(fileId).setTrashed(true); }
+      catch (error) { fileCleanupPending = true; console.warn('PDF cleanup failed for recycled invoice: ' + error.message); }
+    }
+    sheet.deleteRow(index + 2);
+    return { deleted: true, permanent: true, invoiceNumber, documentType: deletedType, fileCleanupPending };
+  } finally { lock.releaseLock(); }
+}
+
+function exportInvoices(filters) {
+  const rows = listInvoices(filters);
+  const temp = SpreadsheetApp.create('Invoice Export ' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd_HHmm'));
+  const sheet = temp.getSheets()[0];
+  const headers = ['Document Type','Invoice Number','Invoice Date','Customer','Address','Mobile','GSTIN','City','State','Quantity','Rate','Taxable Amount','Non-taxable Amount','GST 18%','Total Value','PDF Link'];
+  sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+  if (rows.length) sheet.getRange(2, 1, rows.length, headers.length).setValues(rows.map(x => [x.documentType,x.invoiceNumber,x.date,x.clientName,x.address,x.cellNo,x.gstNumber,x.city,x.state,x.quantity,x.rate,x.amount,x.nonTaxableAmount,x.tax18,x.totalValue,x.fileUrl]));
+  sheet.getRange(1,1,1,headers.length).setFontWeight('bold');
+  SpreadsheetApp.flush();
+  const folder = getTargetFolder_();
+  const file = DriveApp.getFileById(temp.getId());
+  file.moveTo(folder);
+  const name = 'Invoice_Export_' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyyMMdd_HHmm') + '.xlsx';
+  const blob = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + temp.getId() + '/export?mimeType=application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() } }).getBlob().setName(name);
+  const saved = folder.createFile(blob);
+  file.setTrashed(true);
+  return { name, url: 'https://drive.google.com/file/d/' + saved.getId() + '/view', downloadUrl: 'https://drive.google.com/uc?export=download&id=' + saved.getId(), count: rows.length };
+}
+
+function getDashboard(filters) {
+  const fromDate = String((filters && filters.fromDate) || '').trim();
+  const toDate = String((filters && filters.toDate) || '').trim();
+  const datePattern = /^\d{4}-\d{2}-\d{2}$/;
+  const emptySummary = { count: 0, taxInvoiceCount: 0, billOfSupplyCount: 0, taxable: 0, cgst: 0, sgst: 0, igst: 0, taxInvoiceTotal: 0, billOfSupplyTotal: 0, total: 0 };
+  if (!datePattern.test(fromDate) || !datePattern.test(toDate) || fromDate > toDate) {
+    return { summary: emptySummary, months: [], needsDateRange: true };
+  }
+  const rows = listInvoices(filters || {});
+  const summary = Object.assign({}, emptySummary);
+  const months = {};
+  rows.forEach(x => {
+    const type = String(x.documentType || 'Tax Invoice').trim() === 'Bill of Supply' ? 'Bill of Supply' : 'Tax Invoice';
+    const amount = Number(x.amount) || 0;
+    const tax = type === 'Tax Invoice' ? Number(x.tax18) || 0 : 0;
+    const total = Number(x.totalValue) || 0;
+    const local = String(x.gstNumber || '').trim().startsWith('37');
+    summary.count++;
+    summary.total += total;
+    if (type === 'Bill of Supply') {
+      summary.billOfSupplyCount++;
+      summary.billOfSupplyTotal += total;
+    } else {
+      summary.taxInvoiceCount++;
+      summary.taxable += amount;
+      summary.taxInvoiceTotal += total;
+      if (local) { summary.cgst += tax / 2; summary.sgst += tax - tax / 2; }
+      else summary.igst += tax;
+    }
+    const parsedDate = new Date(x.date);
+    const key = isNaN(parsedDate.getTime()) ? 'Unknown' : Utilities.formatDate(parsedDate, Session.getScriptTimeZone(), 'yyyy-MM');
+    if (!months[key]) months[key] = { month: key, count: 0, taxInvoiceCount: 0, billOfSupplyCount: 0, taxable: 0, cgst: 0, sgst: 0, igst: 0, taxInvoiceTotal: 0, billOfSupplyTotal: 0, total: 0 };
+    const m = months[key];
+    m.count++;
+    m.total += total;
+    if (type === 'Bill of Supply') { m.billOfSupplyCount++; m.billOfSupplyTotal += total; }
+    else {
+      m.taxInvoiceCount++; m.taxable += amount; m.taxInvoiceTotal += total;
+      if (local) { m.cgst += tax / 2; m.sgst += tax - tax / 2; }
+      else m.igst += tax;
+    }
+  });
+  Object.keys(summary).forEach(k => { if (typeof summary[k] === 'number') summary[k] = Math.round(summary[k] * 100) / 100; });
+  return { summary, months: Object.keys(months).sort().reverse().map(k => { const m = months[k]; Object.keys(m).forEach(x => { if (typeof m[x] === 'number') m[x] = Math.round(m[x] * 100) / 100; }); return m; }) };
+}
+
+function getLedger(filters) {
+  const sheet = ensureLedgerSheet();
+  const requestedName = String((filters && filters.customer) || '').trim();
+  if (!requestedName) return { customer: '', summary: { entryCount: 0, openingBalance: 0, gave: 0, got: 0, closingBalance: 0, outstanding: 0 }, rows: [], needsCustomer: true };
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return { customer: requestedName, summary: { entryCount: 0, openingBalance: 0, gave: 0, got: 0, closingBalance: 0, outstanding: 0 }, rows: [] };
+  const range = sheet.getRange(2, 1, lastRow - 1, 10);
+  const values = range.getValues(), display = range.getDisplayValues();
+  const from = filters && filters.fromDate ? new Date(filters.fromDate + 'T00:00:00').getTime() : null;
+  const to = filters && filters.toDate ? new Date(filters.toDate + 'T23:59:59').getTime() : null;
+  const all = values.map((r, i) => {
+    const date = r[1] instanceof Date ? r[1] : new Date(r[1]);
+    return { entryId: r[0], date: display[i][1], dateInput: isNaN(date.getTime()) ? '' : Utilities.formatDate(date, Session.getScriptTimeZone(), 'yyyy-MM-dd'), dateMs: date.getTime(), customer: r[2], description: r[3],
+      debit: Number(r[4]) || 0, credit: Number(r[5]) || 0, reference: r[6] || '', paymentMode: r[8] || 'Cash', pictureUrl: r[9] || '' };
+  }).filter(r => r.entryId && String(r.customer).trim().toLowerCase() === requestedName.toLowerCase())
+    .sort((a, b) => a.dateMs - b.dateMs || String(a.entryId).localeCompare(String(b.entryId)));
+  let running = 0, openingBalance = 0, gave = 0, got = 0;
+  const filtered = [];
+  all.forEach(row => {
+    running += row.debit - row.credit;
+    row.balance = Math.round(running * 100) / 100;
+    if (from && row.dateMs < from) openingBalance += row.debit - row.credit;
+    if ((!from || row.dateMs >= from) && (!to || row.dateMs <= to)) {
+      gave += row.debit; got += row.credit; filtered.push(row);
+    }
+  });
+  const closingBalance = Math.round((openingBalance + gave - got) * 100) / 100;
+  filtered.forEach(r => delete r.dateMs);
+  return { customer: requestedName, summary: { entryCount: filtered.length, openingBalance: Math.round(openingBalance * 100) / 100,
+    gave: Math.round(gave * 100) / 100, got: Math.round(got * 100) / 100, closingBalance, outstanding: closingBalance }, rows: filtered };
+}
+
+function listLedgerCustomers() {
+  const sheet = ensureLedgerPartiesSheet();
+  if (sheet.getLastRow() < 2) return [];
+  return sheet.getRange(2, 1, sheet.getLastRow() - 1, 11).getDisplayValues().filter(r => r[0]).map(r => ({ name:r[0], mobile:r[1], notes:r[2], partyType:r[4] || 'Customer', address:r[5], gstNumber:r[6], city:r[7], state:r[8], photoData:r[9] || '', hidden:String(r[10]).toLowerCase() === 'true' }));
+}
+
+function getLedgerOverview(filters) {
+  filters = filters || {};
+  const parties = listLedgerCustomers();
+  const sheet = ensureLedgerSheet();
+  const entries = sheet.getLastRow() < 2 ? [] : sheet.getRange(2, 1, sheet.getLastRow() - 1, 8).getValues();
+  return ledgerOverviewFromRows_(parties, entries, filters);
+}
+function ledgerOverviewFromRows_(parties, entries, filters) {
+  filters = filters || {};
+  const totals = {};
+  const from = filters.fromDate || '', to = filters.toDate || '';
+  const active = {};
+  entries.forEach(r => { const key = String(r[2] || '').trim().toLowerCase(); const date = r[1] instanceof Date ? Utilities.formatDate(r[1], Session.getScriptTimeZone(), 'yyyy-MM-dd') : String(r[1]).slice(0,10); if ((!from || date >= from) && (!to || date <= to)) active[key] = true; if (to && date > to) return; if (!key) return; if (!totals[key]) totals[key] = { gave: 0, got: 0 }; totals[key].gave += Number(r[4]) || 0; totals[key].got += Number(r[5]) || 0; });
+  return parties.map(p => { const t = totals[p.name.toLowerCase()] || { gave: 0, got: 0 }; return { name: p.name, mobile: p.mobile, notes: p.notes, photoData: p.photoData || '', hidden:!!p.hidden, active: !!active[p.name.toLowerCase()], gave: Math.round(t.gave * 100) / 100, got: Math.round(t.got * 100) / 100, balance: Math.round((t.gave - t.got) * 100) / 100 }; });
+}
+
+function getLedgerSnapshot(filters) {
+  const parties = listLedgerCustomers(), sheet = ensureLedgerSheet();
+  const entries = sheet.getLastRow() < 2 ? [] : sheet.getRange(2,1,sheet.getLastRow()-1,8).getValues();
+  return { parties, overview: ledgerOverviewFromRows_(parties,entries,filters || {}), filters: filters || {} };
+}
+
+// A lightweight ledger balance snapshot returned with saves so the app can
+// refresh the book and party cards without two additional mobile API calls.
+function getLedgerSyncOverview_(filters) {
+  return getLedgerOverview(filters || {}).map(p => ({ name:p.name, gave:p.gave, got:p.got, balance:p.balance, active:p.active }));
+}
+
+function saveLedgerCustomer(form) {
+  const name = String(form.name || '').trim();
+  if (!name) throw new Error('Party name is required.');
+  const sheet = ensureLedgerPartiesSheet();
+  const rows = sheet.getLastRow() < 2 ? [] : sheet.getRange(2, 1, sheet.getLastRow() - 1, 4).getDisplayValues();
+  const originalName = String(form.originalName || name).trim();
+  const index = rows.findIndex(r => r[0].trim().toLowerCase() === originalName.toLowerCase());
+  if (rows.some((r, i) => i !== index && r[0].trim().toLowerCase() === name.toLowerCase())) throw new Error('A party with this name already exists.');
+  const previous = index >= 0 ? sheet.getRange(index + 2, 1, 1, 11).getDisplayValues()[0] : [];
+  const photoData = form.photoData === undefined ? (previous[9] || '') : String(form.photoData || '');
+  if (photoData && (!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(photoData) || photoData.length > 45000)) throw new Error('Contact photo is invalid or too large. Please select the contact again.');
+  const record = [name, String(form.mobile || '').trim(), String(form.notes || '').trim(), new Date(), form.partyType === 'Supplier' ? 'Supplier' : 'Customer', form.address === undefined ? previous[5] || '' : String(form.address), form.gstNumber === undefined ? previous[6] || '' : String(form.gstNumber), form.city === undefined ? previous[7] || '' : String(form.city), form.state === undefined ? previous[8] || '' : String(form.state), photoData, form.hidden === undefined ? String(previous[10] || '').toLowerCase() === 'true' : !!form.hidden];
+  if (index >= 0) {
+    sheet.getRange(index + 2, 1, 1, 11).setValues([record.map(safeFirestoreCell_)]);
+    if (originalName.toLowerCase() !== name.toLowerCase()) {
+      const ledger = ensureLedgerSheet();
+      if (ledger.getLastRow() > 1) {
+        const partyCells = ledger.getRange(2, 3, ledger.getLastRow() - 1, 1);
+        const partyNames = partyCells.getDisplayValues();
+        partyNames.forEach(r => { if (String(r[0]).trim().toLowerCase() === originalName.toLowerCase()) r[0] = name; });
+        partyCells.setValues(partyNames);
+      }
+    }
+  } else sheet.appendRow(record.map(safeFirestoreCell_));
+  if (record[4] === 'Customer') syncLedgerCustomerToInvoiceCustomer_(originalName, record);
+  return { name, updated: index >= 0 };
+}
+
+function syncLedgerCustomerToInvoiceCustomer_(originalName, party) {
+  const sheet = ensureCustomersSheet();
+  const last = sheet.getLastRow();
+  const rows = last < 2 ? [] : sheet.getRange(2, 1, last - 1, 7).getDisplayValues();
+  const oldName = String(originalName || party[0]).trim().toLowerCase();
+  const newName = String(party[0]).trim().toLowerCase();
+  let index = rows.findIndex(row => String(row[0]).trim().toLowerCase() === oldName);
+  if (index < 0) index = rows.findIndex(row => String(row[0]).trim().toLowerCase() === newName);
+  const customer = [party[0], party[5], party[1], party[6], party[7], party[8], party[9] || ''];
+  if (index >= 0) sheet.getRange(index + 2, 1, 1, 7).setValues([customer.map(safeFirestoreCell_)]);
+  else sheet.appendRow(customer.map(safeFirestoreCell_));
+}
+
+function setLedgerCustomerHidden(name, hidden) {
+  const party = String(name || '').trim();
+  if (!party) throw new Error('Party name is required.');
+  const sheet = ensureLedgerPartiesSheet();
+  const names = sheet.getLastRow() < 2 ? [] : sheet.getRange(2, 1, sheet.getLastRow() - 1, 1).getDisplayValues().flat();
+  const index = names.findIndex(x => x.trim().toLowerCase() === party.toLowerCase());
+  if (index < 0) throw new Error('Party not found.');
+  sheet.getRange(index + 2, 11).setValue(!!hidden);
+  return { name: names[index], hidden: !!hidden };
+}
+
+function deleteLedgerCustomer(name) {
+  const party = String(name || '').trim();
+  if (!party) throw new Error('Party name is required.');
+  const ledger = ensureLedgerSheet();
+  const entries = ledger.getLastRow() < 2 ? [] : ledger.getRange(2, 3, ledger.getLastRow() - 1, 1).getDisplayValues().flat();
+  const sheet = ensureLedgerPartiesSheet();
+  const names = sheet.getLastRow() < 2 ? [] : sheet.getRange(2, 1, sheet.getLastRow() - 1, 1).getDisplayValues().flat();
+  const index = names.findIndex(x => x.trim().toLowerCase() === party.toLowerCase());
+  if (index < 0) throw new Error('Party not found.');
+  if (entries.some(x => x.trim().toLowerCase() === party.toLowerCase())) {
+    sheet.getRange(index + 2, 11).setValue(true);
+    return { deleted: false, hidden: true, preservedEntries: true, name: names[index] };
+  }
+  sheet.deleteRow(index + 2);
+  return { deleted: true, name: party };
+}
+
+function ensureLedgerPartiesSheet() {
+  const ss = SpreadsheetApp.openById(tenantSpreadsheetId_());
+  let sheet = ss.getSheetByName('Ledger Parties');
+  if (!sheet) { sheet = ss.insertSheet('Ledger Parties'); sheet.getRange(1, 1, 1, 5).setValues([['Party Name','Mobile','Notes','Created At','Party Type']]).setFontWeight('bold'); sheet.setFrozenRows(1); }
+  else if (!sheet.getRange(1, 5).getValue()) sheet.getRange(1, 5).setValue('Party Type');
+  sheet.getRange(1, 6, 1, 6).setValues([['Address','GSTIN','City','State','Profile Photo','Hidden']]);
+  return sheet;
+}
+
+function importLedgerCustomers(names) {
+  if (!Array.isArray(names) || !names.length) throw new Error('Select customers to import.');
+  const source = getCustomers();
+  const existing = listLedgerCustomers().map(p => p.name.toLowerCase());
+  let imported = 0, skipped = 0;
+  names.forEach(name => {
+    const c = source.find(p => p.name === name);
+    if (!c) throw new Error('Customer not found: ' + name);
+    if (existing.includes(c.name.toLowerCase())) { skipped++; return; }
+    saveLedgerCustomer({ name:c.name, mobile:c.cellNo, address:c.address, gstNumber:c.gstNumber, city:c.city, state:c.state, partyType:'Customer' });
+    existing.push(c.name.toLowerCase()); imported++;
+  });
+  return { imported, skipped };
+}
+
+function ensureLedgerSheet() {
+  const ss = SpreadsheetApp.openById(tenantSpreadsheetId_());
+  let sheet = ss.getSheetByName('Ledger');
+  if (!sheet) {
+    sheet = ss.insertSheet('Ledger');
+    sheet.getRange(1, 1, 1, 8).setValues([['Entry ID','Date','Customer','Description','Debit','Credit','Invoice No.','Created At']]).setFontWeight('bold');
+    sheet.setFrozenRows(1);
+  }
+  sheet.getRange(1, 7).setValue('Invoice No.');
+  sheet.getRange(1, 9).setValue('Reference');
+  sheet.getRange(1, 10).setValue('Picture URL');
+  return sheet;
+}
+
+function saveLedgerEntry(form, overviewFilters) {
+  const date = form.date ? new Date(form.date + 'T00:00:00') : new Date();
+  const customer = String(form.customer || '').trim();
+  const description = form.kind === 'got' ? 'You got' : 'You gave';
+  const amount = Math.round((Number(form.amount) || 0) * 100) / 100;
+  if (!['gave','got'].includes(form.kind)) throw new Error('Choose You Gave or You Got.');
+  const debit = form.kind === 'gave' ? amount : 0;
+  const credit = form.kind === 'got' ? amount : 0;
+  if (!customer) throw new Error('Select a party first.');
+  const party = listLedgerCustomers().find(p => p.name.toLowerCase() === customer.toLowerCase());
+  if (!party) throw new Error('Create this party in Ledger before adding entries.');
+  if (party.hidden) setLedgerCustomerHidden(customer, false);
+  if (amount <= 0) throw new Error('Enter an amount greater than zero.');
+  const id = 'LED-' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyyMMdd-HHmmss') + '-' + Math.floor(Math.random() * 1000);
+  const pictureUrl = saveLedgerPicture_(form);
+  ensureLedgerSheet().appendRow([id, date, String(form.customer || '').trim(), description, debit, credit, String(form.reference || '').trim(), new Date(), String(form.paymentMode || 'Cash'), pictureUrl]);
+  return { entryId: id, ledger: getLedger({ customer, fromDate:overviewFilters && overviewFilters.fromDate, toDate:overviewFilters && overviewFilters.toDate }), overview: getLedgerSyncOverview_(overviewFilters) };
+}
+
+function deleteLedgerEntry(entryId, bookFilters, overviewFilters) {
+  const id=String(entryId||'').trim();if(!id)throw new Error('Transaction ID is required.');
+  const lock=LockService.getScriptLock(), alreadyLocked=typeof lock.hasLock==='function'&&lock.hasLock();if(!alreadyLocked)lock.waitLock(30000);
+  try {
+    const sheet=ensureLedgerSheet(), rows=sheet.getLastRow()<2?[]:sheet.getRange(2,1,sheet.getLastRow()-1,3).getValues();
+    const index=rows.findIndex(row=>String(row[0])===id);
+    const customer=String(bookFilters&&bookFilters.customer||index>=0&&rows[index][2]||'');
+    if(index>=0)sheet.deleteRow(index+2);
+    const result={deleted:true,entryId:id,alreadyDeleted:index<0};
+    // Rollback callers only need removal; interactive callers receive the refreshed views.
+    if(bookFilters){result.ledger=getLedger({...bookFilters,customer});result.ledgerSync=getLedgerSnapshot(overviewFilters||{});}
+    return result;
+  } finally {if(!alreadyLocked)lock.releaseLock();}
+}
+
+function updateLedgerEntry(form, overviewFilters) {
+  const entryId = String(form.entryId || '').trim();
+  if (!entryId) throw new Error('Entry ID is required.');
+  const customer = String(form.customer || '').trim();
+  const description = form.kind === 'got' ? 'You got' : 'You gave';
+  const amount = Math.round((Number(form.amount) || 0) * 100) / 100;
+  const party = listLedgerCustomers().find(p => p.name.toLowerCase() === customer.toLowerCase());
+  if (!customer || !party) throw new Error('Select a saved ledger party.');
+  if (party.hidden) setLedgerCustomerHidden(customer, false);
+  if (amount <= 0 || !['gave','got'].includes(form.kind)) throw new Error('Choose You Gave or You Got and enter an amount greater than zero.');
+  const sheet = ensureLedgerSheet();
+  const ids = sheet.getLastRow() < 2 ? [] : sheet.getRange(2, 1, sheet.getLastRow() - 1, 1).getDisplayValues().flat();
+  const index = ids.findIndex(id => id === entryId);
+  if (index < 0) throw new Error('Ledger entry not found.');
+  const date = form.date ? new Date(form.date + 'T00:00:00') : new Date();
+  const debit = form.kind === 'gave' ? amount : 0, credit = form.kind === 'got' ? amount : 0;
+  const pictureUrl = form.pictureData ? saveLedgerPicture_(form) : String(sheet.getRange(index + 2, 10).getValue() || '');
+  sheet.getRange(index + 2, 1, 1, 10).setValues([[entryId, date, customer, description, debit, credit, String(form.reference || '').trim(), new Date(), String(form.paymentMode || 'Cash'), pictureUrl]]);
+  return { entryId, updated: true, ledger: getLedger({ customer, fromDate:overviewFilters && overviewFilters.fromDate, toDate:overviewFilters && overviewFilters.toDate }), overview: getLedgerSyncOverview_(overviewFilters) };
+}
+
+function exportLedger(filters) {
+  const result = getLedger(filters || {});
+  const temp = SpreadsheetApp.create('Ledger Export ' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd_HHmm'));
+  const sheet = temp.getSheets()[0];
+  const headers = ['Entry ID','Date','Party','Transaction','You Gave','You Got','Balance','Invoice No.','Reference'];
+  sheet.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold');
+  if (result.rows.length) sheet.getRange(2, 1, result.rows.length, headers.length).setValues(result.rows.map(r => [r.entryId, r.date, r.customer, r.description, r.debit, r.credit, r.balance, r.reference, r.paymentMode]));
+  SpreadsheetApp.flush();
+  const folder = getTargetFolder_();
+  const file = DriveApp.getFileById(temp.getId()); file.moveTo(folder);
+  const name = 'Ledger_Export_' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyyMMdd_HHmm') + '.xlsx';
+  const blob = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + temp.getId() + '/export?mimeType=application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() } }).getBlob().setName(name);
+  const saved = folder.createFile(blob); file.setTrashed(true);
+  return { name, downloadUrl: 'https://drive.google.com/uc?export=download&id=' + saved.getId(), count: result.rows.length };
+}
+
+function getSettings() {
+  const p = tenantProperties_().getProperties();
+  return { businessName:p.businessName || (mobileTenant_ && !mobileTenant_.legacy ? 'Your business' : 'SVS SLATES & ENAMEL TRADERS'), businessAddress:p.businessAddress || '', businessPhone:p.businessPhone || '', businessGstin:p.businessGstin || '', businessEmail:p.businessEmail || '', invoicePrefix:p.invoicePrefix || 'INV', invoiceStartNumber:p.invoiceStartNumber || '1' };
+}
+
+function saveSettings(settings) {
+  const allowed = ['businessName','businessAddress','businessPhone','businessGstin','businessEmail','invoicePrefix','invoiceStartNumber'];
+  const p = {}; allowed.forEach(k => p[k] = String(settings[k] || '').trim());
+  tenantProperties_().setProperties(p, false);
+  return getSettings();
+}
+
+function backupSpreadsheet() {
+  const spreadsheet = SpreadsheetApp.openById(tenantSpreadsheetId_());
+  SpreadsheetApp.flush();
+  const source = DriveApp.getFileById(spreadsheet.getId());
+  const folder = getTargetFolder_();
+  const stamp = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyyMMdd_HHmmss');
+  const copy = source.makeCopy(source.getName() + ' Backup ' + stamp, folder);
+  const backedUpAt = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd-MM-yyyy HH:mm:ss');
+  const backupSpreadsheet = SpreadsheetApp.openById(copy.getId());
+  let photoCopies = 0;
+  const photoWarnings = [];
+  const sourceLedger = spreadsheet.getSheetByName('Ledger');
+  const backupLedger = backupSpreadsheet.getSheetByName('Ledger');
+  if (sourceLedger && backupLedger && sourceLedger.getLastRow() > 1) {
+    const urls = sourceLedger.getRange(2, 10, sourceLedger.getLastRow() - 1, 1).getValues();
+    const photoFolder = folder.createFolder(copy.getName() + ' Photos');
+    const copiedPhotos = Object.create(null);
+    urls.forEach((row, index) => {
+      const match = String(row[0] || '').match(/drive\.google\.com\/file\/d\/([A-Za-z0-9_-]+)/);
+      if (!match) return;
+      const originalId = match[1];
+      if (!copiedPhotos[originalId]) {
+        try {
+          const original = DriveApp.getFileById(originalId);
+          const photoCopy = original.makeCopy(original.getName(), photoFolder);
+          copiedPhotos[originalId] = photoCopy.getUrl();
+          photoCopies++;
+        } catch (error) {
+          copiedPhotos[originalId] = '';
+          photoWarnings.push(originalId);
+        }
+      }
+      if (copiedPhotos[originalId]) {
+        const photoUrl = copiedPhotos[originalId];
+        backupLedger.getRange(index + 2, 10).setValue(photoUrl);
+      }
+    });
+  }
+  let info = backupSpreadsheet.getSheetByName('LedgerLoop Backup Info');
+  if (!info) info = backupSpreadsheet.insertSheet('LedgerLoop Backup Info');
+  info.clear();
+  const properties = tenantProperties_().getProperties();
+  const settingSnapshot = {};
+  ['businessName','businessAddress','businessPhone','businessGstin','businessEmail','invoicePrefix','invoiceStartNumber'].forEach(key => {
+    if (properties[key]) settingSnapshot[key] = properties[key];
+  });
+  info.getRange(1, 1, 2, 4).setValues([
+    ['Backup Type', 'Source Spreadsheet', 'Backed Up At', 'Business Settings JSON'],
+    ['LedgerLoop spreadsheet backup', source.getName(), backedUpAt, JSON.stringify(settingSnapshot)]
+  ]);
+  info.getRange(1, 5, 2, 2).setValues([['Photo Copies', 'Photos Not Copied'], [photoCopies, photoWarnings.length]]);
+  info.hideSheet();
+  SpreadsheetApp.flush();
+  return { name: copy.getName(), url: copy.getUrl(), backedUpAt, sourceName: source.getName(), photoCopies, photoWarnings: photoWarnings.length };
+}
+
+const RESTORABLE_DATA_SHEETS_ = [
+  { name: 'InvoiceData', key: row => [String(row[16] || 'Tax Invoice').trim().toLowerCase(), String(row[0] || '').trim().toLowerCase()] },
+  { name: 'Customers', key: row => [String(row[0] || '').trim().toLowerCase()] },
+  { name: 'Ledger Parties', key: row => [String(row[0] || '').trim().toLowerCase()] },
+  { name: 'Ledger', key: row => [String(row[0] || '').trim().toLowerCase()] },
+  { name: 'Bills', key: row => [String(row[0] || '').trim().toLowerCase()] }
+];
+
+function listSpreadsheetBackups() {
+  const folder = getTargetFolder_();
+  const source = DriveApp.getFileById(tenantSpreadsheetId_());
+  const prefix = source.getName() + ' Backup ';
+  const files = folder.getFiles();
+  const backups = [];
+  while (files.hasNext()) {
+    const file = files.next();
+    if (file.getMimeType() !== 'application/vnd.google-apps.spreadsheet' || file.getId() === tenantSpreadsheetId_() || file.getName().indexOf(prefix) !== 0) continue;
+    backups.push({ id: file.getId(), name: file.getName(), modifiedAt: Utilities.formatDate(file.getLastUpdated(), Session.getScriptTimeZone(), 'dd-MM-yyyy HH:mm:ss'), url: file.getUrl() });
+  }
+  backups.sort((a, b) => b.name.localeCompare(a.name));
+  return backups;
+}
+
+function getValidatedSpreadsheetBackup_(backupId) {
+  const id = String(backupId || '').trim();
+  if (!id || id === tenantSpreadsheetId_()) throw new Error('Select a saved backup spreadsheet.');
+  const backup = listSpreadsheetBackups().find(file => file.id === id);
+  if (!backup) throw new Error('That backup is not in the app backup folder. Refresh the backup list and try again.');
+  return { metadata: backup, spreadsheet: SpreadsheetApp.openById(id) };
+}
+
+function restoreSheetPlan_(destination, source, keyFn) {
+  const sourceLastRow = source.getLastRow(), sourceLastColumn = source.getLastColumn();
+  if (sourceLastRow < 2 || sourceLastColumn < 1) return { rows: [], missing: 0 };
+  const sourceValues = source.getRange(2, 1, sourceLastRow - 1, sourceLastColumn).getValues().filter(row => row.some(value => value !== '' && value !== null));
+  if (!sourceValues.length) return { rows: [], missing: 0 };
+  const destinationLastRow = destination.getLastRow(), destinationLastColumn = destination.getLastColumn();
+  const width = Math.max(sourceLastColumn, destinationLastColumn, sourceValues.reduce((max, row) => Math.max(max, row.length), 0));
+  const current = destinationLastRow > 1 && destinationLastColumn > 0
+    ? destination.getRange(2, 1, destinationLastRow - 1, destinationLastColumn).getValues().filter(row => row.some(value => value !== '' && value !== null))
+    : [];
+  const byKey = Object.create(null);
+  current.forEach((row, index) => {
+    let keyParts = keyFn(row);
+    if (!keyParts.some(Boolean)) keyParts = ['legacy-row', JSON.stringify(row)];
+    const key = JSON.stringify(keyParts);
+    if (!byKey[key]) byKey[key] = [];
+    byKey[key].push({ row: index + 2, values: row.concat(Array(Math.max(0, width - row.length)).fill('')) });
+  });
+  const sourceSeen = Object.create(null), missing = [], updates = [], enrichedRows = Object.create(null);
+  sourceValues.forEach(row => {
+    let keyParts = keyFn(row);
+    if (!keyParts.some(Boolean)) keyParts = ['legacy-row', JSON.stringify(row)];
+    const key = JSON.stringify(keyParts), ordinal = (sourceSeen[key] || 0) + 1;
+    sourceSeen[key] = ordinal;
+    const targets = byKey[key] || [];
+    if (ordinal > targets.length) {
+      missing.push(row.concat(Array(Math.max(0, width - row.length)).fill('')));
+      return;
+    }
+    const target = targets[ordinal - 1];
+    for (let column = 0; column < row.length; column++) {
+      if ((target.values[column] === '' || target.values[column] === null) && row[column] !== '' && row[column] !== null) {
+        updates.push({ row: target.row, column: column + 1, value: row[column] });
+        target.values[column] = row[column];
+        enrichedRows[target.row] = true;
+      }
+    }
+  });
+  return { rows: missing, missing: missing.length, updates, enriched: Object.keys(enrichedRows).length, width };
+}
+
+function buildSpreadsheetRestorePreview_(backupSpreadsheet) {
+  const destinationSpreadsheet = SpreadsheetApp.openById(tenantSpreadsheetId_());
+  return RESTORABLE_DATA_SHEETS_.map(definition => {
+    const source = backupSpreadsheet.getSheetByName(definition.name);
+    const destination = destinationSpreadsheet.getSheetByName(definition.name);
+    if (!source || !destination) return { sheet: definition.name, missing: source && source.getLastRow() > 1 ? source.getLastRow() - 1 : 0, status: source ? 'sheet will be created' : 'not in this backup' };
+    const plan = restoreSheetPlan_(destination, source, definition.key);
+    return { sheet: definition.name, missing: plan.missing, enriched: plan.enriched, status: 'ready' };
+  });
+}
+
+function previewSpreadsheetBackup(backupId) {
+  const validated = getValidatedSpreadsheetBackup_(backupId);
+  return { backup: validated.metadata, sheets: buildSpreadsheetRestorePreview_(validated.spreadsheet), settingsAvailable: !!validated.spreadsheet.getSheetByName('LedgerLoop Backup Info') };
+}
+
+function restoreSpreadsheetBackup(backupId) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const validated = getValidatedSpreadsheetBackup_(backupId);
+    const sourceSpreadsheet = validated.spreadsheet;
+    const destinationSpreadsheet = SpreadsheetApp.openById(tenantSpreadsheetId_());
+    const restored = [];
+    RESTORABLE_DATA_SHEETS_.forEach(definition => {
+      const source = sourceSpreadsheet.getSheetByName(definition.name);
+      if (!source || source.getLastRow() < 2) { restored.push({ sheet: definition.name, restored: 0 }); return; }
+      let destination = destinationSpreadsheet.getSheetByName(definition.name);
+      if (!destination) {
+        destination = destinationSpreadsheet.insertSheet(definition.name);
+        const headers = source.getRange(1, 1, 1, source.getLastColumn()).getValues();
+        if (headers.length && headers[0].some(value => value !== '' && value !== null)) destination.getRange(1, 1, 1, headers[0].length).setValues(headers);
+      }
+      const plan = restoreSheetPlan_(destination, source, definition.key);
+      if (plan.rows.length || plan.updates.length) {
+        const missingColumns = plan.width - destination.getMaxColumns();
+        if (missingColumns > 0) destination.insertColumnsAfter(destination.getMaxColumns(), missingColumns);
+        plan.updates.forEach(update => destination.getRange(update.row, update.column).setValue(update.value));
+        if (plan.rows.length) destination.getRange(destination.getLastRow() + 1, 1, plan.rows.length, plan.width).setValues(plan.rows);
+      }
+      restored.push({ sheet: definition.name, restored: plan.missing, enriched: plan.enriched });
+    });
+    // Restore business settings only where the current account has no saved value.
+    const info = sourceSpreadsheet.getSheetByName('LedgerLoop Backup Info');
+    let restoredSettings = 0;
+    if (info && info.getLastRow() > 1) {
+      const json = String(info.getRange(2, 4).getValue() || '');
+      if (json) {
+        const snapshot = JSON.parse(json), current = tenantProperties_().getProperties(), missing = {};
+        ['businessName','businessAddress','businessPhone','businessGstin','businessEmail','invoicePrefix','invoiceStartNumber'].forEach(key => {
+          if (!current[key] && snapshot[key]) { missing[key] = String(snapshot[key]); restoredSettings++; }
+        });
+        if (Object.keys(missing).length) tenantProperties_().setProperties(missing, false);
+      }
+    }
+    SpreadsheetApp.flush();
+    return { backupName: validated.metadata.name, restored, restoredSettings, mode: 'merge' };
+  } finally { lock.releaseLock(); }
+}
+
+function getAccountInfo() {
+  return mobileTenant_ ? {email:mobileTenant_.email,uid:mobileTenant_.uid,accountKey:mobileTenant_.key,legacy:mobileTenant_.legacy,isAdmin:mobileTenant_.legacy,access:'Separate account workspace'} : {email:Session.getActiveUser().getEmail() || Session.getEffectiveUser().getEmail(),access:'Business workspace'};
+}
+
+function saveInvoice(form) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const ss = SpreadsheetApp.openById(tenantSpreadsheetId_());
+    const dataSheet = ss.getSheetByName(INVOICE_DATA_SHEET_NAME);
+    if (!dataSheet) throw new Error('InvoiceData sheet was not found.');
+    if (!dataSheet.getRange(1, C.documentType).getValue()) dataSheet.getRange(1, C.documentType).setValue('Document Type');
+    if (!dataSheet.getRange(1, C.nonTaxableAmount).getValue()) dataSheet.getRange(1, C.nonTaxableAmount).setValue('Non-taxable Amount');
+    if (!dataSheet.getRange(1, C.itemName).getValue()) dataSheet.getRange(1, C.itemName).setValue('Item Description');
+    if (!dataSheet.getRange(1, C.hsnSac).getValue()) dataSheet.getRange(1, C.hsnSac).setValue('HSN/SAC');
+    if (!dataSheet.getRange(1, C.itemsJson).getValue()) dataSheet.getRange(1, C.itemsJson).setValue('Bill of Supply Items JSON');
+    const documentType = String(form.documentType || 'Tax Invoice') === 'Bill of Supply' ? 'Bill of Supply' : 'Tax Invoice';
+    const n = documentType === 'Bill of Supply'
+      ? (String(form.invoiceNumber || '').trim() || getNextBillOfSupplyNumber())
+      : (Number(form.invoiceNumber) || getNextInvoiceNumber());
+    const date = form.invoiceDate ? new Date(form.invoiceDate + 'T00:00:00') : new Date();
+    const billItems = documentType === 'Bill of Supply' && Array.isArray(form.items)
+      ? form.items.map(item => ({
+          itemName: String(item.itemName || item.description || '').trim(),
+          quantity: Number(item.quantity) || 0,
+          rate: Number(item.rate) || 0
+        })).filter(item => item.itemName && item.quantity > 0)
+      : [];
+    if (documentType === 'Bill of Supply' && billItems.length > 9) throw new Error('A Bill of Supply can contain up to 9 items.');
+    const quantity = documentType === 'Bill of Supply' && billItems.length
+      ? billItems.reduce((sum, item) => sum + item.quantity, 0)
+      : Number(form.quantity) || 0;
+    const amount = documentType === 'Bill of Supply' && billItems.length
+      ? Math.round(billItems.reduce((sum, item) => sum + item.quantity * item.rate, 0) * 100) / 100
+      : Math.round((Number(form.quantity) || 0) * (Number(form.rate) || 0) * 100) / 100;
+    const rate = quantity ? Math.round(amount / quantity * 100) / 100 : Number(form.rate) || 0;
+    const tax18 = documentType === 'Bill of Supply' ? 0 : Math.round(amount * 0.18 * 100) / 100;
+    const nonTaxableAmount = documentType === 'Bill of Supply' ? 0 : Math.round((Number(form.nonTaxableAmount) || 0) * 100) / 100;
+    if (!Number.isFinite(nonTaxableAmount) || nonTaxableAmount < 0) throw new Error('Non-taxable amount cannot be negative.');
+    const totalValue = Math.round((amount + nonTaxableAmount + tax18) * 100) / 100;
+    const localTax = String(form.gstNumber || '').trim().startsWith('37');
+    const row = [];
+    row[C.invoiceNumber - 1] = n; row[C.invoiceDate - 1] = date;
+    row[C.clientName - 1] = form.clientName || ''; row[C.clientAddress1 - 1] = form.clientAddress1 || '';
+    row[C.cellNo - 1] = form.cellNo || ''; row[C.gstNumber - 1] = form.gstNumber || '';
+    row[C.city - 1] = form.city || ''; row[C.state - 1] = form.state || '';
+    row[C.quantity - 1] = quantity; row[C.rate - 1] = rate; row[C.amount - 1] = amount;
+    row[C.tax18 - 1] = tax18; row[C.totalValue - 1] = totalValue;
+    row[C.itemName - 1] = billItems.length ? billItems[0].itemName : String(form.itemName || '').trim();
+    row[C.hsnSac - 1] = documentType === 'Bill of Supply' ? '' : String(form.hsnSac || '').trim();
+    row[C.itemsJson - 1] = billItems.length ? JSON.stringify(billItems) : '';
+    while (row.length < C.itemsJson) row.push('');
+    row[C.documentType - 1] = documentType;
+    row[C.nonTaxableAmount - 1] = nonTaxableAmount;
+    // Keep the mobile save id with its exact document type so a slow PDF export
+    // can be reconciled to the Bill of Supply instead of another invoice that
+    // happens to use the same number.
+    row[17] = String(form._mobileRequestId || '');
+    const editNumber = String(form.editingInvoiceNumber || '').trim();
+    let targetRow = 0;
+    if (editNumber) {
+      const existing = dataSheet.getRange(2, 1, Math.max(dataSheet.getLastRow() - 1, 1), C.documentType).getValues();
+      const index = existing.findIndex(r => String(r[C.invoiceNumber - 1]).trim() === editNumber && String(r[C.documentType - 1] || 'Tax Invoice') === documentType);
+      if (index >= 0) { targetRow = index + 2; row[17] = String(form._mobileRequestId || dataSheet.getRange(targetRow, 18).getValue() || ''); dataSheet.getRange(targetRow, 1, 1, 19).setValues([row.slice(0, 19)]); dataSheet.getRange(targetRow, C.itemName, 1, 2).setValues([[row[C.itemName - 1], row[C.hsnSac - 1]]]); dataSheet.getRange(targetRow, C.itemsJson).setValue(row[C.itemsJson - 1]); }
+    }
+    if (!targetRow) { dataSheet.appendRow(row.map(safeFirestoreCell_)); targetRow = dataSheet.getLastRow(); }
+    const file = createInvoiceFile({ invoiceNumber: n, invoiceDate: date, clientName: form.clientName,
+      clientAddress1: form.clientAddress1, cellNo: form.cellNo, gstNumber: form.gstNumber,
+      city: form.city, state: form.state, itemName: row[C.itemName - 1], hsnSac: documentType === 'Bill of Supply' ? '' : form.hsnSac,
+      items: billItems, quantity, rate, amount, nonTaxableAmount, tax18, totalValue, localTax, documentType });
+    dataSheet.getRange(targetRow, 15, 1, 2).setValues([[file.name, file.url]]);
+    if (!dataSheet.getRange(1, 24).getValue()) dataSheet.getRange(1, 24).setValue('PDF Layout Version');
+    dataSheet.getRange(targetRow, 24).setValue(documentType === 'Bill of Supply' ? 'BOS-ORIGINAL-V6' : 'TAX-ORIGINAL-V1');
+    return { invoiceNumber: n, amount, nonTaxableAmount, tax18, totalValue, documentType, name: file.name, url: file.url, previewUrl: file.previewUrl, downloadUrl: file.downloadUrl };
+  } finally { lock.releaseLock(); }
+}
+
+function getInvoice(invoiceNumber, mobileRequestId, documentType) {
+  const sheet = SpreadsheetApp.openById(tenantSpreadsheetId_()).getSheetByName(INVOICE_DATA_SHEET_NAME);
+  const values = sheet.getDataRange().getValues();
+  const display = sheet.getDataRange().getDisplayValues();
+  const requestId = String(mobileRequestId || '').trim();
+  const type = documentType ? (documentType === 'Bill of Supply' ? 'Bill of Supply' : 'Tax Invoice') : '';
+  const requestIndex = requestId ? values.findIndex((r, i) => i > 0 && String(r[17] || '').trim() === requestId && (!type || String(r[16] || 'Tax Invoice') === type)) : -1;
+  const idx = requestIndex >= 0 ? requestIndex : values.findIndex((r, i) => i > 0 && String(r[0]).trim() === String(invoiceNumber).trim() && (!type || String(r[16] || 'Tax Invoice') === type));
+  if (idx < 0) throw new Error('Invoice not found.');
+  let r = values[idx];
+  // A Bill of Supply may be saved before Google finishes its first PDF export.
+  // The mobile bridge reconciles the timed-out save by its request id; if that
+  // exact saved row still has no PDF, finish the export here so reconciliation
+  // can return a usable file URL instead of asking the user to submit again.
+  if (requestId && requestIndex === idx && !String(r[C.fileUrl - 1] || '').trim()
+    && !(r[19] === true || String(r[19]).toLowerCase() === 'true')) {
+    const lock = LockService.getScriptLock();
+    lock.waitLock(30000);
+    try {
+      const targetRow = idx + 1;
+      const current = sheet.getRange(targetRow, 1, 1, C.itemsJson).getValues()[0];
+      if (String(current[C.fileUrl - 1] || '').trim()) {
+        r = current;
+      } else {
+        let savedItems = [];
+        try { savedItems = JSON.parse(current[C.itemsJson - 1] || '[]'); } catch (error) { savedItems = []; }
+        const savedType = String(current[C.documentType - 1] || 'Tax Invoice');
+        const file = createInvoiceFile({
+          invoiceNumber: current[C.invoiceNumber - 1], invoiceDate: current[C.invoiceDate - 1],
+          clientName: current[C.clientName - 1], clientAddress1: current[C.clientAddress1 - 1],
+          cellNo: current[C.cellNo - 1], gstNumber: current[C.gstNumber - 1], city: current[C.city - 1],
+          state: current[C.state - 1], quantity: current[C.quantity - 1], rate: current[C.rate - 1],
+          amount: current[C.amount - 1], nonTaxableAmount: Number(current[C.nonTaxableAmount - 1]) || 0,
+          tax18: current[C.tax18 - 1], totalValue: current[C.totalValue - 1],
+          itemName: current[C.itemName - 1], hsnSac: current[C.hsnSac - 1], items: savedItems,
+          localTax: String(current[C.gstNumber - 1] || '').trim().startsWith('37'), documentType: savedType
+        });
+        sheet.getRange(targetRow, C.fileName, 1, 2).setValues([[file.name, file.url]]);
+        sheet.getRange(targetRow, 24).setValue(savedType === 'Bill of Supply' ? 'BOS-ORIGINAL-V6' : 'TAX-ORIGINAL-V1');
+        SpreadsheetApp.flush();
+        current[C.fileName - 1] = file.name;
+        current[C.fileUrl - 1] = file.url;
+        r = current;
+      }
+    } finally {
+      lock.releaseLock();
+    }
+  }
+  let items = [];
+  try { items = JSON.parse(r[C.itemsJson - 1] || '[]'); } catch (error) { items = []; }
+  return { invoiceNumber:r[0], invoiceDate:Utilities.formatDate(new Date(r[1]), Session.getScriptTimeZone(), 'yyyy-MM-dd'), clientName:r[2], clientAddress1:r[3], cellNo:r[4], gstNumber:r[5], city:r[6], state:r[7], quantity:r[8], rate:r[9], amount:r[10], nonTaxableAmount:Number(r[18])||0, tax18:r[11], totalValue:r[12], fileUrl:r[15], itemName:r[C.itemName - 1] || '', hsnSac:r[C.hsnSac - 1] || '', items, documentType:r[16] || 'Tax Invoice', mobileRequestMatched:requestIndex === idx && requestIndex >= 0 };
+}
+
+function deleteInvoice(invoiceNumber, documentType) {
+  const sheet = ensureInvoiceRecycleColumns_();
+  const type = documentType === 'Bill of Supply' ? 'Bill of Supply' : 'Tax Invoice';
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const values = sheet.getDataRange().getValues();
+    const idx = values.findIndex((r, i) => i > 0 && String(r[0]).trim() === String(invoiceNumber).trim()
+      && String(r[16] || 'Tax Invoice') === type
+      && !(r[19] === true || String(r[19]).toLowerCase() === 'true'));
+    if (idx < 0) throw new Error('Invoice not found. It may already be in the Recycle Bin.');
+    sheet.getRange(idx + 1, 20, 1, 2).setValues([[true, new Date()]]);
+    SpreadsheetApp.flush();
+    return { deleted:true, recycled:true, invoiceNumber:values[idx][0], documentType:type };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Return the saved PDF through the authenticated API for local app preview/print. */
+function invoicePdfFileName_(invoiceNumber, partyName, documentType) {
+  const prefix = documentType === 'Bill of Supply' ? 'Bill_of_Supply' : 'Invoice';
+  const safeNumber = String(invoiceNumber == null ? '' : invoiceNumber).trim().replace(/[\\/?%*:|"<>]/g, '_') || '0';
+  const safeParty = String(partyName || 'Customer').trim().replace(/[\\/?%*:|"<>]/g, '_').replace(/\s+/g, ' ') || 'Customer';
+  return prefix + '_' + safeNumber + '_' + safeParty + '.pdf';
+}
+
+/** Export a spreadsheet PDF only after Google returns a real, non-empty PDF page. */
+function fetchInvoicePdfBlob_(url, name) {
+  let lastError = null;
+  let lastStatus = 0, lastByteCount = 0, lastHeader = '';
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      // Each retry must ask Google's renderer for a fresh export. Reusing the same
+      // export URL can keep returning a cached, blank PDF after a new sheet is made.
+      const separator = url.indexOf('?') >= 0 ? '&' : '?';
+      const freshUrl = url + separator + '_pdfRetry=' + Date.now() + '-' + attempt;
+      const response = UrlFetchApp.fetch(freshUrl, {
+        headers: {
+          Authorization: 'Bearer ' + ScriptApp.getOAuthToken(),
+          'Cache-Control': 'no-cache, no-store, max-age=0'
+        },
+        muteHttpExceptions: true
+      });
+      const status = response.getResponseCode();
+      lastStatus = status;
+      if (status !== 200) throw new Error('PDF export returned HTTP ' + status + '.');
+      const blob = response.getBlob();
+      const bytes = blob.getBytes();
+      const header = String.fromCharCode.apply(null, bytes.slice(0, 5));
+      lastByteCount = bytes.length;
+      lastHeader = header;
+      // Google may briefly return an empty PDF while the new sheet is rendering.
+      // Do not inspect /Page or /ObjStm tokens: those can be compressed into streams
+      // and are not a reliable way to tell whether an exported PDF is valid.
+      const tailStart = Math.max(0, bytes.length - 8192);
+      let tail = '';
+      for (let i = tailStart; i < bytes.length; i++) tail += String.fromCharCode(bytes[i] & 255);
+      const hasEndMarker = tail.indexOf('%%EOF') >= 0;
+      // Google can return a syntactically valid but completely blank one-page PDF
+      // (~1 KB) while a new spreadsheet is still rendering. Real bills include
+      // several text and border streams; reject the tiny blank response and retry.
+      if (header !== '%PDF-' || bytes.length < 4096 || !hasEndMarker) {
+        throw new Error('The PDF export was blank or incomplete.');
+      }
+      return blob.setName(name);
+    } catch (error) {
+      lastError = error;
+      if (attempt < 4) Utilities.sleep(Math.min(1500, 500 * (attempt + 1)));
+    }
+  }
+  throw new Error('Could not create a readable PDF after retrying. Please try again. '
+    + (lastError && lastError.message || '') + ' (HTTP ' + lastStatus + ', bytes ' + lastByteCount
+    + ', header ' + (lastHeader || 'empty') + ')');
+}
+
+function getInvoicePdfBase64(invoiceNumber, documentType) {
+  const type = documentType === 'Bill of Supply' ? 'Bill of Supply' : 'Tax Invoice';
+  const sheet = ensureInvoiceRecycleColumns_();
+  const values = sheet.getDataRange().getValues();
+  const row = values.find((r, i) => i > 0 && String(r[0]).trim() === String(invoiceNumber).trim()
+    && String(r[16] || 'Tax Invoice') === type
+    && !(r[19] === true || String(r[19]).toLowerCase() === 'true'));
+  if (!row) throw new Error('Invoice not found. It may be in the Recycle Bin.');
+  const sheetRow = values.findIndex(r => r === row) + 1;
+  const getFileId = url => (String(url || '').match(/\/d\/([A-Za-z0-9_-]+)/)
+    || String(url || '').match(/[?&]id=([A-Za-z0-9_-]+)/) || [])[1] || '';
+  let fileId = getFileId(row[15]);
+  let blob = fileId ? DriveApp.getFileById(fileId).getBlob() : null;
+  // Rebuild legacy bills and any saved Bill of Supply that is the tiny blank
+  // PDF Google returned before finishing its spreadsheet render.
+  if (type === 'Bill of Supply' && (String(row[23] || '') !== 'BOS-ORIGINAL-V6'
+    || !blob || blob.getContentType() !== 'application/pdf' || blob.getBytes().length < 4096)) {
+    const regenerated = createBillOfSupplyFile_({
+      invoiceNumber: row[0], invoiceDate: row[1], clientName: row[2], clientAddress1: row[3],
+      cellNo: row[4], gstNumber: row[5], city: row[6], state: row[7], quantity: row[8],
+      rate: row[9], amount: row[10], itemName: row[21], hsnSac: row[22],
+      items: (() => { try { return JSON.parse(row[24] || '[]'); } catch (error) { return []; } })(), totalValue: row[12]
+    });
+    sheet.getRange(sheetRow, 15, 1, 10).setValues([[
+      regenerated.name, regenerated.url, row[16], row[17], row[18], row[19], row[20], row[21], row[22], 'BOS-ORIGINAL-V6'
+    ]]);
+    row[14] = regenerated.name;
+    row[15] = regenerated.url;
+    row[23] = 'BOS-ORIGINAL-V6';
+    fileId = getFileId(regenerated.url);
+    blob = fileId ? DriveApp.getFileById(fileId).getBlob() : null;
+  }
+  if (!blob) throw new Error('The saved invoice PDF is unavailable.');
+  if (blob.getContentType() !== 'application/pdf') throw new Error('The saved invoice is not a PDF.');
+  if (type === 'Bill of Supply' && blob.getBytes().length < 4096) throw new Error('The Bill of Supply PDF is still being prepared. Please retry in a moment.');
+  return { invoiceNumber:row[0], documentType:type,
+    name: invoicePdfFileName_(row[0], row[2], type),
+    base64:Utilities.base64Encode(blob.getBytes()) };
+}
+
+function createInvoiceFile(d) {
+  if (d.documentType === 'Bill of Supply') return createBillOfSupplyFile_(d);
+  const folder = getTargetFolder_();
+  const copy = DriveApp.getFileById(tenantSpreadsheetId_()).makeCopy('Invoice_' + d.invoiceNumber + '_' + Date.now(), folder);
+  const temp = SpreadsheetApp.openById(copy.getId());
+  temp.getSheets().forEach(s => { if (s.getName() !== TEMPLATE_SHEET_NAME) temp.deleteSheet(s); });
+  const sheet = temp.getSheetByName(TEMPLATE_SHEET_NAME);
+  if (!sheet) throw new Error('InvoiceTemplate sheet was not found.');
+  const values = { invoiceNumber: d.invoiceNumber, invoiceDate: d.invoiceDate, clientName: d.clientName,
+    clientAddress1: d.clientAddress1, cellNo: 'Cell No:' + d.cellNo, gstNumber: 'GSTIN/UIN:' + d.gstNumber,
+      city: d.city, state: d.state, itemName: d.itemName || 'Goods / services', hsnSac: d.hsnSac || '', quantity: d.quantity, rate: d.rate };
+  Object.keys(T).forEach(k => sheet.getRange(T[k]).setValue(safeFirestoreCell_(values[k] || '')));
+  const documentType = 'Tax Invoice';
+  sheet.getRange('A1:H1').setValue(documentType);
+  sheet.getRange('D3:E3').setValue('Invoice No.');
+  const business = getSettings();
+  if (business.businessName) sheet.getRange('A3:C3').setValue(safeFirestoreCell_(business.businessName));
+  if (business.businessAddress) sheet.getRange('A4:C5').setValue(safeFirestoreCell_(business.businessAddress));
+  if (business.businessPhone) sheet.getRange('A6:C6').setValue('CELL NO : ' + business.businessPhone);
+  if (business.businessGstin) sheet.getRange('A7:C7').setValue('GSTIN/UIN : ' + business.businessGstin);
+  if (business.businessEmail) sheet.getRange('A9:C9').setValue('E-Mail : ' + business.businessEmail);
+  if (Number(d.nonTaxableAmount) > 0) {
+    // H18, H25, H28 and the tax-summary cells are template formulas. Keep them
+    // intact; use the template's existing adjustment row only when needed.
+    sheet.getRange('B26').setValue('Non-taxable amount');
+    sheet.getRange('H26').setValue(Number(d.nonTaxableAmount));
+  }
+  sheet.getRange('A30:H30').setValue(convertNumberToWords(d.totalValue));
+  sheet.getRange('A35:H35').setValue('Tax Amount (in words) :- Rs:' + convertNumberToWords(d.tax18));
+  SpreadsheetApp.flush();
+  // New spreadsheets can report flush completion before the PDF renderer is ready.
+  // Start export immediately; the retry loop waits only if Google returns an incomplete PDF.
+  const name = invoicePdfFileName_(d.invoiceNumber, d.clientName, documentType);
+  const url = 'https://docs.google.com/spreadsheets/d/' + temp.getId() + '/export?format=pdf&gid=' + sheet.getSheetId() + '&range=A1:H45&size=letter&portrait=true&fitw=true&scale=4&sheetnames=false&printtitle=false&gridlines=false&fzr=false&horizontal_alignment=CENTER&vertical_alignment=MIDDLE&top_margin=0.25&bottom_margin=0.25&left_margin=0.25&right_margin=0.25';
+  const blob = fetchInvoicePdfBlob_(url, name);
+  const saved = folder.createFile(blob);
+  DriveApp.getFileById(temp.getId()).setTrashed(true);
+  const id = saved.getId();
+  return { name, url: 'https://drive.google.com/file/d/' + id + '/view', previewUrl: 'https://drive.google.com/file/d/' + id + '/preview', downloadUrl: 'https://drive.google.com/uc?export=download&id=' + id };
+}
+
+/** Build the supplied Bill of Supply as its own document layout. */
+function createBillOfSupplyFile_(d) {
+  const folder = getTargetFolder_();
+  const temp = SpreadsheetApp.create('Bill of Supply ' + d.invoiceNumber + ' ' + Date.now());
+  const tempSpreadsheetId = temp.getId();
+  try {
+  const sheet = temp.getSheets()[0];
+  sheet.setName('Bill of Supply');
+  const widths = [4.44, 34.89, 15.89, 18.66, 11, 11.66, 8.33, 10.78].map(width => Math.round(width * 7));
+  widths.forEach((width, i) => sheet.setColumnWidth(i + 1, width));
+  sheet.setHiddenGridlines(true);
+  sheet.getRange('A1:H40').setFontFamily('Calibri').setFontSize(9).setVerticalAlignment('middle');
+  // Match the supplied Bill of Supply template with its original grid and section lines.
+  const black = '#000000', line = SpreadsheetApp.BorderStyle.SOLID;
+  const outline = range => sheet.getRange(range).setBorder(true, true, true, true, false, false, black, line);
+  const cell = (range, value, options) => {
+    const opts = options || {}, target = sheet.getRange(range);
+    if (opts.merge) target.merge();
+    // Borders are applied in batches from the workbook border map below.
+    if (opts.text) target.setNumberFormat('@');
+    target.setValue(safeFirestoreCell_(value == null ? '' : value)).setWrap(true).setVerticalAlignment(opts.vertical || 'middle');
+    if (opts.bold) target.setFontWeight('bold');
+    if (opts.size) target.setFontSize(opts.size);
+    if (opts.align) target.setHorizontalAlignment(opts.align);
+    if (opts.underline) target.setFontLine('underline');
+    return target;
+  };
+  const business = getSettings();
+  const sellerName = business.businessName || (mobileTenant_ && !mobileTenant_.legacy ? '' : 'SVS SLATES & ENAMEL TRADERS');
+  const sellerAddress = business.businessAddress || (mobileTenant_ && !mobileTenant_.legacy ? '' : ['D. No 7/27A, Vijayatalkies road', 'MARKAPUR - 523316. (Prakasam Dt)'].join(String.fromCharCode(10)));
+  const sellerPhone = business.businessPhone || (mobileTenant_ && !mobileTenant_.legacy ? '' : '9493418301 , 9951092438');
+  const sellerGstin = business.businessGstin || (mobileTenant_ && !mobileTenant_.legacy ? '' : '37HQAPS7800F1Z0');
+  const sellerEmail = business.businessEmail || (mobileTenant_ && !mobileTenant_.legacy ? '' : 'Dattusamudrala@gmail.com');
+  const dateText = Utilities.formatDate(new Date(d.invoiceDate), Session.getScriptTimeZone(), 'dd/MM/yyyy');
+  const sellerLines = String(sellerAddress).split(String.fromCharCode(10));
+  const stateLine = mobileTenant_ && !mobileTenant_.legacy ? '' : 'STATE NAME : ANDHRA PRADESH , Code : 37';
+  cell('A1:H1', 'BILL OF SUPPLY', { merge: true, bold: true, size: 12, align: 'center', border: true });
+  cell('A3:C3', sellerName, { merge: true, bold: true, size: 12, border: true });
+  cell('D3:E3', 'Invoice No.', { merge: true, border: true }); cell('F3:H3', 'Dated', { merge: true, border: true });
+  cell('A4:C4', sellerLines[0] || '', { merge: true, border: true });
+  cell('D4:E4', d.invoiceNumber, { merge: true, bold: true, border: true }); cell('F4:H4', dateText, { merge: true, bold: true, border: true });
+  cell('A5:C5', sellerLines.slice(1).join(' ') || '', { merge: true, border: true });
+  cell('D5:E5', 'Delivery Note', { merge: true, border: true }); cell('F5:H5', 'Mode/Terms of Payment', { merge: true, border: true });
+  cell('A6:C6', 'CELL NO : ' + sellerPhone, { merge: true, border: true });
+  cell('A7:C7', 'GSTIN/UIN : ' + sellerGstin, { merge: true, border: true }); cell('D7:E7', '', { merge: true, border: true }); cell('F7:H7', '', { merge: true, border: true });
+  cell('A8:C8', stateLine, { merge: true, border: true });
+  cell('D8:E8', "Supplier's Ref.", { merge: true, border: true }); cell('F8:H8', 'Other Reference(s)', { merge: true, border: true });
+  cell('A9:C9', '', { merge: true, border: true }); cell('D9:E9', '', { merge: true, border: true }); cell('F9:H9', '', { merge: true, border: true });
+  cell('A10:C10', 'E-Mail : ' + sellerEmail, { merge: true, border: true });
+  cell('D10:E10', "Buyer's Order No.", { merge: true, border: true }); cell('F10:H10', 'Dated', { merge: true, border: true });
+  cell('A11:C11', String(d.clientName || '').toUpperCase(), { merge: true, bold: true, size: 10, border: true });
+  cell('D11:E11', '', { merge: true, border: true }); cell('F11:H11', '', { merge: true, border: true });
+  cell('A12:C12', String(d.clientAddress1 || ''), { merge: true, border: true });
+  cell('D12:E12', 'Dispatch Document No.', { merge: true, border: true }); cell('F12:H12', 'Delivery Note Date', { merge: true, border: true });
+  cell('A13:C13', 'CELL:' + String(d.cellNo || ''), { merge: true, border: true });
+  cell('D13:E13', '', { merge: true, border: true }); cell('F13:H13', '', { merge: true, border: true });
+  cell('A14:C14', 'GSTIN/UIN:' + String(d.gstNumber || ''), { merge: true, border: true });
+  cell('D14:E14', 'Dispatch through', { merge: true, border: true }); cell('F14:H14', 'Destination', { merge: true, border: true });
+  cell('A15:C15', 'City: ' + String(d.city || ''), { merge: true, border: true });
+  cell('D15:E15', 'ARC', { merge: true, border: true }); cell('F15:H15', String(d.city || ''), { merge: true, border: true });
+  cell('A16:C16', 'State Name:' + String(d.state || ''), { merge: true, border: true });
+  cell('D16:H16', 'Terms of Delivery', { merge: true, vertical: 'top', border: true });
+  const headers = [
+    ['A17', 'Sl No.'], ['B17', 'Description of Goods'], ['C17', 'HSN/SAC'], ['D17', 'Quantity'],
+    ['E17', 'Rate'], ['F17', 'per'], ['G17', 'Disc %'], ['H17', 'Amount']
+  ];
+  headers.forEach(([cell, value]) => sheet.getRange(cell).setValue(value).setFontWeight('bold').setWrap(true).setHorizontalAlignment('center'));
+  outline('A17:H17');
+  sheet.getRange('A18:H26').setBorder(null, null, null, null, true, true, black, line);
+  for (let row = 18; row <= 26; row++) sheet.setRowHeight(row, 22);
+  const items = Array.isArray(d.items) && d.items.length ? d.items.slice(0, 9) : [{ itemName: d.itemName || 'Goods', quantity: d.quantity, rate: d.rate }];
+  let totalQuantity = 0, totalAmount = 0;
+  const itemRows = Array.from({ length: 9 }, () => Array(8).fill(''));
+  items.forEach((item, index) => {
+    const quantity = Number(item.quantity) || 0, rate = Number(item.rate) || 0;
+    const amount = Math.round(quantity * rate * 100) / 100;
+    totalQuantity += quantity; totalAmount += amount;
+    itemRows[index][0] = index + 1;
+    itemRows[index][1] = item.itemName || item.description || 'Goods';
+    // Keep the workbook's HSN/SAC column for its exact printed format, but no HSN is collected for Bills of Supply.
+    itemRows[index][3] = quantity;
+    itemRows[index][4] = rate;
+    itemRows[index][5] = 'Nos';
+    itemRows[index][6] = 0;
+    itemRows[index][7] = amount;
+  });
+  sheet.getRange('A18:H26').setValues(itemRows.map(row=>row.map(safeFirestoreCell_)));
+  sheet.getRange('D18:D27').setNumberFormat('0.##');
+  sheet.getRange('E18:E26').setNumberFormat('#,##0.00');
+  sheet.getRange('H18:H27').setNumberFormat('#,##0.00');
+  totalAmount = Math.round(totalAmount * 100) / 100;
+  // The workbook keeps the No. column separate and places Total in Description of Goods.
+  sheet.getRange('B27').setValue('Total').setFontWeight('bold').setHorizontalAlignment('right');
+  sheet.getRange('D27').setValue(totalQuantity);
+  sheet.getRange('F27').setValue(0);
+  sheet.getRange('H27').setValue(totalAmount).setFontWeight('bold');
+  sheet.getRange('A27:H27').setBorder(true, true, true, true, true, true, black, line);
+  cell('A28:G28', 'Amount Chargeable (in words)', { merge: true, border: true }); cell('H28', 'E.& E.O.E.', { align: 'right', border: true });
+  cell('A29:H29', 'Rs:' + convertNumberToWords(d.totalValue == null ? totalAmount : d.totalValue), { merge: true, bold: true, border: true });
+  cell('A30:H30', (mobileTenant_ && !mobileTenant_.legacy ? '' : 'WRITING SLATES ARE EXEMPTED UNDER GST HSN Code 9610, 9609'), { merge: true, bold: true, border: true });
+  cell('A32:C32', 'Declaration', { merge: true, underline: true, border: true });
+  cell('D32:H32', 'Bank Account Details', { merge: true, underline: true, border: true });
+  cell('A33:C34', 'We declare that this bill of supply shows the actual price of the goods described and that all particulars are true and correct.', { merge: true, vertical: 'top', border: true });
+  cell('D33', 'Bank Name :', { border: true }); cell('E33:H33', (mobileTenant_ && !mobileTenant_.legacy ? '' : 'Karur Vysya Bank'), { merge: true, border: true });
+  cell('D34', 'A/c No: ', { border: true }); cell('E34:H34', (mobileTenant_ && !mobileTenant_.legacy ? '' : '4820135000002940'), { merge: true, border: true, text: true });
+  cell('D35', 'Branch & IFSC Code: ', { border: true }); cell('E35:H35', (mobileTenant_ && !mobileTenant_.legacy ? '' : 'Markapur & KVBL0004820'), { merge: true, border: true });
+  cell('A37:D38', "Customers's Seal and Signature", { merge: true, vertical: 'top', border: true });
+  cell('E37:H37', 'for ' + sellerName, { merge: true, bold: true, align: 'right', vertical: 'top', border: true });
+  cell('E39:H39', 'Authorised Signatory', { merge: true, align: 'right', vertical: 'bottom', border: true });
+  cell('A40:H40', 'This is a Computer Generated Invoice', { merge: true, align: 'center' });
+  // Use the row heights from 447.xlsx so the paired reference cells on the right
+  // and the item/total boundary line up with the supplied printed layout.
+  const rowHeights = {1:19.5,2:10.5,3:18,4:18,5:18,6:18,7:18,8:18,9:18,10:18,11:18,12:16.95,13:17.4,14:17.4,15:17.4,16:22.2,17:30,18:21.75,19:21.75,20:21.75,21:21.75,22:21.75,23:18.75,24:20.25,25:19.5,26:15.75,27:16.5,28:16.5,29:20.25,30:25.5,31:15.75,32:15.75,33:18,34:21.75,35:21.75,36:6,37:21.75,38:21.75,39:14.25,40:13.5};
+  Object.keys(rowHeights).forEach(row => sheet.setRowHeight(Number(row), rowHeights[row]));
+  // Draw section borders on complete ranges so merged cells cannot leave
+  // partial edges or isolated strokes in the PDF export.
+  sheet.getRange('A1:H40').setBorder(false,false,false,false,false,false);
+  outline('A1:H2');
+  outline('A3:C10'); outline('A11:C16');
+  ['D3:E4','F3:H4','D5:E7','F5:H7','D8:E9','F8:H9',
+   'D10:E11','F10:H11','D12:E13','F12:H13','D14:E15','F14:H15','D16:H16']
+    .forEach(outline);
+  sheet.getRange('A17:H17').setBorder(true,true,true,true,true,false,black,line);
+  sheet.getRange('A18:H26').setBorder(false,true,false,true,true,false,black,line);
+  sheet.getRange('A27:H27').setBorder(true,true,true,true,true,false,black,line);
+  outline('A28:G28'); outline('H28'); outline('A29:H29'); outline('A30:H31');
+  outline('A32:C35'); outline('D32:H35');
+  sheet.getRange('D33:D35').setBorder(null,true,null,null,false,false,black,line);
+  outline('A37:D39'); outline('E37:H39');
+  sheet.getRange('E34:H34').setNumberFormat('@').setValue("'4820135000002940").setHorizontalAlignment('left');
+  SpreadsheetApp.flush();
+  // Give the newly-created sheet's calculated values and borders time to reach the PDF renderer.
+  // Start export immediately; the retry loop waits only if Google returns an incomplete PDF.
+  const name = invoicePdfFileName_(d.invoiceNumber, d.clientName, 'Bill of Supply');
+  const url = 'https://docs.google.com/spreadsheets/d/' + temp.getId() + '/export?format=pdf&gid=' + sheet.getSheetId() + '&range=A1:H40&size=letter&portrait=true&fitw=true&scale=4&sheetnames=false&printtitle=false&gridlines=false&fzr=false&top_margin=0.25&bottom_margin=0.25&left_margin=0.25&right_margin=0.25';
+  const blob = fetchInvoicePdfBlob_(url, name);
+  const saved = folder.createFile(blob);
+  const id = saved.getId();
+  return { name, url: 'https://drive.google.com/file/d/' + id + '/view', previewUrl: 'https://drive.google.com/file/d/' + id + '/preview', downloadUrl: 'https://drive.google.com/uc?export=download&id=' + id };
+  } finally {
+    // Clean up the temporary workbook on success and on any failed PDF attempt.
+    try { DriveApp.getFileById(tempSpreadsheetId).setTrashed(true); } catch (cleanupError) {}
+  }
+}
+
+function convertNumberToWords(num) {
+  const ones = ['', 'One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Eleven','Twelve','Thirteen','Fourteen','Fifteen','Sixteen','Seventeen','Eighteen','Nineteen'];
+  const tens = ['', '', 'Twenty','Thirty','Forty','Fifty','Sixty','Seventy','Eighty','Ninety'];
+  function words(n) { if (n < 20) return ones[n]; if (n < 100) return tens[Math.floor(n / 10)] + (n % 10 ? ' ' + ones[n % 10] : ''); if (n < 1000) return ones[Math.floor(n / 100)] + ' Hundred' + (n % 100 ? ' and ' + words(n % 100) : ''); if (n < 100000) return words(Math.floor(n / 1000)) + ' Thousand' + (n % 1000 ? ' ' + words(n % 1000) : ''); if (n < 10000000) return words(Math.floor(n / 100000)) + ' Lakh' + (n % 100000 ? ' ' + words(n % 100000) : ''); return words(Math.floor(n / 10000000)) + ' Crore' + (n % 10000000 ? ' ' + words(n % 10000000) : ''); }
+  num = Number(num) || 0; const whole = Math.floor(num); const fraction = Math.round((num - whole) * 100);
+  return words(whole) + ' Rupees' + (fraction ? ' and ' + words(fraction) + ' Paise' : '') + ' Only';
+}
+
+function saveLedgerPicture_(form) {
+  if (!form.pictureData) return '';
+  const match = String(form.pictureData).match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/i);
+  if (!match) throw new Error('The photo could not be prepared. Choose a JPG, PNG, or WebP image and try again.');
+  const bytes = Utilities.base64Decode(match[2]);
+  if (!bytes.length) throw new Error('The selected photo is empty. Choose it again and retry.');
+  if (bytes.length > 2 * 1024 * 1024) throw new Error('Photo upload is limited to 2 MB. Choose a smaller image and retry.');
+  const mimeType = match[1].toLowerCase();
+  const extension = { 'image/jpeg':'jpg', 'image/png':'png', 'image/webp':'webp' }[mimeType];
+  const blob = Utilities.newBlob(bytes, mimeType, 'Ledger_Receipt_' + Utilities.getUuid() + '.' + extension);
+  try {
+    return getTargetFolder_().createFile(blob).getUrl();
+  } catch (error) {
+    throw new Error('Photo upload to Drive failed: ' + (error && error.message ? error.message : error));
+  }
+}
+
+function getLedgerBackup() {
+  const parties = listLedgerCustomers();
+  const sheet = ensureLedgerSheet();
+  const rows = sheet.getLastRow() < 2 ? [] : sheet.getRange(2, 1, sheet.getLastRow() - 1, 10).getValues();
+  const entries = rows.filter(r => r[0]).map(r => ({entryId:r[0], date:r[1] instanceof Date ? Utilities.formatDate(r[1], Session.getScriptTimeZone(), 'yyyy-MM-dd') : String(r[1]), customer:r[2], description:r[3], kind:Number(r[4])>0?'gave':'got', amount:Number(r[4])||Number(r[5])||0, reference:r[6]||'', paymentMode:r[8]||'Cash', pictureUrl:r[9]||''}));
+  return {version:1, createdAt:new Date().toISOString(), parties, entries};
+}
+
+function ensureBillsSheet_() {
+  const ss=SpreadsheetApp.openById(tenantSpreadsheetId_());let sheet=ss.getSheetByName('Bills');
+  if(!sheet){sheet=ss.insertSheet('Bills');sheet.appendRow(['Bill ID','Bill No.','Date','Name','Amount','Created At']);sheet.setFrozenRows(1);}
+  sheet.getRange(1,7,1,6).setValues([['Item Name','Item Quantity','Item PCS','Transport Less','Net Amount','Item Price']]);sheet.getRange(1,13).setValue('Items JSON');sheet.getRange(1,14).setValue('Ledger Entry ID');return sheet;
+}
+function deleteBill(billId) {
+  const id = String(billId || '').trim();
+  if (!/^BILL-[A-Za-z0-9-]+$/.test(id)) throw new Error('Invalid bill ID.');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const bills = ensureBillsSheet_(), ledger = ensureLedgerSheet();
+    const ledgerRows = ledger.getLastRow() < 2 ? [] : ledger.getRange(2,1,ledger.getLastRow()-1,10).getValues();
+    const ledgerParties = listLedgerCustomers();
+    const billRows = bills.getLastRow() < 2 ? [] : bills.getRange(2,1,bills.getLastRow()-1,14).getValues();
+    const billIndex = billRows.findIndex(row => String(row[0]) === id), ledgerIndex = ledgerRows.findIndex(row => String(row[0]) === id);
+    // Remove only the ledger transaction owned by this bill; other party entries remain.
+    if (ledgerIndex >= 0) ledger.deleteRow(ledgerIndex + 2);
+    if (billIndex >= 0) bills.deleteRow(billIndex + 2);
+    return { deleted: true, billId: id, ledgerEntryId: id, alreadyDeleted: billIndex < 0 && ledgerIndex < 0, bills: billRowsToObjects_(billRows.filter(row => String(row[0]) !== id)), ledgerSync: { parties: ledgerParties, overview: ledgerOverviewFromRows_(ledgerParties,ledgerRows.filter(row => String(row[0]) !== id),{}), filters:{} } };
+  } finally { lock.releaseLock(); }
+}
+
+function listBills() {
+  const sheet=ensureBillsSheet_();if(sheet.getLastRow()<2)return [];
+  return billRowsToObjects_(sheet.getRange(2,1,sheet.getLastRow()-1,14).getValues());
+}
+function billRowsToObjects_(rows) {
+  return rows.filter(r=>r[0]).map(r=>({billId:r[0],billNumber:String(r[1]),date:r[2] instanceof Date?Utilities.formatDate(r[2],Session.getScriptTimeZone(),'yyyy-MM-dd'):String(r[2]),party:String(r[3]),amount:Number(r[4])||0,itemName:r[6]||'',itemQuantity:r[7]||'',itemPcs:r[8]||'',transportLess:Number(r[9])||0,netAmount:r[10]!==''?Number(r[10]):Number(r[4])||0,itemPrice:r[11]!==''?Number(r[11]):null,items:r[12]?JSON.parse(r[12]):null,ledgerEntryId:r[13]||''}));
+}
+function validateBill_(form) {
+  const billNumber=String(form.billNumber||'').trim(),party=String(form.party||'').trim();
+  const source=Array.isArray(form.items)?form.items:[form];
+  if(!source.length||source.length>100)throw new Error('Add between 1 and 100 items.');
+  const items=source.map(item=>{const itemName=String(item.itemName||'').trim(),itemQuantity=Number(item.itemQuantity),itemPcs=Number(item.itemPcs),itemPrice=Number(item.itemPrice);if(!itemName||!Number.isFinite(itemQuantity)||itemQuantity<=0||!Number.isInteger(itemPcs)||itemPcs<1||!Number.isFinite(itemPrice)||itemPrice<=0)throw new Error('Each item needs a name, positive quantity, whole PCS and positive price.');const amount=Math.round(itemQuantity*itemPcs*itemPrice*100)/100;if(!Number.isFinite(amount))throw new Error('Item amount is too large.');return {itemName,itemQuantity,itemPcs,itemPrice,amount};});
+  const amount=Math.round(items.reduce((total,item)=>total+item.amount,0)*100)/100,transportLess=Math.round(Number(form.transportLess||0)*100)/100;
+  if(!billNumber||!party||!/^\d{4}-\d{2}-\d{2}$/.test(form.date||'')||!Number.isFinite(amount)||amount<=0)throw new Error('Enter bill number, date, customer and positive item amounts.');
+  if(!Number.isFinite(transportLess)||transportLess<0||transportLess>amount)throw new Error('Transport less must be between zero and the bill amount.');
+  return {billNumber,party,amount,items,transportLess,netAmount:Math.round((amount-transportLess)*100)/100};
+}
+function saveBill(form) {
+  const data=validateBill_(form);if(data.netAmount<=0)throw new Error('Net amount must be greater than zero to add this bill to Ledger.');
+  const id=String(form.billId||'BILL-'+Utilities.getUuid());if(!/^BILL-[A-Za-z0-9-]+$/.test(id))throw new Error('Invalid bill ID.');
+  const lock=LockService.getScriptLock();lock.waitLock(30000);
+  try {
+    const bills=ensureBillsSheet_(),billRows=bills.getLastRow()<2?[]:bills.getRange(2,1,bills.getLastRow()-1,14).getValues();
+    const billIndex=billRows.findIndex(row=>String(row[0])===id);
+    if(billRows.some((row,index)=>index!==billIndex&&String(row[1]||'').trim().toLowerCase()===data.billNumber.toLowerCase()))throw new Error('That Sales Bill number is already used. Choose a unique number.');
+    const customer=getCustomers().find(c=>c.name.toLowerCase()===data.party.toLowerCase());if(!customer)throw new Error('Select a saved customer.');
+    const ledgerParties=listLedgerCustomers(), linkedParty=ledgerParties.find(p=>p.name.trim().toLowerCase()===data.party.trim().toLowerCase());
+    if(!linkedParty){
+      const party={name:data.party,mobile:customer.cellNo,address:customer.address,gstNumber:customer.gstNumber,city:customer.city,state:customer.state,partyType:'Customer',hidden:false};
+      saveLedgerCustomer(party);ledgerParties.push(party);
+    } else if(linkedParty.hidden){setLedgerCustomerHidden(linkedParty.name,false);linkedParty.hidden=false;}
+    if(!form.pictureData)throw new Error('Bill picture could not be generated.');
+    const pictureUrl=saveLedgerPicture_(form),ledger=ensureLedgerSheet(),first=data.items[0];
+    const details='Bill '+data.billNumber+' · '+data.items.map(item=>item.itemName+' (Qty '+item.itemQuantity+', PCS '+item.itemPcs+', Price '+item.itemPrice+')').join('; ')+' · Transport less: '+data.transportLess;
+    const ledgerRows=ledger.getLastRow()<2?[]:ledger.getRange(2,1,ledger.getLastRow()-1,10).getValues();
+    const ledgerIndex=ledgerRows.findIndex(row=>String(row[0])===id),oldLedger=ledgerIndex>=0?ledgerRows[ledgerIndex]:null;
+    const oldBill=billIndex>=0?billRows[billIndex]:null;
+    const date=new Date(form.date+'T00:00:00'),createdAt=oldBill&&oldBill[5]?oldBill[5]:new Date();
+    const ledgerEntry=[id,date,data.party,details,data.netAmount,0,data.billNumber,oldLedger&&oldLedger[7]?oldLedger[7]:new Date(),'Bill',pictureUrl];
+    const billRecord=[id,data.billNumber,date,data.party,data.amount,createdAt,first.itemName,first.itemQuantity,first.itemPcs,data.transportLess,data.netAmount,first.itemPrice,JSON.stringify(data.items),id];
+    try {
+      if(ledgerIndex>=0)ledger.getRange(ledgerIndex+2,1,1,10).setValues([ledgerEntry.map(safeFirestoreCell_)]);else ledger.appendRow(ledgerEntry.map(safeFirestoreCell_));
+      if(billIndex>=0)bills.getRange(billIndex+2,1,1,14).setValues([billRecord.map(safeFirestoreCell_)]);else bills.appendRow(billRecord.map(safeFirestoreCell_));
+    } catch(err) {
+      try { if(oldLedger)ledger.getRange(ledgerIndex+2,1,1,10).setValues([oldLedger]);else if(ledgerIndex<0)deleteLedgerEntry(id); } catch(rollbackError) {}
+      try { if(oldBill)bills.getRange(billIndex+2,1,1,14).setValues([oldBill]); } catch(rollbackError) {}
+      throw err;
+    }
+    if(billIndex>=0)billRows[billIndex]=billRecord;else billRows.push(billRecord);
+    if(ledgerIndex>=0)ledgerRows[ledgerIndex]=ledgerEntry;else ledgerRows.push(ledgerEntry);
+    return {billId:id,ledgerEntryId:id,updated:billIndex>=0,bills:billRowsToObjects_(billRows),ledgerSync:{parties:ledgerParties,overview:ledgerOverviewFromRows_(ledgerParties,ledgerRows,{}),filters:{}}};
+  } finally {lock.releaseLock();}
+}
+
+function getLedgerPictureData(entryId) {
+  const sheet=ensureLedgerSheet();const rows=sheet.getLastRow()<2?[]:sheet.getRange(2,1,sheet.getLastRow()-1,10).getValues();
+  const row=rows.find(r=>String(r[0])===String(entryId));if(!row)throw new Error('Transaction not found.');
+  const match=String(row[9]||'').match(/^https:\/\/drive\.google\.com\/file\/d\/([A-Za-z0-9_-]+)/);if(!match)throw new Error('No picture attached.');
+  const blob=DriveApp.getFileById(match[1]).getBlob(),mime=blob.getContentType();if(!/^image\/(jpeg|png|webp)$/.test(mime))throw new Error('Unsupported picture type.');return 'data:'+mime+';base64,'+Utilities.base64Encode(blob.getBytes());
+}
+
+/** Authenticated JSON RPC entry point for the Android app. */
+function doPost(e) {
+  try {
+    const raw = e && e.postData && e.postData.contents ? String(e.postData.contents) : '';
+    if (!raw || raw.length > 15000000) throw new Error('Request is empty or too large.');
+    const request = JSON.parse(raw);
+    const claims = verifyMobileIdToken_(String(request.idToken || ''));
+    const method = String(request.method || '');
+    const args = Array.isArray(request.args) ? request.args : [];
+    const methods = {
+      getNextInvoiceNumber, getNextBillOfSupplyNumber, getCustomers, saveCustomer,
+      deleteCustomer, listInvoices, listRecycleBin, restoreInvoice, permanentlyDeleteInvoice, emptyRecycleBin, exportInvoices,
+      getDashboard, getLedger, listLedgerCustomers, getLedgerOverview, getLedgerSnapshot, saveLedgerCustomer,
+      setLedgerCustomerHidden, deleteLedgerCustomer, importLedgerCustomers,
+      saveLedgerEntry, deleteLedgerEntry, updateLedgerEntry, exportLedger,
+      getSettings, saveSettings, getAdminUsers, setAppUserAccess, backupSpreadsheet, listSpreadsheetBackups, previewSpreadsheetBackup, restoreSpreadsheetBackup, getAccountInfo, saveInvoice,
+      getInvoice, getInvoicePdfBase64, deleteInvoice, getLedgerBackup, listBills, saveBill, deleteBill, getLedgerPictureData, storeFirestorePicture, getFirestorePicture, getFirestoreMigrationTables, backupFirestoreTables, exportFirestoreRows, readFirestoreBackup, enableFirestoreWorkspace, prepareFirestoreInvoicePdf
+    };
+    const handler = methods[method];
+    if (!Object.prototype.hasOwnProperty.call(methods, method) || typeof handler !== 'function') {
+      throw new Error('This operation is not available.');
+    }
+    // Authentication is checked before dispatch, including for read operations.
+    if (!claims || !claims.email) throw new Error('Google sign-in could not be verified.');
+    const primaryEmail=String(PropertiesService.getScriptProperties().getProperty('MOBILE_ALLOWED_EMAIL')||'').trim().toLowerCase();
+    if(String(claims.email).trim().toLowerCase()!==primaryEmail && request.workspaceVersion!==1)throw new Error('Update LedgerLoop to use a separate account workspace.');
+    mobileTenant_ = resolveMobileTenant_(claims);mobileTenant_.uid=String(claims.sub||'');
+    const active=PropertiesService.getScriptProperties().getProperty('firebaseActive:'+mobileTenant_.key)==='true';
+    const records=['getNextInvoiceNumber','getNextBillOfSupplyNumber','getCustomers','saveCustomer','deleteCustomer','listInvoices','listRecycleBin','restoreInvoice','permanentlyDeleteInvoice','emptyRecycleBin','getDashboard','getLedger','listLedgerCustomers','getLedgerOverview','getLedgerSnapshot','saveLedgerCustomer','setLedgerCustomerHidden','deleteLedgerCustomer','importLedgerCustomers','saveLedgerEntry','deleteLedgerEntry','updateLedgerEntry','listBills','saveBill','deleteBill','saveInvoice','deleteInvoice','restoreSpreadsheetBackup'];
+    if(active&&records.indexOf(method)>=0&&request.dataBackend!=='firestore')throw new Error('This account now uses Firebase. Install LedgerLoop 4.55 or newer on every device.');
+    if(method==='getAccountInfo')recordMobileSignIn_(claims);
+    return mobileJson_({ ok: true, result: handler.apply(null, args) });
+  } catch (error) {
+    return mobileJson_({ ok: false, error: String(error && error.message || 'The request could not be completed.') });
+  } finally { mobileTenant_ = null; }
+}
+
+function mobileJson_(value) {
+  return ContentService.createTextOutput(JSON.stringify(value))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+/** Verify a Firebase ID token (or legacy Google token) before any RPC. */
+function verifyMobileIdToken_(token) {
+  const parts = String(token || '').split('.');
+  if (parts.length !== 3) throw new Error('Sign-in could not be verified.');
+  const header = JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(parts[0])).getDataAsString());
+  const claims = JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(parts[1])).getDataAsString());
+  if (header.alg !== 'RS256' || !header.kid) throw new Error('Sign-in could not be verified.');
+  const firebaseIssuer = 'https://securetoken.google.com/singular-server-510919-j6';
+  const isFirebaseToken = claims.iss === firebaseIssuer;
+  let jwks = isFirebaseToken ? getFirebaseSigningKeys_() : getGoogleSigningKeys_();
+  let jwk = (jwks.keys || []).find(key => key.kid === header.kid && key.kty === 'RSA' && key.alg === 'RS256');
+  if (!jwk) {
+    jwks = isFirebaseToken ? getFirebaseSigningKeys_(true) : getGoogleSigningKeys_(true);
+    jwk = (jwks.keys || []).find(key => key.kid === header.kid && key.kty === 'RSA' && key.alg === 'RS256');
+  }
+  if (!jwk || !verifyRsaSha256Jwt_(parts[0] + '.' + parts[1], parts[2], jwk)) {
+    throw new Error('Sign-in could not be verified.');
+  }
+  const properties = PropertiesService.getScriptProperties();
+  const allowedEmail = String(properties.getProperty('MOBILE_ALLOWED_EMAIL') || '').trim().toLowerCase();
+  if (isFirebaseToken) {
+    if (claims.aud !== 'singular-server-510919-j6' || !claims.sub || String(claims.sub).length > 128) {
+      throw new Error('Firebase sign-in could not be verified.');
+    }
+  } else {
+    const audience = String(properties.getProperty('MOBILE_WEB_CLIENT_ID') || '').trim();
+    const issuerOk = claims.iss === 'accounts.google.com' || claims.iss === 'https://accounts.google.com';
+    if (!audience || claims.aud !== audience || !issuerOk) throw new Error('Google sign-in could not be verified.');
+  }
+  if (Number(claims.exp || 0) * 1000 <= Date.now()) throw new Error('Sign-in expired. Please sign in again.');
+  if (Number(claims.iat || 0) * 1000 > Date.now() + 60000) throw new Error('Sign-in could not be verified.');
+  if (claims.email_verified !== true && String(claims.email_verified).toLowerCase() !== 'true') {
+    throw new Error('Verify this email address before signing in.');
+  }
+  if (!claims.email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(claims.email))) {
+    throw new Error('A verified email address is required.');
+  }
+  return claims;
+}
+
+function getFirebaseSigningKeys_(forceRefresh) {
+  const cache = CacheService.getScriptCache();
+  const cached = forceRefresh ? null : cache.get('firebase_id_token_jwks_v1');
+  if (cached) return JSON.parse(cached);
+  const response = UrlFetchApp.fetch('https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com', { muteHttpExceptions: true });
+  if (response.getResponseCode() !== 200) throw new Error('Firebase sign-in verification is temporarily unavailable.');
+  const body = response.getContentText();
+  const keys = JSON.parse(body);
+  cache.put('firebase_id_token_jwks_v1', body, 1800);
+  return keys;
+}
+
+function getGoogleSigningKeys_(forceRefresh) {
+  const cache = CacheService.getScriptCache();
+  const cached = forceRefresh ? null : cache.get('google_id_token_jwks_v1');
+  if (cached) return JSON.parse(cached);
+  const response = UrlFetchApp.fetch('https://www.googleapis.com/oauth2/v3/certs', { muteHttpExceptions: true });
+  if (response.getResponseCode() !== 200) throw new Error('Google sign-in verification is temporarily unavailable.');
+  const body = response.getContentText();
+  const keys = JSON.parse(body);
+  cache.put('google_id_token_jwks_v1', body, 1800);
+  return keys;
+}
+
+function verifyRsaSha256Jwt_(signingInput, encodedSignature, jwk) {
+  const signature = Utilities.base64DecodeWebSafe(encodedSignature);
+  const modulus = bytesToBigInt_(Utilities.base64DecodeWebSafe(jwk.n));
+  const exponent = bytesToBigInt_(Utilities.base64DecodeWebSafe(jwk.e));
+  if (modulus <= BigInt(0) || exponent <= BigInt(0)) return false;
+  const signed = bytesToBigInt_(signature);
+  if (signed >= modulus) return false;
+  const encoded = bigIntToBytes_(modPow_(signed, exponent, modulus), Math.ceil(modulus.toString(2).length / 8));
+  const digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, signingInput, Utilities.Charset.UTF_8)
+    .map(byte => (byte + 256) & 255);
+  const digestInfo = [48,49,48,13,6,9,96,134,72,1,101,3,4,2,1,5,0,4,32].concat(digest);
+  const paddingLength = encoded.length - digestInfo.length - 3;
+  if (paddingLength < 8 || encoded[0] !== 0 || encoded[1] !== 1) return false;
+  for (let i = 2; i < 2 + paddingLength; i++) if (encoded[i] !== 255) return false;
+  const separator = 2 + paddingLength;
+  if (encoded[separator] !== 0) return false;
+  let mismatch = 0;
+  for (let i = 0; i < digestInfo.length; i++) mismatch |= encoded[separator + 1 + i] ^ digestInfo[i];
+  return mismatch === 0 && separator + 1 + digestInfo.length === encoded.length;
+}
+
+function bytesToBigInt_(bytes) {
+  const hex = bytes.map(byte => ((byte + 256) & 255).toString(16).padStart(2, '0')).join('');
+  return hex ? BigInt('0x' + hex) : BigInt(0);
+}
+
+function bigIntToBytes_(value, length) {
+  const hex = value.toString(16).padStart(length * 2, '0');
+  const bytes = [];
+  for (let i = 0; i < hex.length; i += 2) bytes.push(parseInt(hex.slice(i, i + 2), 16));
+  return bytes;
+}
+
+function modPow_(base, exponent, modulus) {
+  let result = BigInt(1);
+  while (exponent > BigInt(0)) {
+    if ((exponent & BigInt(1)) === BigInt(1)) result = (result * base) % modulus;
+    base = (base * base) % modulus;
+    exponent >>= BigInt(1);
+  }
+  return result;
+}
+
+function emptyRecycleBin() {
+ const lock=LockService.getScriptLock();lock.waitLock(30000);
+ try {
+ const sheet=ensureInvoiceRecycleColumns_(),count=sheet.getLastRow()-1;if(count<1)return {deleted:0};
+ const rows=sheet.getRange(2,1,count,21).getValues();let deleted=0,fileCleanupPending=false;
+ for(let i=rows.length-1;i>=0;i--){if(!(rows[i][19]===true||String(rows[i][19]).toLowerCase()==='true'))continue;
+ const id=(String(rows[i][15]||'').match(/(?:\/d\/|[?&]id=)([-\w]+)/)||[])[1];if(id){try{DriveApp.getFileById(id).setTrashed(true);}catch(error){fileCleanupPending=true;}}
+ sheet.deleteRow(i+2);deleted++;
+ }return {deleted,fileCleanupPending};
+ }finally{lock.releaseLock();}
+}
+
+let mobileTenant_ = null;
+function tenantSpreadsheetId_(){return mobileTenant_ ? mobileTenant_.spreadsheetId : MASTER_TEMPLATE_ID;}
+function tenantProperties_(){
+ const properties=PropertiesService.getScriptProperties();if(!mobileTenant_||mobileTenant_.legacy)return properties;
+ const prefix='tenantSettings:'+mobileTenant_.key+':';
+ return {getProperties(){const all=properties.getProperties(),result={};Object.keys(all).forEach(key=>{if(key.indexOf(prefix)===0)result[key.slice(prefix.length)]=all[key];});return result;},setProperties(values){const scoped={};Object.keys(values).forEach(key=>scoped[prefix+key]=String(values[key]));properties.setProperties(scoped,false);}};
+}
+function resolveMobileTenant_(claims){
+ const email=String(claims.email||'').trim().toLowerCase(),properties=PropertiesService.getScriptProperties();
+ const primary=String(properties.getProperty('MOBILE_ALLOWED_EMAIL')||'').trim().toLowerCase();
+ let key=Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,email).map(b=>('0'+((b+256)%256).toString(16)).slice(-2)).join('');
+ const firebaseUid=claims.iss==='https://securetoken.google.com/singular-server-510919-j6'?String(claims.sub||''):'';
+ if(firebaseUid&&email!==primary&&properties.getProperty('userAccess:'+firebaseUid)==='false')throw new Error('This account has been blocked by the app administrator.');
+ const alias=firebaseUid?properties.getProperty('tenantUid:'+firebaseUid):null;
+ if(alias&&email!==primary){const workspace=JSON.parse(alias),record=properties.getProperty('mobileUser:'+workspace.accountKey);if(record&&JSON.parse(record).enabled===false)throw new Error('This account has been blocked by the app administrator.');return Object.assign(workspace,{email,key:workspace.accountKey,legacy:false});}
+ const userRecord=properties.getProperty('mobileUser:'+key);
+ if(email!==primary&&userRecord&&JSON.parse(userRecord).uid&&(!firebaseUid||JSON.parse(userRecord).uid!==firebaseUid))throw new Error('Account identity changed. Contact the administrator for account recovery.');
+ if(email!==primary&&userRecord&&JSON.parse(userRecord).enabled===false)throw new Error('This account has been blocked by the app administrator.');
+ if(primary&&email===primary)return {email,key,legacy:true,spreadsheetId:MASTER_TEMPLATE_ID,folderId:'11mPdNWzfdEquMz4s2MbVdN6FxE-Uhtc4'};
+ const registry='tenantWorkspace:'+key;let saved=properties.getProperty(registry);if(saved){const workspace=JSON.parse(saved);if(firebaseUid)properties.setProperty('tenantUid:'+firebaseUid,JSON.stringify({...workspace,accountKey:key}));return Object.assign(workspace,{email,key,legacy:false});}
+ const lock=LockService.getScriptLock();lock.waitLock(30000);let createdSheet=null,folder=null;
+ try{saved=properties.getProperty(registry);if(saved)return Object.assign(JSON.parse(saved),{email,key,legacy:false});
+ folder=DriveApp.createFolder('LedgerLoop Workspace '+key.slice(0,12));
+ createdSheet=SpreadsheetApp.create('LedgerLoop Business '+key.slice(0,12));
+ const source=SpreadsheetApp.openById(MASTER_TEMPLATE_ID).getSheetByName(TEMPLATE_SHEET_NAME);if(!source)throw new Error('Invoice template is unavailable.');
+ const template=source.copyTo(createdSheet).setName(TEMPLATE_SHEET_NAME);
+ template.getRange('A3:C9').clearContent();Object.keys(T).forEach(k=>template.getRange(T[k]).clearContent());
+ const values=template.getDataRange().getValues();values.forEach((row,r)=>row.forEach((v,c)=>{if(/SVS SLATES|Karur|4820135000002940|KVBL0004820|Dattu|9493418301|9951092438|HQAPS7800|MARKAPUR|WRITING SLATES/i.test(String(v)))template.getRange(r+1,c+1).clearContent();}));
+ const data=createdSheet.getSheets().find(sheet=>sheet.getName()!==TEMPLATE_SHEET_NAME);data.setName(INVOICE_DATA_SHEET_NAME);
+ const masterData=SpreadsheetApp.openById(MASTER_TEMPLATE_ID).getSheetByName(INVOICE_DATA_SHEET_NAME);const columns=Math.max(26,masterData.getLastColumn());data.getRange(1,1,1,columns).setValues(masterData.getRange(1,1,1,columns).getValues());
+ DriveApp.getFileById(createdSheet.getId()).moveTo(folder);
+ const workspace={email,spreadsheetId:createdSheet.getId(),folderId:folder.getId(),createdAt:new Date().toISOString()};properties.setProperty(registry,JSON.stringify(workspace));if(firebaseUid)properties.setProperty('tenantUid:'+firebaseUid,JSON.stringify({...workspace,accountKey:key}));
+ return Object.assign(workspace,{email,key,legacy:false});
+ }catch(error){try{if(createdSheet)DriveApp.getFileById(createdSheet.getId()).setTrashed(true);if(folder)folder.setTrashed(true);}catch(cleanup){}throw error;}finally{lock.releaseLock();}
+}
+
+function recordMobileSignIn_(claims){
+ if(!mobileTenant_)return;const lock=LockService.getScriptLock();lock.waitLock(30000);try{const properties=PropertiesService.getScriptProperties(),key='mobileUser:'+mobileTenant_.key,existing=properties.getProperty(key);
+ const user=existing?JSON.parse(existing):{email:mobileTenant_.email,firstSignInAt:new Date().toISOString()};
+ if(!mobileTenant_.legacy&&user.enabled===false)throw new Error('This account has been blocked by the app administrator.');if(user.enabled==null)user.enabled=true;user.email=mobileTenant_.email;if(claims&&claims.sub)user.uid=String(claims.sub);user.lastSignInAt=new Date().toISOString();user.isAdmin=mobileTenant_.legacy;properties.setProperty(key,JSON.stringify(user));
+ }finally{lock.releaseLock();}
+}
+function getAdminUsers(){
+ if(!mobileTenant_||!mobileTenant_.legacy)throw new Error('Only the app administrator can view users.');
+ const properties=PropertiesService.getScriptProperties().getProperties();
+ return Object.keys(properties).filter(key=>key.indexOf('mobileUser:')===0).map(key=>JSON.parse(properties[key])).sort((a,b)=>String(b.lastSignInAt).localeCompare(String(a.lastSignInAt)));
+}
+
+function setAppUserAccess(email,enabled,uid){
+ if(!mobileTenant_||!mobileTenant_.legacy)throw new Error('Only the app administrator can manage users.');
+ if(typeof enabled!=='boolean')throw new Error('Choose Allow or Block.');
+ const target=String(email||'').trim().toLowerCase();if(target===mobileTenant_.email||uid&&String(uid)===mobileTenant_.uid)throw new Error('The administrator account cannot be blocked.');
+ const lock=LockService.getScriptLock();lock.waitLock(30000);try{const properties=PropertiesService.getScriptProperties(),all=properties.getProperties();
+ let key=Object.keys(all).find(key=>key.indexOf('mobileUser:')===0&&JSON.parse(all[key]).email===target);
+ if(!key){if(!uid)throw new Error('That app user was not found.');const hash=Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,target).map(b=>('0'+((b+256)%256).toString(16)).slice(-2)).join('');key='mobileUser:'+hash;all[key]=JSON.stringify({email:target,uid:String(uid),isAdmin:false});}
+ if(uid)properties.setProperty('userAccess:'+String(uid),String(enabled));
+ const user=JSON.parse(all[key]);user.enabled=enabled;properties.setProperty(key,JSON.stringify(user));return {email:target,enabled};
+ }finally{lock.releaseLock();}
+}
+
+function storeFirestorePicture(form){return saveLedgerPicture_(form);}
+function getFirestorePicture(url){
+ const id=(String(url||'').match(/^https:\/\/drive\.google\.com\/file\/d\/([A-Za-z0-9_-]+)/)||[])[1];if(!id)throw new Error('Invalid picture URL.');
+ const file=DriveApp.getFileById(id),folder=getTargetFolder_().getId();let owned=false,ancestors=[],parents=file.getParents();while(parents.hasNext())ancestors.push(parents.next());for(let depth=0;depth<4&&!owned;depth++){const next=[];for(const parent of ancestors){if(parent.getId()===folder){owned=true;break;}const above=parent.getParents();while(above.hasNext())next.push(above.next());}ancestors=next;}if(!owned)throw new Error('That picture does not belong to this account.');
+ const blob=file.getBlob(),mime=blob.getContentType();if(!/^image\/(jpeg|png|webp)$/.test(mime))throw new Error('Unsupported picture type.');return 'data:'+mime+';base64,'+Utilities.base64Encode(blob.getBytes());
+}
+
+function getFirestoreMigrationTables(){
+ const ss=SpreadsheetApp.openById(tenantSpreadsheetId_()),result={};['InvoiceData','Customers','Ledger','Ledger Parties','Bills'].forEach(name=>{const sheet=ss.getSheetByName(name);result[name]=sheet&&sheet.getLastRow()?sheet.getRange(1,1,sheet.getLastRow(),Math.max(1,sheet.getLastColumn())).getValues().filter((row,index)=>index===0||row.some(value=>value!==''&&value!==null)):[];});result.Settings=Object.entries(getSettings());return result;
+}
+function validateFirestoreTables_(tables){
+ if(!tables||JSON.stringify(tables).length>4500000)throw new Error('Data snapshot is too large.');const names=['InvoiceData','Customers','Ledger','Ledger Parties','Bills','Settings'];if(Object.keys(tables).some(name=>names.indexOf(name)<0))throw new Error('Invalid snapshot tables.');names.forEach(name=>{if(!Array.isArray(tables[name]))throw new Error('Missing snapshot table: '+name);});return tables;
+}
+function backupFirestoreTables(tables){
+ validateFirestoreTables_(tables);const source=DriveApp.getFileById(tenantSpreadsheetId_()),folder=getTargetFolder_(),copy=source.makeCopy(source.getName()+' Backup '+Utilities.formatDate(new Date(),Session.getScriptTimeZone(),'yyyyMMdd_HHmmss'),folder),ss=SpreadsheetApp.openById(copy.getId());
+ ['InvoiceData','Customers','Ledger','Ledger Parties','Bills'].forEach(name=>{const rows=tables[name],sheet=ss.getSheetByName(name)||ss.insertSheet(name);sheet.clearContents();if(rows.length){const width=Math.max(1,...rows.map(row=>row.length));sheet.getRange(1,1,rows.length,width).setValues(rows.map(row=>Array.from({length:width},(_,i)=>safeFirestoreCell_(row[i]??''))));}});
+ const info=ss.getSheetByName('LedgerLoop Backup Info')||ss.insertSheet('LedgerLoop Backup Info');info.clear();info.getRange(1,1,2,4).setValues([['Backup Type','Source Spreadsheet','Backed Up At','Business Settings JSON'],['LedgerLoop spreadsheet backup',source.getName(),new Date().toISOString(),JSON.stringify(Object.fromEntries(tables.Settings))]]);info.hideSheet();SpreadsheetApp.flush();return {name:copy.getName(),url:copy.getUrl(),backedUpAt:new Date().toISOString(),sourceName:source.getName()};
+}
+function exportFirestoreRows(method,filters,tables){
+ validateFirestoreTables_(tables);let rows,headers;const date=value=>value instanceof Date?Utilities.formatDate(value,Session.getScriptTimeZone(),'yyyy-MM-dd'):String(value||'').slice(0,10);
+ if(method==='exportInvoices'){headers=['Document Type','Invoice Number','Invoice Date','Customer','Address','Mobile','GSTIN','City','State','Quantity','Rate','Taxable Amount','Non-taxable Amount','GST 18%','Total Value','PDF Link'];rows=tables.InvoiceData.slice(1).filter(r=>r[0]&&r[19]!==true&&String(r[19]).toLowerCase()!=='true'&&(!filters.documentType||r[16]===filters.documentType)&&(!filters.fromDate||date(r[1])>=filters.fromDate)&&(!filters.toDate||date(r[1])<=filters.toDate)&&(!filters.customer||String(r[2]).toLowerCase().includes(String(filters.customer).toLowerCase()))).map(r=>[r[16]||'Tax Invoice',r[0],date(r[1]),r[2],r[3],r[4],r[5],r[6],r[7],r[8],r[9],r[10],r[18],r[11],r[12],r[15]]);}
+ else if(method==='exportLedger'){headers=['Entry ID','Date','Party','Transaction','You Gave','You Got','Invoice No.','Reference'];rows=tables.Ledger.slice(1).filter(r=>r[0]&&(!filters.customer||String(r[2]).toLowerCase()===String(filters.customer).toLowerCase())&&(!filters.fromDate||date(r[1])>=filters.fromDate)&&(!filters.toDate||date(r[1])<=filters.toDate)).map(r=>[r[0],date(r[1]),r[2],r[3],r[4],r[5],r[6],r[8]]);}
+ else throw new Error('Invalid export.');
+ const temp=SpreadsheetApp.create('LedgerLoop Firebase Export'),sheet=temp.getSheets()[0];sheet.getRange(1,1,1,headers.length).setValues([headers]);if(rows.length)sheet.getRange(2,1,rows.length,headers.length).setValues(rows.map(row=>row.map(value=>safeFirestoreCell_(value??''))));SpreadsheetApp.flush();
+ const blob=UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/'+temp.getId()+'/export?mimeType=application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',{headers:{Authorization:'Bearer '+ScriptApp.getOAuthToken()}}).getBlob().setName('LedgerLoop_'+method+'.xlsx'),file=getTargetFolder_().createFile(blob);DriveApp.getFileById(temp.getId()).setTrashed(true);return {name:file.getName(),url:file.getUrl(),downloadUrl:'https://drive.google.com/uc?export=download&id='+file.getId(),count:rows.length};
+}
+
+function readFirestoreBackup(id){
+ const backup=getValidatedSpreadsheetBackup_(id),ss=backup.spreadsheet,tables={};['InvoiceData','Customers','Ledger','Ledger Parties','Bills'].forEach(name=>{const sheet=ss.getSheetByName(name);tables[name]=sheet&&sheet.getLastRow()?sheet.getRange(1,1,sheet.getLastRow(),sheet.getLastColumn()).getValues():[];});const info=ss.getSheetByName('LedgerLoop Backup Info');tables.Settings=info&&info.getLastRow()>1?Object.entries(JSON.parse(String(info.getRange(2,4).getValue()||'{}'))):[];return {metadata:backup.metadata,tables};
+}
+
+function safeFirestoreCell_(value){return typeof value==='string'&&/^[=+\-@]/.test(value)?"'"+value:value;}
+
+function enableFirestoreWorkspace(){PropertiesService.getScriptProperties().setProperty('firebaseActive:'+mobileTenant_.key,'true');return {active:true};}
+
+function prepareFirestoreInvoicePdf(invoice,settings){
+ // Read the current account's saved PDF directly before opening Sheets or applying settings.
+ if(invoice.fileUrl){try{
+  const id=(String(invoice.fileUrl).match(/^https:\/\/drive\.google\.com\/file\/d\/([A-Za-z0-9_-]+)/)||[])[1];
+  if(id){const file=DriveApp.getFileById(id),folder=getTargetFolder_().getId();let owned=false,ancestors=[],parents=file.getParents();while(parents.hasNext())ancestors.push(parents.next());for(let depth=0;depth<4&&!owned;depth++){const next=[];for(const parent of ancestors){if(parent.getId()===folder){owned=true;break;}const above=parent.getParents();while(above.hasNext())next.push(above.next());}ancestors=next;}
+   if(owned&&!file.isTrashed()){const blob=file.getBlob();if(blob.getContentType()==='application/pdf'&&blob.getBytes().length>=4096&&(invoice.documentType!=='Bill of Supply'||invoice.pdfLayoutVersion==='BOS-ORIGINAL-V6'))return {invoiceNumber:invoice.invoiceNumber,documentType:invoice.documentType,name:invoicePdfFileName_(invoice.invoiceNumber,invoice.clientName,invoice.documentType),base64:Utilities.base64Encode(blob.getBytes())};}
+  }
+ }catch(error){/* Fall back to the archived record or regenerate missing files. */}}
+
+ if(settings){const current=getSettings();if(Object.keys(current).some(key=>String(current[key]||'')!==String(settings[key]||'')))saveSettings(settings);}
+ const type=invoice.documentType==='Bill of Supply'?'Bill of Supply':'Tax Invoice';
+ try{return getInvoicePdfBase64(invoice.invoiceNumber,type);}catch(error){
+ const sheet=ensureInvoiceRecycleColumns_(),rows=sheet.getLastRow()>1?sheet.getRange(2,1,sheet.getLastRow()-1,21).getValues():[],match=rows.find(row=>String(row[0])===String(invoice.invoiceNumber)&&String(row[16]||'Tax Invoice')===type);
+ if(match&&(match[19]===true||String(match[19]).toLowerCase()==='true')){restoreInvoice(invoice.invoiceNumber,type);return getInvoicePdfBase64(invoice.invoiceNumber,type);}
+ if(match)throw error;saveInvoice({...invoice,documentType:type});return getInvoicePdfBase64(invoice.invoiceNumber,type);
+ }
+}
