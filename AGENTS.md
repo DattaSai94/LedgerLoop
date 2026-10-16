@@ -1,0 +1,12 @@
+# LedgerLoop development instructions
+
+Read HANDOVER.md before changing the project. Read CLOUD-SETUP.md when preparing a cloud environment.
+
+- Preserve the private, account-isolated Firebase data model and original records. Use synthetic test data. Never delete real records as a test.
+- Keep the Firebase Spark/free-only requirement. Do not enable billing, Cloud Functions, paid Storage, TTL, PITR or managed backups.
+- Never commit signing keys, OAuth tokens, service-account credentials, real business snapshots or attachments.
+- UI source is outputs/Index.deploy.html; keep outputs/Index.html synchronized. Gradle bundles this UI and the bridge scripts.
+- Apps Script source is mobile-apk/api/Code.gs; keep outputs/Code.gs synchronized. Run node mobile-apk/scripts/build-firestore-engine.cjs after changing shared record functions.
+- Run the API router, mobile bridge and Firestore engine tests. Check the changed UI flow using synthetic records. Do not claim physical-phone tests, WhatsApp delivery, printing or production PDF timings unless actually measured.
+- Complete checks before the final APK build. Building an update for installed apps requires the original signing certificate SHA-1 in OFFICE-SETUP.md. Do not replace it with an arbitrary generated key or suggest uninstalling to bypass a certificate mismatch.
+- Commit and push completed source changes so another device can continue. Explain remaining tests and limitations in HANDOVER.md.
