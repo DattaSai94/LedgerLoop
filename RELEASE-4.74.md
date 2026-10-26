@@ -12,9 +12,9 @@ An update of the installed app must retain application ID `com.svstraders.mobile
 
 `C2:A3:07:E9:4B:B5:A4:A3:D5:02:F5:DF:70:ED:91:0F:1A:4E:C9:16`
 
-The original signing file is documented as `%USERPROFILE%\.android\debug.keystore` on ZLI-936. It has not been located in the cloud workspace or connected Drive. Do not generate a replacement signing identity or uninstall the existing app to bypass a mismatch.
+The user supplied the original debug.keystore privately. Its certificate matches the recorded SHA-1 exactly. The key remains outside Git; do not generate a replacement identity or uninstall the existing app to bypass a mismatch.
 
-The cloud release output is unsigned until the original key is supplied privately. An unsigned APK is a signing input, not an installable update. No automatic installation or production deployment is included.
+The signed output is `LedgerLoop-4.74-build103.apk` (2,446,422 bytes). APK Signature Scheme v2/v3 and zip alignment verification pass. Package ID, version and original certificate are verified, and every ZIP entry from the unsigned build is unchanged. SHA-256: `2716aa0da94d21f72b14fbbfeade4dcd023911f4bd1014b36974c7279c799fd8`. No automatic installation or production deployment was performed.
 
 ## Validation
 
