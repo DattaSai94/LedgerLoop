@@ -38,7 +38,15 @@ assert.equal(await page.evaluate(()=>nativeImages.length),2);assert.equal(await 
 assert.equal(await form.locator('[name=party]').inputValue(),'','Saved customer is cleared immediately');assert.equal(await form.locator('[data-field=name]').first().inputValue(),'','Saved items are cleared immediately');assert.equal(await form.locator('[name=billNumber]').inputValue(),'','Saved bill number is cleared');
 await check('Successful save clears the draft',async()=>assert.equal(await page.evaluate(()=>localStorage.getItem('mobileInvoiceSalesBillDraftV1')),null));
 await page.locator('#billsAdd').click();await check('Next bill starts fresh',async()=>{assert.equal(await form.locator('[data-field=name]').first().inputValue(),'');assert.equal(await page.evaluate(()=>getBillDraftRequestId()),'');});
-await page.locator('#billCancel').click();await page.evaluate(()=>localStorage.removeItem('mobileInvoiceSalesBillDraftV1'));
+await page.locator('#billCancel').click();
+// A legacy saved draft must never silently refill a new bill after an upgrade.
+await page.evaluate(()=>localStorage.setItem('mobileInvoiceSalesBillDraftV1',JSON.stringify({billId:'STALE-DRAFT',billNumber:'OLD-01',party:'Synthetic Bill Customer',date:'2026-10-01',items:[{itemName:'Old item',itemQuantity:2,itemPcs:3,itemPrice:4}]})));
+await page.locator('#billsAdd').click();await page.waitForTimeout(600);
+assert.equal(await form.locator('[name=party]').inputValue(),'');assert.equal(await form.locator('[data-field=name]').first().inputValue(),'');assert.equal(await page.evaluate(()=>getBillDraftRequestId()),'');
+await page.locator('#billRestoreDraft').click();await page.waitForFunction(()=>document.querySelector('#billForm').elements.party.value==='Synthetic Bill Customer');
+assert.equal(await form.locator('[data-field=name]').first().inputValue(),'Old item');assert.equal(await page.evaluate(()=>getBillDraftRequestId()),'STALE-DRAFT');
+await page.locator('#billDiscardDraft').click();assert.equal(await form.locator('[data-field=name]').first().inputValue(),'');assert.equal(await page.evaluate(()=>localStorage.getItem('mobileInvoiceSalesBillDraftV1')),null);
+await page.locator('#billCancel').click();
 await rowAction('salesEdit');await form.locator('[name=party]').selectOption('Synthetic Bill Customer');await fillItem(0,{quantity:13});await form.locator('[type=submit]').click();await page.locator('.transaction-picture-dialog').waitFor({state:'visible'});
 const updatedImage=await page.locator('.transaction-picture-dialog img').getAttribute('src');assert.notEqual(updatedImage,firstImage);assert.equal(await page.evaluate(()=>state.Bills.length),2);assert.equal(await page.evaluate(()=>state.Ledger.length),2);assert.equal(await page.evaluate(()=>state.Ledger[1][0]),id);assert.equal(await page.evaluate(()=>state.Ledger[1][4]),7425);assert.equal(await page.evaluate(()=>state.Ledger[1][9]),updatedImage);await closePreview();
 await rowAction('salesPreview');assert.equal(await page.locator('.transaction-picture-dialog img').getAttribute('src'),updatedImage);await closePreview();

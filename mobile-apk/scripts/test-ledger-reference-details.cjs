@@ -9,12 +9,13 @@ await page.evaluate(()=>{
  const canvas=document.createElement('canvas');canvas.width=80;canvas.height=100;const ctx=canvas.getContext('2d');ctx.fillStyle='#e8e9e6';ctx.fillRect(0,0,80,100);ctx.fillStyle='#667268';ctx.font='12px Arial';ctx.fillText('Sample',14,32);ctx.fillText('receipt',14,50);
  const receipt=canvas.toDataURL('image/jpeg');
  run('saveLedgerCustomer',[{name:'Sample Stationery',partyType:'Customer',mobile:'9000000000'}]);
- for(const form of [{kind:'gave',amount:12450,date:'2026-10-24',reference:'INV-108',_uploadedPictureUrl:receipt},{kind:'got',amount:4000,date:'2026-10-25',paymentMode:'UPI'},{kind:'gave',amount:850,date:'2026-10-26',reference:'INV-112'}])run('saveLedgerEntry',[{customer:'Sample Stationery',...form}]);
+ for(const form of [{kind:'gave',amount:12450,date:'2026-10-24',reference:'INV-108',paymentMode:'Bill',description:'Bill INV-108 · Synthetic items (Qty 3, PCS 80, Price 32)',_uploadedPictureUrl:receipt},{kind:'got',amount:4000,date:'2026-10-25',paymentMode:'UPI'},{kind:'gave',amount:850,date:'2026-10-26',reference:'INV-112'}])run('saveLedgerEntry',[{customer:'Sample Stationery',...form}]);
  window.receiptEntryId=state.Ledger.find(row=>row[9]===receipt)[0];window.entryShares=[];AndroidBridge.shareLedgerHistoryPdf=payload=>entryShares.push(JSON.parse(payload));
 });
 await page.locator('[data-shell-tab=ledger]').click();await page.locator('.ledger-open[data-name="Sample Stationery"]').click();await page.locator('[data-party-transactions="Sample Stationery"]').click();
 await page.waitForFunction(()=>document.querySelectorAll('#statementEntries .statement-entry').length===3);await page.evaluate(()=>document.fonts.ready);await page.waitForTimeout(300);
 assert.equal(await page.locator('#statementBack').isVisible(),true);
+assert.equal(await page.locator('.statement-entry-title.is-bill-description').isVisible(),false,'Bill item details stay out of the statement card');assert.equal(await page.locator('[data-statement-picture]').count(),1,'Bill photo remains accessible');assert.equal(await page.evaluate(()=>state.Ledger.find(row=>row[0]===receiptEntryId)[state.Ledger[0].indexOf('Description')]),'Bill INV-108 · Synthetic items (Qty 3, PCS 80, Price 32)','Original description remains saved');
 assert.equal(await page.locator('.statement-options .statement-reminder').count(),1,'Collection reminder remains available in filters');
 assert.equal(await page.locator('.statement-flow-summary').isVisible(),false,'The marked totals row is removed from the statement');
 assert.equal(await page.locator('.ledger-native-theme .statement-brand-line').textContent(),'LedgerLoopAccount ledger');
