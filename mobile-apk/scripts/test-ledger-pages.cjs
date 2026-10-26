@@ -20,6 +20,7 @@ await page.locator('#ledgerPartyList + .ll-pagination button').last().click();aw
 await page.locator('#ledgerPartyList + .ll-pagination button').first().click();
 await page.locator('.ledger-open[data-name="Audit Customer"]').click();await page.locator('[data-party-transactions="Audit Customer"]').click();await page.waitForFunction(()=>document.querySelectorAll('#statementEntries .statement-entry').length===14);
 await check('Statement pagination',async()=>assert.equal(await page.locator('#statementEntries .statement-entry:visible').count(),10));
+await check('Exactly one statement pager',async()=>{assert.equal(await page.locator('#ledgerPage .ll-pagination:visible').count(),1);assert.equal(await page.locator('#ledgerPage .ll-pagination:visible').getAttribute('data-page-for'),'statementEntries');});
 await page.locator('#statementEntries + .ll-pagination button').last().click();await check('Statement second page',async()=>assert.equal(await page.locator('#statementEntries .statement-entry:visible').count(),4));
 await page.locator('.statement-options>summary').click();await page.locator('#statementSearch').fill('INV-EDGE-1');
 await check('Search matches visible cards across pages',async()=>{assert.equal(await page.locator('#statementEntries .statement-entry:visible').count(),1);assert.match(await page.locator('#statementEntries .statement-entry:visible').textContent(),/INV-EDGE-1/);});
