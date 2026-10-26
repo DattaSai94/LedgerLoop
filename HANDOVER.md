@@ -49,3 +49,9 @@ No APK build/execution, signing, installation, release or production deployment 
 ## Plus-only ledger add button — 2026-10-26
 
 User requested the add-party button show only +. The shared customer/supplier control now renders a single + in a compact 44px button. Its accessible name and tooltip still switch between Add Customer and Add Supplier, and its existing form behavior is retained. UI mirrors and bundled UI are synchronized. Router, bridge, engine, syntax, report UI and overview/profile checks passed; synthetic preview is in ignored tmp/ledger-plus/. No APK tasks or deployment were performed.
+
+## Smaller customer profile without business-card sharing — 2026-10-26
+
+Removed Share business card and its profile UI handler. Profile now uses a single 48px avatar/edit-photo row, a tighter header and reduced field spacing. Name, mobile, photo editing, supplementary address/tax/reminder/account options and Save remain. The customer statement retains its compact balance/totals/transaction layout and PDF/WhatsApp sharing of the transaction statement; those are separate from business-card sharing. The earlier plus-only customer/supplier button remains.
+
+Router, bridge, engine, syntax, overview/profile, entry sheet and statement PDF checks passed. The synthetic profile test verifies business-card sharing is absent, collapsed height stays below 440px, Save remains visible and address/GST/history survive an edit. Previews are in ignored tmp/ledger-profile-compact/. UI mirrors and bundle are synchronized. No APK task or deployment was performed.
