@@ -12,3 +12,4 @@ Read HANDOVER.md before changing the project. Read CLOUD-SETUP.md when preparing
 - Run the API router, mobile bridge and Firestore engine tests. Check the changed UI flow using synthetic records. Do not claim physical-phone tests, WhatsApp delivery, printing or production PDF timings unless actually measured.
 - Complete checks before the final APK build. Building an update for installed apps requires the original signing certificate SHA-1 in OFFICE-SETUP.md. Do not replace it with an arbitrary generated key or suggest uninstalling to bypass a certificate mismatch.
 - Commit and push completed source changes so another device can continue. Explain remaining tests and limitations in HANDOVER.md.
+- The user requires explicit confirmation before any APK build, signing, installation or release. Source edits, previews and tests may proceed; do not run APK tasks until they confirm.
