@@ -291,6 +291,30 @@ public final class MainActivity extends Activity {
 
     private final class MobileBridge {
         @JavascriptInterface
+        public String getAvailableFontFamilies() {
+            java.util.LinkedHashSet<String> families = new java.util.LinkedHashSet<>();
+            java.util.Collections.addAll(families,"sans-serif","sans-serif-condensed","serif","monospace","casual","cursive");
+            for(String path:new String[]{"/system/etc/fonts.xml","/product/etc/fonts_customization.xml"}) {
+                try(java.io.InputStream input=new java.io.FileInputStream(path)) {
+                    org.xmlpull.v1.XmlPullParser parser=android.util.Xml.newPullParser();parser.setInput(input,"UTF-8");
+                    for(int event=parser.getEventType();event!=org.xmlpull.v1.XmlPullParser.END_DOCUMENT;event=parser.next()) {
+                        if(event==org.xmlpull.v1.XmlPullParser.START_TAG && ("family".equals(parser.getName())||"alias".equals(parser.getName()))) {
+                            String name=parser.getAttributeValue(null,"name");
+                            if(name!=null && name.matches("[a-zA-Z0-9 _-]{1,80}"))families.add(name);
+                        }
+                    }
+                }catch(Exception unavailable){ /* Keep generic fallback choices on devices without readable font metadata. */ }
+            }
+            return new JSONArray(families).toString();
+        }
+
+        @JavascriptInterface
+        public void setAppTextZoom(int percent) {
+            if(percent!=90 && percent!=100 && percent!=115)return;
+            runOnUiThread(()->{if(webView!=null)webView.getSettings().setTextZoom(percent);});
+        }
+
+        @JavascriptInterface
         public boolean requiresInitialSignIn() {
             return (idToken == null || idToken.isEmpty()) && !hasSignedInBefore();
         }

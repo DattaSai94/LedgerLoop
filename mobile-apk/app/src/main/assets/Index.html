@@ -4526,6 +4526,72 @@ html body #ledgerPage #ledgerStatementView #statementSearchClear[hidden]{display
 .entry-sync-status button[hidden]{display:none!important}
 @media print{.statement-quick-search,#statementFilterCount,.entry-sync-status{display:none!important}}
 </style>
-</body>
+<script id="account-appearance-controls">
+(()=>{
+ const account=document.querySelector('#accountPage');if(!account)return;
+ const families=[['Ledger Bill Roboto','Roboto'],['sans-serif','System default'],['sans-serif-condensed','Condensed'],['serif','Serif'],['monospace','Monospace'],['casual','Casual'],['cursive','Cursive']];
+ try{if(typeof AndroidBridge!=='undefined'&&AndroidBridge.getAvailableFontFamilies){for(const family of JSON.parse(AndroidBridge.getAvailableFontFamilies()))if(!families.some(row=>row[0]===family))families.push([family,family]);}}catch(error){}
+ const panel=document.createElement('section');panel.className='account-appearance';panel.id='accountAppearance';
+ panel.innerHTML='<h3>Appearance</h3><label>App font<select id="appFontChoice"></select></label><label>Text size<select id="appTextSize"><option value="90">Compact</option><option value="100">Standard</option><option value="115">Large</option></select></label><label>Theme<select id="appThemeChoice"><option value="light">Light</option><option value="dark">Dark</option><option value="system">Follow phone</option></select></label><div id="appFontSample"><strong>LedgerLoop</strong><p>Customer statement · ₹12,345.00</p><span>You gave · You got · Sales bills</span></div><small>Applies to app screens. PDF and JPG formatting stays unchanged.</small><button type="button" id="resetAppAppearance">Reset appearance</button><p id="appAppearanceStatus" role="status"></p>';
+ account.append(panel);const font=panel.querySelector('#appFontChoice'),size=panel.querySelector('#appTextSize'),theme=panel.querySelector('#appThemeChoice');
+ for(const [value,label]of families){const option=document.createElement('option');option.value=value;option.textContent=label;option.style.fontFamily=value==='Ledger Bill Roboto'?'"Ledger Bill Roboto"':JSON.stringify(value);font.append(option);}
+ let current;try{current=JSON.parse(localStorage.getItem('ledgerAppAppearanceV1')||'null');}catch(error){}current=current||{font:'Ledger Bill Roboto',size:100,theme:'light'};
+ const media=matchMedia('(prefers-color-scheme: dark)'),scaled=new Map();let timer;
+ const excluded=element=>element.closest('#out,#preview,.invoice-print,.statement-print-view,[data-export-layout]')||['SCRIPT','STYLE','SVG','PATH','CANVAS'].includes(element.tagName);
+ function scaleBrowser(){if(window.AndroidBridge?.setAppTextZoom)return;clearTimeout(timer);timer=setTimeout(()=>{
+ const factor=Number(size.value)/100;
+ // Restore original sizes before measuring new children, avoiding inherited double scaling.
+ for(const [el,info]of scaled){if(!el.isConnected){scaled.delete(el);continue;}if(info.value)el.style.setProperty('font-size',info.value,info.priority);else el.style.removeProperty('font-size');}
+ const all=[...document.body.querySelectorAll('*')].filter(el=>el instanceof HTMLElement&&!excluded(el));
+ const additions=all.filter(el=>!scaled.has(el)).map(el=>[el,{value:el.style.getPropertyValue('font-size'),priority:el.style.getPropertyPriority('font-size'),pixels:parseFloat(getComputedStyle(el).fontSize)}]);additions.forEach(([el,info])=>scaled.set(el,info));
+ if(factor!==1)for(const [el,info]of scaled)el.style.setProperty('font-size',info.pixels*factor+'px','important');
+ },30);}
+
+ function apply(save){if(!families.some(row=>row[0]===font.value))font.value='Ledger Bill Roboto';if(!['90','100','115'].includes(size.value))size.value='100';if(!['light','dark','system'].includes(theme.value))theme.value='light';current={font:font.value,size:Number(size.value),theme:theme.value};
+  document.documentElement.dataset.uiFont='custom';document.documentElement.style.setProperty('--ll-ui-font',JSON.stringify(current.font)+',sans-serif');
+  document.documentElement.dataset.uiTheme=current.theme==='system'?(media.matches?'dark':'light'):current.theme;
+  panel.querySelector('#appFontSample').style.fontFamily=JSON.stringify(current.font);panel.querySelector('#appFontSample').style.fontSize=current.size/100*15+'px';
+  if(window.AndroidBridge?.setAppTextZoom)AndroidBridge.setAppTextZoom(current.size);else scaleBrowser();
+  if(save){try{localStorage.setItem('ledgerAppAppearanceV1',JSON.stringify(current));panel.querySelector('#appAppearanceStatus').textContent='Appearance saved for this account.';}catch(error){panel.querySelector('#appAppearanceStatus').textContent='Applied for this session. Could not save the preference.';}}
+ }
+ font.value=families.some(row=>row[0]===current.font)?current.font:'Ledger Bill Roboto';size.value=String(current.size||100);theme.value=current.theme||'light';apply(false);
+ [font,size,theme].forEach(el=>el.addEventListener('change',()=>apply(true)));media.addEventListener('change',()=>{if(theme.value==='system')apply(false);});
+ panel.querySelector('#resetAppAppearance').onclick=()=>{font.value='Ledger Bill Roboto';size.value='100';theme.value='light';apply(true);};
+ new MutationObserver(()=>{if(size.value!=='100')scaleBrowser();}).observe(document.body,{childList:true,subtree:true});
+ window.addEventListener('mobile-account-info',()=>{let next;try{next=JSON.parse(localStorage.getItem('ledgerAppAppearanceV1')||'null');}catch(error){}font.value=next?.font||'Ledger Bill Roboto';size.value=String(next?.size||100);theme.value=next?.theme||'light';apply(false);});
+})();
+</script>
+<style id="account-appearance-theme">
+.account-appearance{margin:12px 0;padding:12px;border:1px solid #dbe4ef;border-radius:12px;background:#fff}.account-appearance h3{margin:0 0 8px;font-size:16px}.account-appearance label{margin:8px 0;font-size:12px}.account-appearance select{width:100%;min-height:42px;padding:8px;border:1px solid #dbe4ef;border-radius:8px;background:#fff;color:#173e70}.account-appearance small{display:block;font-size:11px;line-height:1.5;color:#687b90}#appFontSample{padding:12px;margin:10px 0;background:#eef5ff;border-radius:9px;color:#173e70}#appFontSample p{margin:6px 0}#appFontSample span{font-size:.85em}#resetAppAppearance{width:auto!important;min-height:36px!important;margin:10px 0 0!important;padding:7px 10px!important;font-size:12px!important}
+@media screen {
+html[data-ui-font] body *:not(#llFontGuard1):not(#llFontGuard2):not(#llFontGuard3):not(#llFontGuard4):not(#out):not(#out *):not(#preview):not(#preview *):not([data-export-layout]):not([data-export-layout] *):not(.statement-print-view):not(.statement-print-view *):not(.invoice-print):not(.invoice-print *):not([data-export-layout]):not([data-export-layout] *){font-family:var(--ll-ui-font)!important}
+html[data-ui-theme=dark]{color-scheme:dark;--ll-page:#101923;--ll-line:#344457;--ll-pale:#1e3046;--ll-blue-ink:#e3ecf7;--ll-blue:#8ebdf7;--ll-blue-dark:#bfd9ff}
+html[data-ui-theme=dark] body{background:#101923!important;color:#e3ecf7!important}
+html[data-ui-theme=dark] body :is(main,.card,section,dialog,header,footer,nav,.ledger-party-card,.ledger-open,.ledger-due,.statement-entry,.statement-header,.history-table,.account-appearance):not(#llDarkGuard1):not(#llDarkGuard2):not(#llDarkGuard3):not(#out):not(#out *):not(#preview):not(#preview *):not([data-export-layout]):not([data-export-layout] *):not(.statement-print-view):not(.statement-print-view *):not([data-export-layout]):not([data-export-layout] *){background:#172331!important;color:#e3ecf7!important;border-color:#344457!important}
+html[data-ui-theme=dark] body :is(h1,h2,h3,h4,label,p,strong,small,span,td,th,summary):not(#llDarkGuard1):not(#llDarkGuard2):not(#llDarkGuard3):not(#out):not(#out *):not(#preview):not(#preview *):not([data-export-layout]):not([data-export-layout] *):not(.statement-print-view):not(.statement-print-view *){color:inherit!important}
+html[data-ui-theme=dark] body :is(input,select,textarea):not(#llDarkGuard1):not(#llDarkGuard2):not(#llDarkGuard3){background:#101b29!important;color:#e8f1fd!important;border-color:#52647b!important}
+html[data-ui-theme=dark] body :is(button,a):not(#llDarkGuard1):not(#llDarkGuard2):not(#llDarkGuard3){color:#a9cfff!important}
+html[data-ui-theme=dark] body :is(.statement-entry-amount.gave,.ledger-due:not(.ledger-credit),#statementTotalGave):not(#llDarkGuard1):not(#llDarkGuard2):not(#llDarkGuard3){color:#ff8297!important}
+html[data-ui-theme=dark] body :is(.statement-entry-amount.got,.ledger-credit,#statementTotalGot):not(#llDarkGuard1):not(#llDarkGuard2):not(#llDarkGuard3){color:#65dfb4!important}
+html[data-ui-theme=dark] body :is(#statementGave,#ledgerAddGave):not(#llDarkGuard1):not(#llDarkGuard2):not(#llDarkGuard3){background:#742039!important;color:#fff!important}
+html[data-ui-theme=dark] body :is(#statementGot,#ledgerAddGot):not(#llDarkGuard1):not(#llDarkGuard2):not(#llDarkGuard3){background:#11694f!important;color:#fff!important}
+html[data-ui-theme=dark] body :is(.statement-balance,.app-shell-top):not(#llDarkGuard1):not(#llDarkGuard2):not(#llDarkGuard3){background:#164c85!important;color:#fff!important}
+html[data-ui-theme=dark] body :is(#appFontSample,.ledger-sync-strip,.totals):not(#llDarkGuard1):not(#llDarkGuard2):not(#llDarkGuard3){background:#203249!important;color:#e3ecf7!important;border-color:#344457!important}
+}
+</style>
+
+<style id="dark-theme-contrast">
+@media screen{
+html[data-ui-theme=dark] body :is(.statement-entry-info,.statement-columns,.statement-control-row,.statement-contact):not(#llDarkGuard1):not(#llDarkGuard2):not(#llDarkGuard3):not(#llDarkGuard4){color:#e3ecf7!important}
+html[data-ui-theme=dark] body :is(.statement-entry-date,.statement-entry-info strong,.statement-entry-info small,.account-appearance small):not(#llDarkGuard1):not(#llDarkGuard2):not(#llDarkGuard3):not(#llDarkGuard4){color:#b8c8dc!important}
+html[data-ui-theme=dark] body :is(.statement-tools button,.statement-tools a,.statement-period,.statement-options):not(#llDarkGuard1):not(#llDarkGuard2):not(#llDarkGuard3):not(#llDarkGuard4){background:#203249!important;color:#b9d8ff!important;border-color:#425874!important}
+html[data-ui-theme=dark] body .statement-balance:not(#llDarkGuard1):not(#llDarkGuard2):not(#llDarkGuard3):not(#llDarkGuard4){background:transparent!important;border:0!important;box-shadow:none!important;color:#fff!important}
+}
+</style><style>@media screen{html[data-ui-theme=dark] body .statement-account-summary:not(#llDarkGuard1):not(#llDarkGuard2):not(#llDarkGuard3):not(#llDarkGuard4){background:linear-gradient(115deg,#123f73,#15599c)!important;color:#fff!important}}</style><style id="dark-control-contrast">@media screen{
+html[data-ui-theme=dark] body button:not(#llDark1):not(#llDark2):not(#llDark3):not(#llDark4):not(#llDark5):not(#out *):not(#preview *):not([data-export-layout] *){background:#24394f!important;color:#e8f2ff!important;border-color:#56718e!important}
+html[data-ui-theme=dark] body :is(button[type=submit],button.active):not(#llDark1):not(#llDark2):not(#llDark3):not(#llDark4):not(#llDark5){background:#1e568d!important;color:#fff!important}
+html[data-ui-theme=dark] body :is(#statementGave,#ledgerAddGave):not(#llDark1):not(#llDark2):not(#llDark3):not(#llDark4):not(#llDark5){background:#742039!important;color:#fff!important}
+html[data-ui-theme=dark] body :is(#statementGot,#ledgerAddGot):not(#llDark1):not(#llDark2):not(#llDark3):not(#llDark4):not(#llDark5){background:#11694f!important;color:#fff!important}
+}</style></body>
 </html>
 
