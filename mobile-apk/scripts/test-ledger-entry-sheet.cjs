@@ -14,6 +14,7 @@ await page.locator('.ledger-open[data-name="Sample Stationery"]').click();
 await page.locator('[data-party-transactions="Sample Stationery"]').click();
 await page.waitForFunction(()=>document.querySelectorAll('#statementEntries .statement-entry').length===3);
 const sheet=page.locator('#ledgerEntrySheet'),form=page.locator('#ledgerEntryFormInner');
+assert.equal(await page.locator('#statementEntries').evaluate(e=>{const bottom=document.querySelector('.statement-bottom').getBoundingClientRect().top;return [...e.querySelectorAll('.statement-entry')].every(row=>row.getBoundingClientRect().bottom<=bottom);}),true,'Three sample transactions fit above the phone action bar');
 assert.match(await page.locator('#statementBalance').textContent(),/9,300/);
 assert.match(await page.locator('#statementTotalGave').textContent(),/13,300/);
 assert.match(await page.locator('#statementTotalGot').textContent(),/4,000/);
@@ -29,6 +30,7 @@ for(const [button,kind] of [['statementGave','gave'],['statementGot','got']]){
  assert.equal(await sheet.locator('select:visible').count(),0,'No repeated party or transaction dropdown');
  const fits=await sheet.evaluate(e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1&&e.scrollHeight<=e.clientHeight+1;});
  assert.equal(fits,true,'Collapsed entry sheet fits without scrolling');
+ assert.ok(await sheet.evaluate(e=>e.getBoundingClientRect().height)<=360,'Phone entry sheet stays compact');
  if(kind==='got'&&process.env.LEDGER_SCREENSHOT_DIR){await form.locator('[name=amount]').fill('250');await page.screenshot({path:process.env.LEDGER_SCREENSHOT_DIR+'/entry-sheet.png',animations:'disabled'});}
  await page.evaluate(()=>mobileInvoiceBack());await sheet.waitFor({state:'hidden'});
  assert.equal(await page.locator('#ledgerPage').evaluate(e=>e.classList.contains('ledger-detail-open')),true);
