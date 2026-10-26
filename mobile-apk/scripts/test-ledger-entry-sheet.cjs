@@ -1,6 +1,8 @@
 // Reuse the synthetic report harness; all records live only in the browser's memory.
 const fs=require('node:fs'),path=require('node:path');
-const base=fs.readFileSync(path.join(__dirname,'test-report-ui.cjs'),'utf8');
+let base=fs.readFileSync(path.join(__dirname,'test-report-ui.cjs'),'utf8');
+// Model the acknowledged Firestore response without contacting production.
+base=base.replace('return result.result;',`if(['saveLedgerEntry','updateLedgerEntry'].includes(name)){result.result.currentBalance=LedgerFirestoreEngine.run('getLedger',[{customer:args[0].customer}],state).result.summary.closingBalance;result.result.ledgerSync=LedgerFirestoreEngine.run('getLedgerSnapshot',[args[1]||{}],state).result;}return result.result;`);
 const start=base.indexOf("await page.goto('https://ledgerloop.test/')");
 const suite=String.raw`
 await page.goto('https://ledgerloop.test/');
@@ -36,11 +38,14 @@ for(const [button,kind] of [['statementGave','gave'],['statementGot','got']]){
  assert.equal(await page.locator('#ledgerPage').evaluate(e=>e.classList.contains('ledger-detail-open')),true);
 }
 assert.equal(await page.evaluate(()=>state.Ledger.length),4,'Cancel and Back do not save');
+const balanceReadsBefore=await page.evaluate(()=>calls.filter(c=>c.name==='getLedger').length);
 await page.locator('#statementGot').click();await form.locator('[name=amount]').fill('250');
 await form.locator('button[type=submit]').click();await sheet.waitFor({state:'hidden'});
 await page.waitForFunction(()=>state.Ledger.length===5);
 assert.equal(await page.evaluate(()=>calls.filter(c=>c.name==='saveLedgerEntry').at(-1).args[0].kind),'got');
 await page.waitForFunction(()=>document.querySelector('#statementBalance').textContent.includes('9,050'));
+assert.equal(await page.evaluate(()=>calls.filter(c=>c.name==='getLedger').length),balanceReadsBefore,'Acknowledged save does not request the balance again');
+assert.match(await page.locator('#ledgerNoticeText').textContent(),/9050\.00/,'WhatsApp confirmation uses the committed balance');
 await page.locator('#statementGave').click();await form.locator('[name=amount]').fill('800');
 await page.evaluate(()=>window.failMethods=['saveLedgerEntry']);await form.locator('button[type=submit]').click();
 await page.waitForFunction(()=>document.querySelector('#ledgerEntryMsg').textContent.includes('Synthetic connection failure'));
