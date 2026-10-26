@@ -32,6 +32,8 @@ test('Saved Firestore PDF retrieval checks ownership and skips Sheets for a vali
 test('Ledger transaction deletion is idempotent and returns both refreshed views', () => {
   const rows=[['LED-one',new Date(),'Test Party'],['LED-two',new Date(),'Test Party']];let deleted=0;
   const context={LockService:{getScriptLock:()=>({waitLock(){},releaseLock(){}})}};vm.createContext(context);vm.runInContext(source,context);
+  // This legacy fixture has no allocated payment rows; payment guards have full-engine coverage in test-bill-payments.cjs.
+  context.billPaymentRows_=()=>[];
   context.ensureLedgerSheet=()=>({getLastRow:()=>rows.length+1,getRange:()=>({getValues:()=>rows.slice()}),deleteRow:index=>{rows.splice(index-2,1);deleted++;}});
   context.getLedger=filters=>({customer:filters.customer,rows:rows.map(r=>({entryId:r[0]})),summary:{closingBalance:20}});
   context.getLedgerSnapshot=filters=>({parties:[{name:'Test Party'}],overview:[{name:'Test Party',balance:20}],filters});
@@ -54,6 +56,8 @@ test('Sales Bill deletion removes only its own bill and linked ledger entry and 
   const sheet = rows => ({getLastRow:()=>rows.length+1,getRange:()=>({getValues:()=>rows}),deleteRow:r=>rows.splice(r-2,1)});
   const context={LockService:{getScriptLock:()=>({waitLock(){},releaseLock(){}})}};
   vm.createContext(context);vm.runInContext(source,context);
+  // This legacy fixture has no allocated payment rows; payment guards have full-engine coverage in test-bill-payments.cjs.
+  context.billPaymentRows_=()=>[];
   context.listLedgerCustomers=()=>[];context.ensureBillsSheet_=()=>sheet(billRows);context.ensureLedgerSheet=()=>sheet(ledgerRows);
   assert.equal(context.deleteBill('BILL-test').deleted,true);
   assert.deepEqual(billRows,[['BILL-other']]);assert.deepEqual(ledgerRows,[['ENTRY-payment']]);
@@ -489,6 +493,8 @@ test('saving a Sales Bill automatically writes the matching You gave ledger entr
   };
   vm.createContext(context);
   vm.runInContext(source, context, { filename: 'mobile-api/Code.gs' });
+  // This legacy fixture has no allocated payment rows; payment guards have full-engine coverage in test-bill-payments.cjs.
+  context.billPaymentRows_=()=>[];
   context.Session={getScriptTimeZone:()=>'Asia/Kolkata'};context.Utilities={...(context.Utilities||{}),formatDate:date=>date.toISOString().slice(0,10)};context.ensureBillsSheet_ = () => bills;
   context.getCustomers = () => [{ name: 'Test Party', cellNo: '9000000000', address: '', gstNumber: '', city: '', state: '' }];
   context.listLedgerCustomers = () => [{ name: 'Test Party' }];
@@ -536,6 +542,8 @@ test('editing a Sales Bill updates the same bill, ledger entry and attached JPG'
   };
   vm.createContext(context);
   vm.runInContext(source, context, { filename: 'mobile-api/Code.gs' });
+  // This legacy fixture has no allocated payment rows; payment guards have full-engine coverage in test-bill-payments.cjs.
+  context.billPaymentRows_=()=>[];
   context.Session={getScriptTimeZone:()=>'Asia/Kolkata'};context.Utilities={...(context.Utilities||{}),formatDate:date=>date.toISOString().slice(0,10)};context.ensureBillsSheet_ = () => bills;
   context.getCustomers = () => [{ name: 'Test Party', cellNo: '9000000000', address: '', gstNumber: '', city: '', state: '' }];
   context.listLedgerCustomers = () => [{ name: 'Test Party' }];

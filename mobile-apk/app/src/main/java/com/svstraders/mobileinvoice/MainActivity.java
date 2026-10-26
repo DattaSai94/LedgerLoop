@@ -108,6 +108,7 @@ public final class MainActivity extends Activity {
     private static final String AUTH_KEY_ALIAS = "BillingManagementSessionKey";
     private static final String AUTH_PREFS = "billing_management_session";
     private WebView webView;
+    private AppLockController appLock;
     private ProgressBar progressBar;
     private ValueCallback<Uri[]> fileChooserCallback;
     private String pendingDownloadUrl;
@@ -183,6 +184,10 @@ public final class MainActivity extends Activity {
                 FrameLayout.LayoutParams.MATCH_PARENT, dp(3), Gravity.TOP);
         root.addView(progressBar, progressParams);
         setContentView(root);
+        appLock=new AppLockController(this,root,webView,new AppLockController.Listener(){
+            public void changed(boolean enabled,String error){if(webView!=null){try{JSONObject result=new JSONObject().put("enabled",enabled).put("error",error);webView.evaluateJavascript("window.dispatchEvent(new CustomEvent('app-lock-changed',{detail:"+result.toString()+"}));",null);}catch(JSONException ignored){}}}
+            public void unlocked(){if(webView!=null)webView.evaluateJavascript("window.refreshAppData&&window.refreshAppData('unlock');",null);}
+        });
 
         webView.getSettings().setJavaScriptEnabled(true);
         webView.getSettings().setDomStorageEnabled(true);
@@ -283,13 +288,22 @@ public final class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        if(appLock!=null&&appLock.locked()){appLock.resume();return;}
         if (webView != null) {
             webView.post(() -> webView.evaluateJavascript(
                     "if (window.recoverBlankAppPage) window.recoverBlankAppPage(); if (window.refreshAppData) window.refreshAppData('resume');", null));
         }
     }
 
+    @Override
+    protected void onPause(){if(appLock!=null)appLock.pause();super.onPause();}
+
     private final class MobileBridge {
+        @JavascriptInterface
+        public boolean isAppLockEnabled(){return appLock!=null&&appLock.enabled();}
+        @JavascriptInterface
+        public void setAppLockEnabled(boolean enabled){runOnUiThread(()->{if(appLock!=null)appLock.setEnabled(enabled);});}
+
         @JavascriptInterface
         public String getAvailableFontFamilies() {
             java.util.LinkedHashSet<String> families = new java.util.LinkedHashSet<>();
@@ -838,13 +852,19 @@ public final class MainActivity extends Activity {
     private void createAndShareLedgerHistory(String payload) {
         android.graphics.pdf.PdfDocument document = new android.graphics.pdf.PdfDocument();
         try {
-            JSONObject statement = new JSONObject(payload);
+            JSONObject request = new JSONObject(payload);
+            JSONArray statements=request.optJSONArray("statements");
+            if(statements==null)statements=new JSONArray().put(request);
+            if(statements.length()<1||statements.length()>50)throw new IllegalArgumentException("Select between 1 and 50 customers.");
+            int number=1;
+            for(int section=0;section<statements.length();section++){
+            JSONObject statement=statements.getJSONObject(section);
             String customer = statement.optString("customer", "Customer");
             String title=statement.optString("title","Complete transaction history"),period=statement.optString("period","All dates");
             JSONArray lines = statement.getJSONArray("lines");
             android.graphics.Paint text = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
             text.setColor(android.graphics.Color.rgb(34,51,74));text.setTextSize(10);
-            int number=1;float y=91;
+            float y=91;
             android.graphics.pdf.PdfDocument.Page page=startLedgerHistoryPage(document,number,customer,title,period);
             for(int i=0;i<lines.length();i++) {
                 for(String logicalLine:lines.optString(i, "").split("\\n",-1)) {
@@ -859,10 +879,11 @@ public final class MainActivity extends Activity {
                     } while(!remaining.isEmpty());
                 }
             }
-            document.finishPage(page);
+            document.finishPage(page);number++;
+            }
             java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();document.writeTo(bytes);
             String base64=android.util.Base64.encodeToString(bytes.toByteArray(),android.util.Base64.NO_WRAP);
-            String name=statement.optString("fileName","Ledger_Complete_History_"+customer+".pdf");
+            String name=request.optString("fileName","Ledger_Statements.pdf");
             runOnUiThread(()->sharePdf(base64,name));
         } catch(Exception error) {
             runOnUiThread(()->Toast.makeText(this,"Could not prepare complete history: "+error.getMessage(),Toast.LENGTH_LONG).show());
@@ -1464,6 +1485,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if(requestCode==AppLockController.CREDENTIAL_REQUEST){if(appLock!=null)appLock.credentialResult(resultCode==RESULT_OK);return;}
         if (requestCode == CONTACT_PICK_REQUEST) {
             if (resultCode == RESULT_OK && data != null && data.getData() != null) {
                 try {
@@ -1543,6 +1565,7 @@ public final class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        if(appLock!=null&&appLock.locked()){moveTaskToBack(true);return;}
         if (webView == null) { super.onBackPressed(); return; }
         webView.evaluateJavascript("window.mobileInvoiceBack ? window.mobileInvoiceBack() : false;", value -> {
             if ("true".equals(value)) return;
@@ -1553,6 +1576,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if(appLock!=null)appLock.destroy();
         if (networkExecutor != null) networkExecutor.shutdownNow();
         if (webView != null) {
             webView.removeJavascriptInterface("AndroidBridge");

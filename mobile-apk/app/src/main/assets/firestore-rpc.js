@@ -36,6 +36,7 @@
  }
  const methods=new Set(LedgerFirestoreEngine.names.filter(name=>name!=='getInvoice'));
  async function execute(method,args){
+   if(['saveBillPayment','getBillPayments','getUnallocatedBillPayments','setBillPaymentAllocation'].includes(method)){await load(true);const computed=LedgerFirestoreEngine.run(method,structuredClone(args||[]),state);await commit(computed.changes);return computed.result;}
    if(method==='getActivityHistory')return (await native('activity',{})).events;
    if(method==='retrySyncConnection'){state=null;loadedAt=0;await load(true);return {refreshed:true};}
    if(method==='getAdminUsers'){const current=(await native('users',{})).users;try{const legacy=await remote('getAdminUsers');for(const user of legacy)if(!current.some(value=>user.uid?value.uid===user.uid:value.email===user.email))current.push(user);}catch(error){}return current.sort((a,b)=>String(b.lastSignInAt||'').localeCompare(String(a.lastSignInAt||'')));}

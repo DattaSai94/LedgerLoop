@@ -360,6 +360,8 @@ function saveLedgerCustomer(form) {
   if (index >= 0) {
     sheet.getRange(index + 2, 1, 1, 11).setValues([record.map(safeFirestoreCell_)]);
     if (originalName.toLowerCase() !== name.toLowerCase()) {
+      const bills=ensureBillsSheet_();
+      if(bills.getLastRow()>1){const names=bills.getRange(2,4,bills.getLastRow()-1,1),values=names.getValues();values.forEach(r=>{if(String(r[0]).trim().toLowerCase()===originalName.toLowerCase())r[0]=name;});names.setValues(values);}
       const ledger = ensureLedgerSheet();
       if (ledger.getLastRow() > 1) {
         const partyCells = ledger.getRange(2, 3, ledger.getLastRow() - 1, 1);
@@ -473,6 +475,7 @@ function saveLedgerEntry(form, overviewFilters) {
 
 function deleteLedgerEntry(entryId, bookFilters, overviewFilters) {
   const id=String(entryId||'').trim();if(!id)throw new Error('Transaction ID is required.');
+  if(billPaidAmount_(id,'')>0)throw new Error('This bill has allocated payments. Remove those allocations before deleting its ledger debit.');
   const lock=LockService.getScriptLock(), alreadyLocked=typeof lock.hasLock==='function'&&lock.hasLock();if(!alreadyLocked)lock.waitLock(30000);
   try {
     const sheet=ensureLedgerSheet(), rows=sheet.getLastRow()<2?[]:sheet.getRange(2,1,sheet.getLastRow()-1,3).getValues();
@@ -489,6 +492,7 @@ function deleteLedgerEntry(entryId, bookFilters, overviewFilters) {
 function updateLedgerEntry(form, overviewFilters) {
   const entryId = String(form.entryId || '').trim();
   if (!entryId) throw new Error('Entry ID is required.');
+  if(billPaidAmount_(entryId,'')>0)throw new Error('Edit this bill from Sales Bills to keep its allocated payments synchronized.');
   const customer = String(form.customer || '').trim();
   const description = form.kind === 'got' ? 'You got' : 'You gave';
   const amount = Math.round((Number(form.amount) || 0) * 100) / 100;
@@ -500,6 +504,7 @@ function updateLedgerEntry(form, overviewFilters) {
   const ids = sheet.getLastRow() < 2 ? [] : sheet.getRange(2, 1, sheet.getLastRow() - 1, 1).getDisplayValues().flat();
   const index = ids.findIndex(id => id === entryId);
   if (index < 0) throw new Error('Ledger entry not found.');
+  const allocatedBill=String(sheet.getRange(1,12).getValue()||'')==='Allocated Bill ID'?String(sheet.getRange(index+2,12).getValue()||''):'';if(allocatedBill){if(form.kind!=='got')throw new Error('An allocated bill payment must remain You Got.');validateBillPayment_(allocatedBill,customer,amount,entryId);}
   const date = form.date ? new Date(form.date + 'T00:00:00') : new Date();
   const debit = form.kind === 'gave' ? amount : 0, credit = form.kind === 'got' ? amount : 0;
   const pictureUrl = form.pictureData ? saveLedgerPicture_(form) : String(sheet.getRange(index + 2, 10).getValue() || '');
@@ -1228,6 +1233,7 @@ function deleteBill(billId) {
   lock.waitLock(30000);
   try {
     const bills = ensureBillsSheet_(), ledger = ensureLedgerSheet();
+    if(billPaidAmount_(id,'')>0)throw new Error('This bill has allocated payments. Remove its payment allocations before deleting the bill.');
     const ledgerRows = ledger.getLastRow() < 2 ? [] : ledger.getRange(2,1,ledger.getLastRow()-1,10).getValues();
     const ledgerParties = listLedgerCustomers();
     const billRows = bills.getLastRow() < 2 ? [] : bills.getRange(2,1,bills.getLastRow()-1,14).getValues();
@@ -1239,12 +1245,59 @@ function deleteBill(billId) {
   } finally { lock.releaseLock(); }
 }
 
+function billPaymentRows_() {
+  const sheet=ensureLedgerSheet(),rows=sheet.getLastRow()<2?[]:sheet.getRange(2,1,sheet.getLastRow()-1,12).getValues();return String(sheet.getRange(1,12).getValue()||'')==='Allocated Bill ID'?rows:rows.map(r=>r.slice(0,11).concat(['']));
+}
+function billPaidAmount_(billId,excludeId) {
+  return Math.round(billPaymentRows_().filter(r=>String(r[11]||'')===String(billId)&&String(r[0])!==String(excludeId||'')).reduce((sum,r)=>sum+Number(r[5]||0),0)*100)/100;
+}
+function validateBillPayment_(billId,customer,amount,excludeId) {
+  const sheet=ensureBillsSheet_(),rows=sheet.getLastRow()<2?[]:sheet.getRange(2,1,sheet.getLastRow()-1,14).getValues();
+  const bill=rows.find(r=>String(r[0])===String(billId));if(!bill)throw new Error('The selected Sales Bill no longer exists.');
+  if(String(bill[3]).trim().toLowerCase()!==String(customer).trim().toLowerCase())throw new Error('Choose a bill belonging to this customer.');
+  const total=Number(bill[10]!==''?bill[10]:bill[4]),paid=billPaidAmount_(billId,excludeId),debit=billPaymentRows_().find(r=>String(r[0])===String(bill[13]||billId));if(!debit||String(debit[2]).trim().toLowerCase()!==String(customer).trim().toLowerCase()||Math.round(Number(debit[4])*100)!==Math.round(total*100)||Number(debit[5]))throw new Error('Bill ledger entry is missing or changed. Edit and resave the Sales Bill before allocating payments.');
+  if(!Number.isFinite(amount)||amount<=0||Math.round((paid+amount)*100)>Math.round(total*100))throw new Error('Payment exceeds this bill remaining balance.');
+  return bill;
+}
+function getUnallocatedBillPayments(customer) {
+ return billPaymentRows_().filter(r=>r[0]&&!r[11]&&Number(r[5])>0&&!Number(r[4])&&String(r[2]).trim().toLowerCase()===String(customer).trim().toLowerCase()).map(r=>({entryId:String(r[0]),amount:Number(r[5]),date:r[1] instanceof Date?Utilities.formatDate(r[1],Session.getScriptTimeZone(),'yyyy-MM-dd'):String(r[1]),reference:String(r[6]||'')}));
+}
+function setBillPaymentAllocation(form) {
+ const lock=LockService.getScriptLock();lock.waitLock(30000);
+ try {
+  const sheet=ensureLedgerSheet(),rows=billPaymentRows_(),index=rows.findIndex(r=>String(r[0])===String(form.entryId||''));if(index<0)throw new Error('Received payment not found.');const row=rows[index],billId=String(form.billId||'');
+  if(String(row[2]).trim().toLowerCase()!==String(form.customer||'').trim().toLowerCase()||Number(row[4])||!Number.isFinite(Number(row[5]))||Number(row[5])<=0)throw new Error('Choose a received payment belonging to this customer.');
+  const column=String(sheet.getRange(1,12).getValue()||'');if(column&&column!=='Allocated Bill ID'||!column&&sheet.getLastRow()>1&&sheet.getRange(2,12,sheet.getLastRow()-1,1).getValues().some(r=>r[0]))throw new Error('Ledger allocation column is already in use.');
+  if(billId){if(row[11]&&String(row[11])!==billId)throw new Error('This payment is already assigned to another bill.');validateBillPayment_(billId,row[2],Number(row[5]),row[0]);}
+  sheet.getRange(1,12).setValue('Allocated Bill ID');sheet.getRange(index+2,12).setValue(billId);
+  return {entryId:String(row[0]),bills:listBills(),ledgerSync:getLedgerSnapshot({})};
+ }finally{lock.releaseLock();}
+}
+function getBillPayments(billId) {
+  const id=String(billId||'');return billPaymentRows_().filter(r=>String(r[11]||'')===id).map(r=>({entryId:String(r[0]),date:r[1] instanceof Date?Utilities.formatDate(r[1],Session.getScriptTimeZone(),'yyyy-MM-dd'):String(r[1]),customer:String(r[2]),amount:Number(r[5])||0,reference:String(r[6]||''),paymentMode:String(r[8]||'Cash')}));
+}
+function saveBillPayment(form) {
+  const id=String(form.paymentId||''),billId=String(form.billId||''),amount=Math.round(Number(form.amount)*100)/100;
+  if(!/^PAY-[A-Za-z0-9-]+$/.test(id)||!/^\d{4}-\d{2}-\d{2}$/.test(form.date||'')||!Number.isFinite(new Date(form.date+'T00:00:00').getTime())||Utilities.formatDate(new Date(form.date+'T00:00:00'),Session.getScriptTimeZone(),'yyyy-MM-dd')!==form.date)throw new Error('Enter a valid payment date and request ID.');
+  const lock=LockService.getScriptLock();lock.waitLock(30000);
+  try {
+    const ledger=ensureLedgerSheet(),existing=billPaymentRows_().find(r=>String(r[0])===id);
+    if(existing){if(String(existing[11])!==billId||Math.round(Number(existing[5])*100)!==Math.round(amount*100)||String(existing[2]).trim().toLowerCase()!==String(form.customer||'').trim().toLowerCase()||Utilities.formatDate(new Date(existing[1]),Session.getScriptTimeZone(),'yyyy-MM-dd')!==form.date||String(existing[8]||'Cash')!==String(form.paymentMode||'Cash'))throw new Error('This payment request was already used for different details. Refresh before retrying.');return {entryId:id,alreadySaved:true,bills:listBills()};}
+    const bill=validateBillPayment_(billId,form.customer,amount,'');
+    const column=String(ledger.getRange(1,12).getValue()||'');if(column&&column!=='Allocated Bill ID'||!column&&ledger.getLastRow()>1&&ledger.getRange(2,12,ledger.getLastRow()-1,1).getValues().some(r=>r[0]))throw new Error('Ledger allocation column is already in use. No payment saved.');
+    ledger.getRange(1,12).setValue('Allocated Bill ID');
+    ledger.appendRow([id,new Date(form.date+'T00:00:00'),String(bill[3]),'You got',0,amount,String(bill[1]),new Date(),String(form.paymentMode||'Cash'),'','',billId]);
+    return {entryId:id,bills:listBills(),ledgerSync:getLedgerSnapshot({})};
+  }finally{lock.releaseLock();}
+}
+
 function listBills() {
   const sheet=ensureBillsSheet_();if(sheet.getLastRow()<2)return [];
   return billRowsToObjects_(sheet.getRange(2,1,sheet.getLastRow()-1,14).getValues());
 }
 function billRowsToObjects_(rows) {
-  return rows.filter(r=>r[0]).map(r=>({billId:r[0],billNumber:String(r[1]),date:r[2] instanceof Date?Utilities.formatDate(r[2],Session.getScriptTimeZone(),'yyyy-MM-dd'):String(r[2]),party:String(r[3]),amount:Number(r[4])||0,itemName:r[6]||'',itemQuantity:r[7]||'',itemPcs:r[8]||'',transportLess:Number(r[9])||0,netAmount:r[10]!==''?Number(r[10]):Number(r[4])||0,itemPrice:r[11]!==''?Number(r[11]):null,items:r[12]?JSON.parse(r[12]):null,ledgerEntryId:r[13]||''}));
+  const totals={};billPaymentRows_().forEach(r=>{const id=String(r[11]||'');if(id)totals[id]=(totals[id]||0)+Math.round(Number(r[5]||0)*100);});const paid=id=>(totals[String(id)]||0)/100;
+  return rows.filter(r=>r[0]).map(r=>({billId:r[0],billNumber:String(r[1]),date:r[2] instanceof Date?Utilities.formatDate(r[2],Session.getScriptTimeZone(),'yyyy-MM-dd'):String(r[2]),party:String(r[3]),amount:Number(r[4])||0,itemName:r[6]||'',itemQuantity:r[7]||'',itemPcs:r[8]||'',transportLess:Number(r[9])||0,netAmount:r[10]!==''?Number(r[10]):Number(r[4])||0,itemPrice:r[11]!==''?Number(r[11]):null,items:r[12]?JSON.parse(r[12]):null,ledgerEntryId:r[13]||'',paidAmount:paid(r[0]),remainingAmount:Math.round(((r[10]!==''?Number(r[10]):Number(r[4]))-paid(r[0]))*100)/100}));
 }
 function validateBill_(form) {
   const billNumber=String(form.billNumber||'').trim(),party=String(form.party||'').trim();
@@ -1263,6 +1316,7 @@ function saveBill(form) {
   try {
     const bills=ensureBillsSheet_(),billRows=bills.getLastRow()<2?[]:bills.getRange(2,1,bills.getLastRow()-1,14).getValues();
     const billIndex=billRows.findIndex(row=>String(row[0])===id);
+    const paid=billPaidAmount_(id,'');if(paid>0&&(Math.round(data.netAmount*100)<Math.round(paid*100)||billIndex<0||String(billRows[billIndex][3]).trim().toLowerCase()!==data.party.trim().toLowerCase()))throw new Error('Allocated payments prevent changing this customer or reducing the bill below its paid amount.');
     if(billRows.some((row,index)=>index!==billIndex&&String(row[1]||'').trim().toLowerCase()===data.billNumber.toLowerCase()))throw new Error('That Sales Bill number is already used. Choose a unique number.');
     const customer=getCustomers().find(c=>c.name.toLowerCase()===data.party.toLowerCase());if(!customer)throw new Error('Select a saved customer.');
     const ledgerParties=listLedgerCustomers(), linkedParty=ledgerParties.find(p=>p.name.trim().toLowerCase()===data.party.trim().toLowerCase());
@@ -1316,7 +1370,7 @@ function doPost(e) {
       setLedgerCustomerHidden, deleteLedgerCustomer, importLedgerCustomers,
       saveLedgerEntry, deleteLedgerEntry, updateLedgerEntry, exportLedger,
       getSettings, saveSettings, getAdminUsers, setAppUserAccess, backupSpreadsheet, listSpreadsheetBackups, previewSpreadsheetBackup, restoreSpreadsheetBackup, getAccountInfo, saveInvoice,
-      getInvoice, getInvoicePdfBase64, deleteInvoice, getLedgerBackup, listBills, saveBill, deleteBill, getLedgerPictureData, storeFirestorePicture, getFirestorePicture, getFirestoreMigrationTables, backupFirestoreTables, exportFirestoreRows, readFirestoreBackup, enableFirestoreWorkspace, prepareFirestoreInvoicePdf
+      getInvoice, getInvoicePdfBase64, deleteInvoice, getLedgerBackup, listBills, saveBill, deleteBill, getBillPayments, saveBillPayment, getUnallocatedBillPayments, setBillPaymentAllocation, getLedgerPictureData, storeFirestorePicture, getFirestorePicture, getFirestoreMigrationTables, backupFirestoreTables, exportFirestoreRows, readFirestoreBackup, enableFirestoreWorkspace, prepareFirestoreInvoicePdf
     };
     const handler = methods[method];
     if (!Object.prototype.hasOwnProperty.call(methods, method) || typeof handler !== 'function') {
@@ -1328,7 +1382,7 @@ function doPost(e) {
     if(String(claims.email).trim().toLowerCase()!==primaryEmail && request.workspaceVersion!==1)throw new Error('Update LedgerLoop to use a separate account workspace.');
     mobileTenant_ = resolveMobileTenant_(claims);mobileTenant_.uid=String(claims.sub||'');
     const active=PropertiesService.getScriptProperties().getProperty('firebaseActive:'+mobileTenant_.key)==='true';
-    const records=['getNextInvoiceNumber','getNextBillOfSupplyNumber','getCustomers','saveCustomer','deleteCustomer','listInvoices','listRecycleBin','restoreInvoice','permanentlyDeleteInvoice','emptyRecycleBin','getDashboard','getLedger','listLedgerCustomers','getLedgerOverview','getLedgerSnapshot','saveLedgerCustomer','setLedgerCustomerHidden','deleteLedgerCustomer','importLedgerCustomers','saveLedgerEntry','deleteLedgerEntry','updateLedgerEntry','listBills','saveBill','deleteBill','saveInvoice','deleteInvoice','restoreSpreadsheetBackup'];
+    const records=['getNextInvoiceNumber','getNextBillOfSupplyNumber','getCustomers','saveCustomer','deleteCustomer','listInvoices','listRecycleBin','restoreInvoice','permanentlyDeleteInvoice','emptyRecycleBin','getDashboard','getLedger','listLedgerCustomers','getLedgerOverview','getLedgerSnapshot','saveLedgerCustomer','setLedgerCustomerHidden','deleteLedgerCustomer','importLedgerCustomers','saveLedgerEntry','deleteLedgerEntry','updateLedgerEntry','listBills','saveBill','deleteBill','getBillPayments','saveBillPayment','getUnallocatedBillPayments','setBillPaymentAllocation','saveInvoice','deleteInvoice','restoreSpreadsheetBackup'];
     if(active&&records.indexOf(method)>=0&&request.dataBackend!=='firestore')throw new Error('This account now uses Firebase. Install LedgerLoop 4.55 or newer on every device.');
     if(method==='getAccountInfo')recordMobileSignIn_(claims);
     return mobileJson_({ ok: true, result: handler.apply(null, args) });
@@ -1534,10 +1588,36 @@ function getFirestoreMigrationTables(){
 function validateFirestoreTables_(tables){
  if(!tables||JSON.stringify(tables).length>4500000)throw new Error('Data snapshot is too large.');const names=['InvoiceData','Customers','Ledger','Ledger Parties','Bills','Settings'];if(Object.keys(tables).some(name=>names.indexOf(name)<0))throw new Error('Invalid snapshot tables.');names.forEach(name=>{if(!Array.isArray(tables[name]))throw new Error('Missing snapshot table: '+name);});return tables;
 }
+
+function verifyCompleteBackup_(ss,tables) {
+  const canonical=v=>v instanceof Date?v.toISOString():String(v===null||v===undefined?'':v);
+  ['InvoiceData','Customers','Ledger','Ledger Parties','Bills'].forEach(name=>{
+    const expected=tables[name],sheet=ss.getSheetByName(name);if(!sheet||sheet.getLastRow()!==expected.length)throw new Error('New backup verification failed for '+name+'. Older backups were kept.');
+    if(!expected.length)return;const width=Math.max(1,...expected.map(row=>row.length)),actual=sheet.getRange(1,1,expected.length,width).getValues();
+    expected.forEach((row,r)=>{for(let c=0;c<width;c++){const want=canonical(row[c]),got=canonical(actual[r][c]);if(got!==want&&got!==canonical(safeFirestoreCell_(row[c]??'')))throw new Error('New backup data verification failed. Older backups were kept.');}});
+  });
+  const info=ss.getSheetByName('LedgerLoop Backup Info');if(!info||JSON.stringify(JSON.parse(String(info.getRange(2,4).getValue())))!==JSON.stringify(Object.fromEntries(tables.Settings)))throw new Error('Backup settings verification failed. Older backups were kept.');
+}
+function rotateCompleteBackups_(created,source,folder) {
+  let removed=0,retained=0;const prefix=source.getName()+' Backup ',files=folder.getFiles();
+  while(files.hasNext()){
+    const file=files.next();if(file.getId()===created.getId()||file.getId()===source.getId()||file.isTrashed()||file.getMimeType()!=='application/vnd.google-apps.spreadsheet'||file.getName().indexOf(prefix)!==0||!/^\d{8}_\d{6}$/.test(file.getName().slice(prefix.length)))continue;
+    try{
+      if(file.getDateCreated().getTime()>=created.getDateCreated().getTime())continue;
+      const ss=SpreadsheetApp.openById(file.getId()),info=ss.getSheetByName('LedgerLoop Backup Info');
+      if(!info||String(info.getRange(2,1).getValue())!=='LedgerLoop spreadsheet backup'||String(info.getRange(2,2).getValue())!==source.getName())continue;
+      const owner=String(info.getRange(2,7).getValue()||'');if(owner&&owner!==source.getId())continue;
+      file.setTrashed(true);removed++;
+    }catch(error){retained++;}
+  }
+  return {olderBackupsTrashed:removed,backupCleanupPending:retained>0,olderBackupsRetained:retained};
+}
 function backupFirestoreTables(tables){
+ const lock=LockService.getScriptLock();lock.waitLock(30000);try{
  validateFirestoreTables_(tables);const source=DriveApp.getFileById(tenantSpreadsheetId_()),folder=getTargetFolder_(),copy=source.makeCopy(source.getName()+' Backup '+Utilities.formatDate(new Date(),Session.getScriptTimeZone(),'yyyyMMdd_HHmmss'),folder),ss=SpreadsheetApp.openById(copy.getId());
  ['InvoiceData','Customers','Ledger','Ledger Parties','Bills'].forEach(name=>{const rows=tables[name],sheet=ss.getSheetByName(name)||ss.insertSheet(name);sheet.clearContents();if(rows.length){const width=Math.max(1,...rows.map(row=>row.length));sheet.getRange(1,1,rows.length,width).setValues(rows.map(row=>Array.from({length:width},(_,i)=>safeFirestoreCell_(row[i]??''))));}});
- const info=ss.getSheetByName('LedgerLoop Backup Info')||ss.insertSheet('LedgerLoop Backup Info');info.clear();info.getRange(1,1,2,4).setValues([['Backup Type','Source Spreadsheet','Backed Up At','Business Settings JSON'],['LedgerLoop spreadsheet backup',source.getName(),new Date().toISOString(),JSON.stringify(Object.fromEntries(tables.Settings))]]);info.hideSheet();SpreadsheetApp.flush();return {name:copy.getName(),url:copy.getUrl(),backedUpAt:new Date().toISOString(),sourceName:source.getName()};
+ const info=ss.getSheetByName('LedgerLoop Backup Info')||ss.insertSheet('LedgerLoop Backup Info');info.clear();info.getRange(1,1,2,4).setValues([['Backup Type','Source Spreadsheet','Backed Up At','Business Settings JSON'],['LedgerLoop spreadsheet backup',source.getName(),new Date().toISOString(),JSON.stringify(Object.fromEntries(tables.Settings))]]);info.getRange(1,7,2,1).setValues([['Source Spreadsheet ID'],[tenantSpreadsheetId_()]]);info.hideSheet();SpreadsheetApp.flush();
+ verifyCompleteBackup_(ss,tables);const rotation=rotateCompleteBackups_(copy,source,folder);return {...rotation,verified:true,name:copy.getName(),url:copy.getUrl(),backedUpAt:new Date().toISOString(),sourceName:source.getName()};}finally{lock.releaseLock();}
 }
 function exportFirestoreRows(method,filters,tables){
  validateFirestoreTables_(tables);let rows,headers;const date=value=>value instanceof Date?Utilities.formatDate(value,Session.getScriptTimeZone(),'yyyy-MM-dd'):String(value||'').slice(0,10);
