@@ -7,6 +7,16 @@ const crypto = require('node:crypto');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'api', 'Code.gs'), 'utf8');
 
+test('Tax save preserves financial-year invoice identity and legacy numeric edits',()=>{
+ const rows=[Array(25).fill('header')];const sheet={getLastRow:()=>rows.length,getRange(row,col,height=1,width=1){return {getValue:()=>rows[row-1]?.[col-1]||'',getValues:()=>rows.slice(row-1,row-1+height).map(r=>r.slice(col-1,col-1+width)),setValue(value){while(rows.length<row)rows.push([]);rows[row-1][col-1]=value;},setValues(values){values.forEach((r,i)=>{while(rows.length<row+i)rows.push([]);r.forEach((v,j)=>rows[row+i-1][col+j-1]=v);});}};},appendRow(row){rows.push(row);}};
+ const context={LockService:{getScriptLock:()=>({waitLock(){},releaseLock(){}})},SpreadsheetApp:{openById:()=>({getSheetByName:()=>sheet})}};
+ vm.createContext(context);vm.runInContext(source,context);context.getSettings=()=>({});context.createInvoiceFile=data=>({name:context.invoicePdfFileName_(data.invoiceNumber,data.clientName,data.documentType),url:'https://drive.google.com/file/d/synthetic/view'});
+ const saved=context.saveInvoice({invoiceNumber:'2026-27/74',invoiceDate:'2026-10-22',documentType:'Tax Invoice',clientName:'Synthetic Customer',quantity:1,rate:100,hsnSac:'4823'});
+ assert.equal(saved.invoiceNumber,'2026-27/74');assert.equal(saved.invoice.invoiceNumber,'2026-27/74');assert.equal(rows[1][0],'2026-27/74');assert.equal(saved.name,'Invoice_74_Synthetic Customer.pdf');
+ const legacy=context.saveInvoice({invoiceNumber:73,invoiceDate:'2026-10-22',documentType:'Tax Invoice',clientName:'Legacy',quantity:1,rate:100});
+ assert.equal(legacy.invoiceNumber,73);const edited=context.saveInvoice({invoiceNumber:73,editingInvoiceNumber:73,invoiceDate:'2026-10-22',documentType:'Tax Invoice',clientName:'Legacy edited',quantity:1,rate:150});assert.equal(edited.invoiceNumber,73);assert.equal(rows.length,3);assert.equal(rows[1][0],'2026-27/74');
+});
+
 test('Saved Firestore PDF retrieval checks ownership and skips Sheets for a valid private PDF',()=>{
  const iterator=values=>({hasNext:()=>values.length>0,next:()=>values.shift()});
  const api=createApi();let sheets=0;api.getSettings=()=>{sheets++;throw Error('Should not read settings');};
@@ -51,14 +61,14 @@ test('Sales Bill deletion removes only its own bill and linked ledger entry and 
   assert.throws(()=>context.deleteBill(''),/Invalid bill ID/);
 });
 
-test('Recycle Bin permanent deletion completes even if its old PDF is inaccessible', () => {
+test('Failed PDF cleanup keeps the spreadsheet row available for retry', () => {
   const row=Array(21).fill('');row[0]='BOS-TEST';row[15]='https://drive.google.com/file/d/gone/view';row[16]='Bill of Supply';row[19]=true;
   const rows=[row],context={console:{warn(){}},LockService:{getScriptLock:()=>({waitLock(){},releaseLock(){}})},DriveApp:{getFileById(){throw Error('File inaccessible');}}};
   vm.createContext(context);vm.runInContext(source,context);
   context.ensureInvoiceRecycleColumns_=()=>({getLastRow:()=>rows.length+1,getRange:()=>({getValues:()=>rows}),deleteRow:r=>rows.splice(r-2,1)});
   const result=context.permanentlyDeleteInvoice('BOS-TEST','Bill of Supply');
-  assert.equal(result.deleted,true);assert.equal(result.fileCleanupPending,true);assert.equal(rows.length,0);
-  assert.equal(context.permanentlyDeleteInvoice('BOS-TEST','Bill of Supply').alreadyDeleted,true);
+  assert.equal(result.deleted,false);assert.equal(result.fileCleanupPending,true);assert.equal(rows.length,1);
+  context.DriveApp={getFileById:()=>({setTrashed(){}})};assert.equal(context.permanentlyDeleteInvoice('BOS-TEST','Bill of Supply').deleted,true);assert.equal(rows.length,0);assert.equal(context.permanentlyDeleteInvoice('BOS-TEST','Bill of Supply').alreadyDeleted,true);
 });
 
 function createApi() {
@@ -436,7 +446,7 @@ test('invoice delete is type-specific and idempotently reports already-recycled 
   context.deleteInvoice('1', 'Tax Invoice');
   assert.equal(rows[1][19], undefined);
   assert.equal(rows[2][19], true);
-  assert.throws(() => context.deleteInvoice('1', 'Tax Invoice'), /already .*Recycle Bin/i);
+  assert.equal(context.deleteInvoice('1', 'Tax Invoice').alreadyRecycled, true);
   context.deleteInvoice('1', 'Bill of Supply');
   assert.equal(rows[1][19], true);
 });
@@ -721,3 +731,54 @@ test('Untrusted export strings cannot become spreadsheet formulas',()=>{const ap
 
 test('Firebase cutover rejects old data clients without modifying account records',()=>{const api=createApi();api.PropertiesService={getScriptProperties:()=>({getProperty:key=>key==='MOBILE_ALLOWED_EMAIL'?'owner@example.com':key==='firebaseActive:test-owner'?'true':null,setProperty(){}})};let called=false;api.getCustomers=()=>{called=true;return [];};const response=post(api,'getCustomers');assert.match(response.error,/4.55/);assert.equal(called,false);const allowed=JSON.parse(api.doPost({postData:{contents:JSON.stringify({idToken:'verified-test-token',method:'getCustomers',args:[],dataBackend:'firestore'})}}).text);assert.equal(allowed.ok,true);});
 test('Untrusted export strings cannot become spreadsheet formulas',()=>{const api=createApi();assert.equal(api.safeFirestoreCell_('=IMPORTXML("https://example.test","//x")').charAt(0),"'");assert.equal(api.safeFirestoreCell_('+123'),"'+123");assert.equal(api.safeFirestoreCell_(-5),-5);});
+
+test('Firestore pictures reject foreign account folders and unsupported content',()=>{
+ const api=createApi(),iterator=values=>({hasNext:()=>values.length>0,next:()=>values.shift()});
+ api.getTargetFolder_=()=>({getId:()=> 'synthetic-own-folder'});api.Utilities={base64Encode:()=> 'SYNTHETIC'};
+ const file=(folder,mime)=>({getParents:()=>iterator([{getId:()=>folder,getParents:()=>iterator([])}]),getBlob:()=>({getContentType:()=>mime,getBytes:()=>[1,2,3]})});
+ api.DriveApp={getFileById:()=>file('synthetic-own-folder','image/jpeg')};assert.equal(api.getFirestorePicture('https://drive.google.com/file/d/synthetic/view'),'data:image/jpeg;base64,SYNTHETIC');
+ api.DriveApp={getFileById:()=>file('synthetic-foreign-folder','image/jpeg')};assert.throws(()=>api.getFirestorePicture('https://drive.google.com/file/d/synthetic/view'),/does not belong/);
+ api.DriveApp={getFileById:()=>file('synthetic-own-folder','text/html')};assert.throws(()=>api.getFirestorePicture('https://drive.google.com/file/d/synthetic/view'),/Unsupported picture/);
+ assert.throws(()=>api.getFirestorePicture('https://example.invalid/synthetic'),/Invalid picture/);
+});
+test('Firestore backup validation rejects missing and unexpected tables',()=>{
+ const api=createApi(),snapshot=Object.fromEntries(['InvoiceData','Customers','Ledger','Ledger Parties','Bills','Settings'].map(name=>[name,[]]));
+ assert.ok(api.validateFirestoreTables_(snapshot));assert.throws(()=>api.validateFirestoreTables_({...snapshot,Foreign:[]}),/Invalid snapshot tables/);
+ delete snapshot.Bills;assert.throws(()=>api.validateFirestoreTables_(snapshot),/Missing snapshot table/);
+});
+
+test('Tax rendering copies only the template, preserves locale/timezone, and cleans temporary workbooks',()=>{
+ const api=createApi(),writes=[],deleted=[],trashed=[],events=[];let fail=false;
+ const sheet={setName(name){assert.equal(name,'InvoiceTemplate');return this;},getRange(range){return {setValue(value){writes.push([range,value]);}};},getSheetId:()=>123};
+ const blank={id:'blank'},temp={getId:()=> 'synthetic-temp',getSheets:()=>[blank],deleteSheet(value){deleted.push(value)},setSpreadsheetTimeZone(value){assert.equal(value,'Asia/Calcutta');events.push('timezone')},setSpreadsheetLocale(value){assert.equal(value,'en_US');events.push('locale')}};
+ const template={copyTo(target){assert.equal(target,temp);events.push('copy-template');return sheet}};
+ api.SpreadsheetApp={openById:()=>({getSheetByName:name=>{assert.equal(name,'InvoiceTemplate');return template},getSpreadsheetTimeZone:()=> 'Asia/Calcutta',getSpreadsheetLocale:()=> 'en_US'}),create:()=>temp,flush(){}};
+ api.DriveApp={getFileById:id=>({setTrashed(value){trashed.push([id,value]);},makeCopy(){throw Error('Full workbook copy must not be used')}})};
+ api.getTargetFolder_=()=>({createFile:()=>({getId:()=> 'synthetic-pdf'})});api.getSettings=()=>({});api.fetchInvoicePdfBlob_=()=>{if(fail)throw Error('Renderer failed');return {getBytes:()=>[1,2,3]}};api.Utilities={base64Encode:()=> 'SYNTHETIC'};
+ const input={invoiceNumber:123,invoiceDate:'2026-10-16',clientName:'Synthetic Customer',quantity:1,rate:100,totalValue:118,tax18:18,documentType:'Tax Invoice',includePdf:true};
+ const result=api.createInvoiceFile(input);assert.equal(result.pdf.base64,'SYNTHETIC');assert.deepEqual(events,['timezone','locale','copy-template']);assert.deepEqual(deleted,[blank]);assert.deepEqual(trashed,[['synthetic-temp',true]]);
+ assert.ok(!writes.some(([range])=>['H18','H25','H28'].includes(range)),'Calculated cells must remain formulas');
+ fail=true;assert.throws(()=>api.createInvoiceFile(input),/Renderer failed/);assert.equal(trashed.length,2,'Temporary workbook cleaned after export failure');
+});
+test('Inline PDF response is bounded and optional encoding failure does not lose the saved invoice',()=>{
+ const api=createApi();api.Utilities={base64Encode:()=> 'PDF'};assert.equal(api.inlineInvoicePdf_({getBytes:()=>[1,2]},'Synthetic.pdf').base64,'PDF');
+ assert.equal(api.inlineInvoicePdf_({getBytes:()=>({length:1500001})},'Synthetic.pdf'),null);assert.equal(api.inlineInvoicePdf_({getBytes(){throw Error('Unavailable')}},'Synthetic.pdf'),null);
+});
+
+test('Firestore permanent deletion can clean a stale active archive only with its matching identity',()=>{
+ const api=createApi(),row=Array(21).fill(''),rows=[row];row[0]='694';row[15]='https://drive.google.com/file/d/synthetic/view';row[16]='Tax Invoice';row[17]='request-original';row[19]=false;let files=0;
+ api.ensureInvoiceRecycleColumns_=()=>({getLastRow:()=>rows.length+1,getRange:()=>({getValues:()=>rows}),deleteRow:i=>rows.splice(i-2,1)});api.DriveApp={getFileById:()=>({setTrashed(){files++}})};
+ assert.throws(()=>api.permanentlyDeleteInvoice('694','Tax Invoice'),/not recycled/);
+ assert.throws(()=>api.permanentlyDeleteInvoice('694','Tax Invoice',{firebaseDelete:true,expectedRequestId:'different'}),/not recycled/);assert.equal(files,0);
+ const result=api.permanentlyDeleteInvoice('694','Tax Invoice',{firebaseDelete:true,expectedRequestId:'request-original'});assert.equal(result.archiveChecked,true);assert.equal(rows.length,0);assert.equal(files,1);
+ assert.equal(api.permanentlyDeleteInvoice('694','Tax Invoice',{firebaseDelete:true,expectedRequestId:'request-original'}).alreadyDeleted,true);
+});
+test('Permanent archive deletion cannot cross document types or remove a replacement invoice',()=>{
+ const api=createApi(),row=Array(21).fill(''),rows=[row];row[0]='694';row[15]='https://drive.google.com/file/d/replacement/view';row[16]='Bill of Supply';row[17]='replacement';row[19]=true;
+ api.ensureInvoiceRecycleColumns_=()=>({getLastRow:()=>2,getRange:()=>({getValues:()=>rows}),deleteRow(){throw Error('Unexpected removal')}});
+ assert.equal(api.permanentlyDeleteInvoice('694','Tax Invoice',{firebaseDelete:true,expectedRequestId:'old'}).alreadyDeleted,true);
+ assert.throws(()=>api.permanentlyDeleteInvoice('694','Bill of Supply',{firebaseDelete:true,expectedRequestId:'old',expectedFileUrl:'https://drive.google.com/file/d/old/view'}),/has changed/);
+});
+
+test('Restoring an already active archive row is safe to retry',()=>{const api=createApi(),row=Array(21).fill('');row[0]='694';row[16]='Tax Invoice';row[19]=false;api.ensureInvoiceRecycleColumns_=()=>({getRange:()=>({getValues:()=>[row]}),getLastRow:()=>2});assert.equal(api.restoreInvoice('694','Tax Invoice').alreadyRestored,true);});
+test('Legacy Empty Bin preserves failed PDF references for retry',()=>{const api=createApi(),row=Array(21).fill('');row[0]='694';row[16]='Tax Invoice';row[19]=true;row[15]='https://drive.google.com/file/d/synthetic/view';let deleted=0;api.DriveApp={getFileById(){throw Error('Unavailable')}};api.ensureInvoiceRecycleColumns_=()=>({getLastRow:()=>2,getRange:()=>({getValues:()=>[row]}),deleteRow(){deleted++}});const result=api.emptyRecycleBin();assert.equal(result.fileCleanupPending,true);assert.equal(deleted,0);});

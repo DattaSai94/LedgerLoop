@@ -1,8 +1,8 @@
 # Security review — 4.55
 
-Verified Firebase UID owns each financial table. Signed-in verified email is required; enabled user profiles are mandatory. Cross-account access is denied. Only the verified enabled administrator can list users or change another user's access. Users cannot enable themselves, change immutable identifiers or remove profiles. Apps Script independently verifies tokens and binds existing Drive workspaces to UID.
+Private operational/business details omitted from source recovery notes.
 
-Table revisions protect concurrent atomic changes. Fragment sizes, counts, allowed table names, ownership, timestamps and revision increments are bounded in rules. Default-deny protects migration staging. Drive files remain private and attachment retrieval checks account folder ancestry. Export text is escaped to prevent spreadsheet formula interpretation. Sign-out separates local account caches; native operations are gated to the verified UID.
+Private operational/business details omitted from source recovery notes.
 
 37 emulator cases passed, including unauthenticated and unverified denial, cross-account reads/writes, privilege escalation, disabled users, invalid revisions, fragment access and profile restrictions. These checks do not prove every possible attack is impossible.
 

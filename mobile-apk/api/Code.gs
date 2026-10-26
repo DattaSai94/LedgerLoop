@@ -20,13 +20,24 @@ function doGet() {
   })).setMimeType(ContentService.MimeType.JSON);
 }
 
-function getNextInvoiceNumber() {
+function getNextInvoiceNumber(invoiceDate) {
+  const text = /^\d{4}-\d{2}-\d{2}$/.test(String(invoiceDate || '')) ? String(invoiceDate) : Utilities.formatDate(new Date(), 'Asia/Kolkata', 'yyyy-MM-dd');
+  const year = Number(text.slice(0, 4)), month = Number(text.slice(5, 7));
+  const first = month >= 4 ? year : year - 1;
+  const financialYear = first + '-' + String((first + 1) % 100).padStart(2, '0');
+  const settings = getSettings();
+  const start = !settings.invoiceSeriesYear || settings.invoiceSeriesYear === financialYear ? Math.max(1, Math.floor(Number(settings.invoiceStartNumber) || 1)) : 1;
   const sheet = SpreadsheetApp.openById(tenantSpreadsheetId_()).getSheetByName(INVOICE_DATA_SHEET_NAME);
   const rows = sheet.getLastRow() > 1 ? sheet.getRange(2, 1, sheet.getLastRow() - 1, C.documentType).getDisplayValues() : [];
-  const nums = rows.filter(r => !r[C.documentType - 1] || r[C.documentType - 1] === 'Tax Invoice')
-    .map(r => Number(r[C.invoiceNumber - 1])).filter(Number.isFinite);
-  const start = Number(getSettings().invoiceStartNumber) || 1;
-  return nums.length ? Math.max(start, Math.max.apply(null, nums) + 1) : start;
+  let next = start;
+  rows.forEach(row => {
+    if (row[C.documentType - 1] && row[C.documentType - 1] !== 'Tax Invoice') return;
+    const number = String(row[C.invoiceNumber - 1]).trim();
+    if (number.indexOf(financialYear + '/') !== 0) return;
+    const tail = number.slice(financialYear.length + 1);
+    if (/^[1-9]\d*$/.test(tail)) next = Math.max(next, Number(tail) + 1);
+  });
+  return financialYear + '/' + next;
 }
 
 function getNextBillOfSupplyNumber() {
@@ -166,21 +177,30 @@ function restoreInvoice(invoiceNumber, documentType) {
   const index = rows.findIndex(row => String(row[0]).trim() === String(invoiceNumber).trim()
     && (!documentType || String(row[16] || 'Tax Invoice') === String(documentType))
     && (row[19] === true || String(row[19]).toLowerCase() === 'true'));
-  if (index < 0) throw new Error('Invoice not found in the Recycle Bin.');
+  if (index < 0) {
+    const active = rows.find(row => String(row[0]).trim() === String(invoiceNumber).trim() && (!documentType || String(row[16] || 'Tax Invoice') === String(documentType)) && !(row[19] === true || String(row[19]).toLowerCase() === 'true'));
+    if (active) return { restored: true, alreadyRestored: true, invoiceNumber, documentType: active[16] || 'Tax Invoice' };
+    throw new Error('Invoice not found in the Recycle Bin.');
+  }
   sheet.getRange(index + 2, 20, 1, 2).setValues([[false, '']]);
   return { restored: true, invoiceNumber, documentType: rows[index][16] || 'Tax Invoice' };
 }
 
-function permanentlyDeleteInvoice(invoiceNumber, documentType) {
+function permanentlyDeleteInvoice(invoiceNumber, documentType, archiveIdentity) {
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
     const sheet = ensureInvoiceRecycleColumns_();
     const rows = sheet.getRange(2, 1, Math.max(sheet.getLastRow() - 1, 1), 21).getValues();
+    const matchesInvoice = row => String(row[0]).trim() === String(invoiceNumber).trim() && (!documentType || String(row[16] || 'Tax Invoice') === String(documentType));
+    const matchesIdentity = row => archiveIdentity && archiveIdentity.firebaseDelete === true && ((archiveIdentity.expectedRequestId && String(row[17] || '') === String(archiveIdentity.expectedRequestId)) || (archiveIdentity.expectedFileUrl && String(row[15] || '') === String(archiveIdentity.expectedFileUrl)));
     const index = rows.findIndex(row => String(row[0]).trim() === String(invoiceNumber).trim()
       && (!documentType || String(row[16] || 'Tax Invoice') === String(documentType))
-      && (row[19] === true || String(row[19]).toLowerCase() === 'true'));
-    if (index < 0) return { deleted: true, permanent: true, alreadyDeleted: true, invoiceNumber, documentType: documentType || 'Tax Invoice' };
+      && (archiveIdentity && archiveIdentity.firebaseDelete === true ? matchesIdentity(row) : (row[19] === true || String(row[19]).toLowerCase() === 'true')));
+    if (index < 0) {
+      if (rows.some(matchesInvoice)) throw new Error('The spreadsheet invoice has changed or is not recycled. Refresh before retrying permanent deletion.');
+      return { deleted: true, permanent: true, alreadyDeleted: true, archiveChecked: true, invoiceNumber, documentType: documentType || 'Tax Invoice' };
+    }
     const fileUrl = String(rows[index][15] || ''), fileId = (fileUrl.match(/(?:\/d\/|[?&]id=)([-\w]+)/) || [])[1];
     const deletedType = rows[index][16] || 'Tax Invoice';
     let fileCleanupPending = false;
@@ -188,8 +208,9 @@ function permanentlyDeleteInvoice(invoiceNumber, documentType) {
       try { DriveApp.getFileById(fileId).setTrashed(true); }
       catch (error) { fileCleanupPending = true; console.warn('PDF cleanup failed for recycled invoice: ' + error.message); }
     }
+    if (fileCleanupPending) return { deleted: false, permanent: true, invoiceNumber, documentType: deletedType, fileCleanupPending: true, archiveSyncPending: true, archiveChecked: true };
     sheet.deleteRow(index + 2);
-    return { deleted: true, permanent: true, invoiceNumber, documentType: deletedType, fileCleanupPending };
+    return { deleted: true, permanent: true, invoiceNumber, documentType: deletedType, fileCleanupPending, archiveChecked: true };
   } finally { lock.releaseLock(); }
 }
 
@@ -504,12 +525,12 @@ function exportLedger(filters) {
 
 function getSettings() {
   const p = tenantProperties_().getProperties();
-  return { businessName:p.businessName || (mobileTenant_ && !mobileTenant_.legacy ? 'Your business' : 'SVS SLATES & ENAMEL TRADERS'), businessAddress:p.businessAddress || '', businessPhone:p.businessPhone || '', businessGstin:p.businessGstin || '', businessEmail:p.businessEmail || '', invoicePrefix:p.invoicePrefix || 'INV', invoiceStartNumber:p.invoiceStartNumber || '1' };
+  return { businessName:p.businessName || (mobileTenant_ && !mobileTenant_.legacy ? 'Your business' : 'SVS SLATES & ENAMEL TRADERS'), businessAddress:p.businessAddress || '', businessPhone:p.businessPhone || '', businessGstin:p.businessGstin || '', businessEmail:p.businessEmail || '', invoicePrefix:p.invoicePrefix || 'INV', invoiceStartNumber:p.invoiceStartNumber || '1', invoiceSeriesYear:p.invoiceSeriesYear || '' };
 }
 
 function saveSettings(settings) {
-  const allowed = ['businessName','businessAddress','businessPhone','businessGstin','businessEmail','invoicePrefix','invoiceStartNumber'];
-  const p = {}; allowed.forEach(k => p[k] = String(settings[k] || '').trim());
+  const allowed = ['businessName','businessAddress','businessPhone','businessGstin','businessEmail','invoicePrefix','invoiceStartNumber','invoiceSeriesYear'];
+  const p = {}; allowed.forEach(k => { if (settings[k] !== undefined) p[k] = String(settings[k] || '').trim(); });
   tenantProperties_().setProperties(p, false);
   return getSettings();
 }
@@ -557,7 +578,7 @@ function backupSpreadsheet() {
   info.clear();
   const properties = tenantProperties_().getProperties();
   const settingSnapshot = {};
-  ['businessName','businessAddress','businessPhone','businessGstin','businessEmail','invoicePrefix','invoiceStartNumber'].forEach(key => {
+  ['businessName','businessAddress','businessPhone','businessGstin','businessEmail','invoicePrefix','invoiceStartNumber','invoiceSeriesYear'].forEach(key => {
     if (properties[key]) settingSnapshot[key] = properties[key];
   });
   info.getRange(1, 1, 2, 4).setValues([
@@ -691,7 +712,7 @@ function restoreSpreadsheetBackup(backupId) {
       const json = String(info.getRange(2, 4).getValue() || '');
       if (json) {
         const snapshot = JSON.parse(json), current = tenantProperties_().getProperties(), missing = {};
-        ['businessName','businessAddress','businessPhone','businessGstin','businessEmail','invoicePrefix','invoiceStartNumber'].forEach(key => {
+        ['businessName','businessAddress','businessPhone','businessGstin','businessEmail','invoicePrefix','invoiceStartNumber','invoiceSeriesYear'].forEach(key => {
           if (!current[key] && snapshot[key]) { missing[key] = String(snapshot[key]); restoredSettings++; }
         });
         if (Object.keys(missing).length) tenantProperties_().setProperties(missing, false);
@@ -721,7 +742,7 @@ function saveInvoice(form) {
     const documentType = String(form.documentType || 'Tax Invoice') === 'Bill of Supply' ? 'Bill of Supply' : 'Tax Invoice';
     const n = documentType === 'Bill of Supply'
       ? (String(form.invoiceNumber || '').trim() || getNextBillOfSupplyNumber())
-      : (Number(form.invoiceNumber) || getNextInvoiceNumber());
+      : (/^\d{4}-\d{2}\/[1-9]\d*$/.test(String(form.invoiceNumber || '').trim()) ? String(form.invoiceNumber).trim() : (Number(form.invoiceNumber) || getNextInvoiceNumber(form.invoiceDate)));
     const date = form.invoiceDate ? new Date(form.invoiceDate + 'T00:00:00') : new Date();
     const billItems = documentType === 'Bill of Supply' && Array.isArray(form.items)
       ? form.items.map(item => ({
@@ -771,11 +792,12 @@ function saveInvoice(form) {
     const file = createInvoiceFile({ invoiceNumber: n, invoiceDate: date, clientName: form.clientName,
       clientAddress1: form.clientAddress1, cellNo: form.cellNo, gstNumber: form.gstNumber,
       city: form.city, state: form.state, itemName: row[C.itemName - 1], hsnSac: documentType === 'Bill of Supply' ? '' : form.hsnSac,
-      items: billItems, quantity, rate, amount, nonTaxableAmount, tax18, totalValue, localTax, documentType });
+      items: billItems, quantity, rate, amount, nonTaxableAmount, tax18, totalValue, localTax, documentType, includePdf: true });
     dataSheet.getRange(targetRow, 15, 1, 2).setValues([[file.name, file.url]]);
     if (!dataSheet.getRange(1, 24).getValue()) dataSheet.getRange(1, 24).setValue('PDF Layout Version');
-    dataSheet.getRange(targetRow, 24).setValue(documentType === 'Bill of Supply' ? 'BOS-ORIGINAL-V6' : 'TAX-ORIGINAL-V1');
-    return { invoiceNumber: n, amount, nonTaxableAmount, tax18, totalValue, documentType, name: file.name, url: file.url, previewUrl: file.previewUrl, downloadUrl: file.downloadUrl };
+    dataSheet.getRange(targetRow, 24).setValue(documentType === 'Bill of Supply' ? 'BOS-ORIGINAL-V6' : 'TAX-NUMBERONLY-V2');
+    return { invoiceNumber: n, amount, nonTaxableAmount, tax18, totalValue, documentType, name: file.name, url: file.url, previewUrl: file.previewUrl, downloadUrl: file.downloadUrl, pdf: file.pdf || null,
+      invoice: { invoiceNumber: n, invoiceDate: form.invoiceDate || Utilities.formatDate(date, Session.getScriptTimeZone(), 'yyyy-MM-dd'), clientName: row[2], clientAddress1: row[3], cellNo: row[4], gstNumber: row[5], city: row[6], state: row[7], quantity, rate, amount, nonTaxableAmount, tax18, totalValue, documentType, fileUrl: file.url, itemName: row[C.itemName - 1], hsnSac: row[C.hsnSac - 1], items: billItems, pdfLayoutVersion: documentType === 'Bill of Supply' ? 'BOS-ORIGINAL-V6' : 'TAX-NUMBERONLY-V2' } };
   } finally { lock.releaseLock(); }
 }
 
@@ -817,7 +839,7 @@ function getInvoice(invoiceNumber, mobileRequestId, documentType) {
           localTax: String(current[C.gstNumber - 1] || '').trim().startsWith('37'), documentType: savedType
         });
         sheet.getRange(targetRow, C.fileName, 1, 2).setValues([[file.name, file.url]]);
-        sheet.getRange(targetRow, 24).setValue(savedType === 'Bill of Supply' ? 'BOS-ORIGINAL-V6' : 'TAX-ORIGINAL-V1');
+        sheet.getRange(targetRow, 24).setValue(savedType === 'Bill of Supply' ? 'BOS-ORIGINAL-V6' : 'TAX-NUMBERONLY-V2');
         SpreadsheetApp.flush();
         current[C.fileName - 1] = file.name;
         current[C.fileUrl - 1] = file.url;
@@ -842,7 +864,11 @@ function deleteInvoice(invoiceNumber, documentType) {
     const idx = values.findIndex((r, i) => i > 0 && String(r[0]).trim() === String(invoiceNumber).trim()
       && String(r[16] || 'Tax Invoice') === type
       && !(r[19] === true || String(r[19]).toLowerCase() === 'true'));
-    if (idx < 0) throw new Error('Invoice not found. It may already be in the Recycle Bin.');
+    if (idx < 0) {
+      const recycled = values.find((row, i) => i > 0 && String(row[0]).trim() === String(invoiceNumber).trim() && String(row[16] || 'Tax Invoice') === type && (row[19] === true || String(row[19]).toLowerCase() === 'true'));
+      if (recycled) return { deleted: true, recycled: true, alreadyRecycled: true, invoiceNumber, documentType: type };
+      throw new Error('Invoice not found. Refresh before retrying.');
+    }
     sheet.getRange(idx + 1, 20, 1, 2).setValues([[true, new Date()]]);
     SpreadsheetApp.flush();
     return { deleted:true, recycled:true, invoiceNumber:values[idx][0], documentType:type };
@@ -852,9 +878,11 @@ function deleteInvoice(invoiceNumber, documentType) {
 }
 
 /** Return the saved PDF through the authenticated API for local app preview/print. */
+function invoiceDisplayNumber_(value) { return String(value == null ? '' : value).replace(/^\d{4}-\d{2}\/([1-9]\d*)$/, '$1'); }
+
 function invoicePdfFileName_(invoiceNumber, partyName, documentType) {
   const prefix = documentType === 'Bill of Supply' ? 'Bill_of_Supply' : 'Invoice';
-  const safeNumber = String(invoiceNumber == null ? '' : invoiceNumber).trim().replace(/[\\/?%*:|"<>]/g, '_') || '0';
+  const safeNumber = invoiceDisplayNumber_(invoiceNumber).trim().replace(/[\\/?%*:|"<>]/g, '_') || '0';
   const safeParty = String(partyName || 'Customer').trim().replace(/[\\/?%*:|"<>]/g, '_').replace(/\s+/g, ' ') || 'Customer';
   return prefix + '_' + safeNumber + '_' + safeParty + '.pdf';
 }
@@ -940,6 +968,11 @@ function getInvoicePdfBase64(invoiceNumber, documentType) {
     fileId = getFileId(regenerated.url);
     blob = fileId ? DriveApp.getFileById(fileId).getBlob() : null;
   }
+  if (type === 'Tax Invoice' && /^\d{4}-\d{2}\//.test(String(row[0])) && row[23] !== 'TAX-NUMBERONLY-V2') {
+    const regenerated = createInvoiceFile({invoiceNumber:row[0],invoiceDate:row[1],clientName:row[2],clientAddress1:row[3],cellNo:row[4],gstNumber:row[5],city:row[6],state:row[7],quantity:row[8],rate:row[9],amount:row[10],tax18:row[11],totalValue:row[12],nonTaxableAmount:row[18]||0,itemName:row[21],hsnSac:row[22],documentType:type});
+    sheet.getRange(sheetRow,15,1,2).setValues([[regenerated.name,regenerated.url]]);sheet.getRange(sheetRow,24).setValue('TAX-NUMBERONLY-V2');
+    row[14]=regenerated.name;row[15]=regenerated.url;row[23]='TAX-NUMBERONLY-V2';fileId=getFileId(regenerated.url);blob=fileId?DriveApp.getFileById(fileId).getBlob():null;
+  }
   if (!blob) throw new Error('The saved invoice PDF is unavailable.');
   if (blob.getContentType() !== 'application/pdf') throw new Error('The saved invoice is not a PDF.');
   if (type === 'Bill of Supply' && blob.getBytes().length < 4096) throw new Error('The Bill of Supply PDF is still being prepared. Please retry in a moment.');
@@ -951,12 +984,18 @@ function getInvoicePdfBase64(invoiceNumber, documentType) {
 function createInvoiceFile(d) {
   if (d.documentType === 'Bill of Supply') return createBillOfSupplyFile_(d);
   const folder = getTargetFolder_();
-  const copy = DriveApp.getFileById(tenantSpreadsheetId_()).makeCopy('Invoice_' + d.invoiceNumber + '_' + Date.now(), folder);
-  const temp = SpreadsheetApp.openById(copy.getId());
-  temp.getSheets().forEach(s => { if (s.getName() !== TEMPLATE_SHEET_NAME) temp.deleteSheet(s); });
-  const sheet = temp.getSheetByName(TEMPLATE_SHEET_NAME);
-  if (!sheet) throw new Error('InvoiceTemplate sheet was not found.');
-  const values = { invoiceNumber: d.invoiceNumber, invoiceDate: d.invoiceDate, clientName: d.clientName,
+  // Copy only the formatted invoice template, not the account's history/photos.
+  const source = SpreadsheetApp.openById(tenantSpreadsheetId_());
+  const template = source.getSheetByName(TEMPLATE_SHEET_NAME);
+  if (!template) throw new Error('InvoiceTemplate sheet was not found.');
+  const temp = SpreadsheetApp.create('Invoice_' + d.invoiceNumber + '_' + Date.now());
+  try {
+  temp.setSpreadsheetTimeZone(source.getSpreadsheetTimeZone());
+  temp.setSpreadsheetLocale(source.getSpreadsheetLocale());
+  const blankSheets = temp.getSheets();
+  const sheet = template.copyTo(temp).setName(TEMPLATE_SHEET_NAME);
+  blankSheets.forEach(blank => temp.deleteSheet(blank));
+  const values = { invoiceNumber: invoiceDisplayNumber_(d.invoiceNumber), invoiceDate: d.invoiceDate, clientName: d.clientName,
     clientAddress1: d.clientAddress1, cellNo: 'Cell No:' + d.cellNo, gstNumber: 'GSTIN/UIN:' + d.gstNumber,
       city: d.city, state: d.state, itemName: d.itemName || 'Goods / services', hsnSac: d.hsnSac || '', quantity: d.quantity, rate: d.rate };
   Object.keys(T).forEach(k => sheet.getRange(T[k]).setValue(safeFirestoreCell_(values[k] || '')));
@@ -984,9 +1023,19 @@ function createInvoiceFile(d) {
   const url = 'https://docs.google.com/spreadsheets/d/' + temp.getId() + '/export?format=pdf&gid=' + sheet.getSheetId() + '&range=A1:H45&size=letter&portrait=true&fitw=true&scale=4&sheetnames=false&printtitle=false&gridlines=false&fzr=false&horizontal_alignment=CENTER&vertical_alignment=MIDDLE&top_margin=0.25&bottom_margin=0.25&left_margin=0.25&right_margin=0.25';
   const blob = fetchInvoicePdfBlob_(url, name);
   const saved = folder.createFile(blob);
-  DriveApp.getFileById(temp.getId()).setTrashed(true);
   const id = saved.getId();
-  return { name, url: 'https://drive.google.com/file/d/' + id + '/view', previewUrl: 'https://drive.google.com/file/d/' + id + '/preview', downloadUrl: 'https://drive.google.com/uc?export=download&id=' + id };
+  return { name, pdf: d.includePdf ? inlineInvoicePdf_(blob, name) : null, url: 'https://drive.google.com/file/d/' + id + '/view', previewUrl: 'https://drive.google.com/file/d/' + id + '/preview', downloadUrl: 'https://drive.google.com/uc?export=download&id=' + id };
+  } finally {
+    try { DriveApp.getFileById(temp.getId()).setTrashed(true); } catch (cleanupError) {}
+  }
+}
+
+function inlineInvoicePdf_(blob, name) {
+  // Reuse the bytes already rendered, with a bound on the RPC response size.
+  try {
+    const bytes = blob.getBytes();
+    return bytes.length <= 1500000 ? { name, base64: Utilities.base64Encode(bytes) } : null;
+  } catch (error) { return null; }
 }
 
 /** Build the supplied Bill of Supply as its own document layout. */
@@ -1127,7 +1176,7 @@ function createBillOfSupplyFile_(d) {
   const blob = fetchInvoicePdfBlob_(url, name);
   const saved = folder.createFile(blob);
   const id = saved.getId();
-  return { name, url: 'https://drive.google.com/file/d/' + id + '/view', previewUrl: 'https://drive.google.com/file/d/' + id + '/preview', downloadUrl: 'https://drive.google.com/uc?export=download&id=' + id };
+  return { name, pdf: d.includePdf ? inlineInvoicePdf_(blob, name) : null, url: 'https://drive.google.com/file/d/' + id + '/view', previewUrl: 'https://drive.google.com/file/d/' + id + '/preview', downloadUrl: 'https://drive.google.com/uc?export=download&id=' + id };
   } finally {
     // Clean up the temporary workbook on success and on any failed PDF attempt.
     try { DriveApp.getFileById(tempSpreadsheetId).setTrashed(true); } catch (cleanupError) {}
@@ -1406,7 +1455,7 @@ function emptyRecycleBin() {
  const sheet=ensureInvoiceRecycleColumns_(),count=sheet.getLastRow()-1;if(count<1)return {deleted:0};
  const rows=sheet.getRange(2,1,count,21).getValues();let deleted=0,fileCleanupPending=false;
  for(let i=rows.length-1;i>=0;i--){if(!(rows[i][19]===true||String(rows[i][19]).toLowerCase()==='true'))continue;
- const id=(String(rows[i][15]||'').match(/(?:\/d\/|[?&]id=)([-\w]+)/)||[])[1];if(id){try{DriveApp.getFileById(id).setTrashed(true);}catch(error){fileCleanupPending=true;}}
+ const id=(String(rows[i][15]||'').match(/(?:\/d\/|[?&]id=)([-\w]+)/)||[])[1];if(id){try{DriveApp.getFileById(id).setTrashed(true);}catch(error){fileCleanupPending=true;continue;}}
  sheet.deleteRow(i+2);deleted++;
  }return {deleted,fileCleanupPending};
  }finally{lock.releaseLock();}
@@ -1512,7 +1561,7 @@ function prepareFirestoreInvoicePdf(invoice,settings){
  if(invoice.fileUrl){try{
   const id=(String(invoice.fileUrl).match(/^https:\/\/drive\.google\.com\/file\/d\/([A-Za-z0-9_-]+)/)||[])[1];
   if(id){const file=DriveApp.getFileById(id),folder=getTargetFolder_().getId();let owned=false,ancestors=[],parents=file.getParents();while(parents.hasNext())ancestors.push(parents.next());for(let depth=0;depth<4&&!owned;depth++){const next=[];for(const parent of ancestors){if(parent.getId()===folder){owned=true;break;}const above=parent.getParents();while(above.hasNext())next.push(above.next());}ancestors=next;}
-   if(owned&&!file.isTrashed()){const blob=file.getBlob();if(blob.getContentType()==='application/pdf'&&blob.getBytes().length>=4096&&(invoice.documentType!=='Bill of Supply'||invoice.pdfLayoutVersion==='BOS-ORIGINAL-V6'))return {invoiceNumber:invoice.invoiceNumber,documentType:invoice.documentType,name:invoicePdfFileName_(invoice.invoiceNumber,invoice.clientName,invoice.documentType),base64:Utilities.base64Encode(blob.getBytes())};}
+   if(owned&&!file.isTrashed()&&(!/^\d{4}-\d{2}\//.test(String(invoice.invoiceNumber))||invoice.documentType==='Bill of Supply'||invoice.pdfLayoutVersion==='TAX-NUMBERONLY-V2')){const blob=file.getBlob();if(blob.getContentType()==='application/pdf'&&blob.getBytes().length>=4096&&(invoice.documentType!=='Bill of Supply'||invoice.pdfLayoutVersion==='BOS-ORIGINAL-V6'))return {invoiceNumber:invoice.invoiceNumber,documentType:invoice.documentType,name:invoicePdfFileName_(invoice.invoiceNumber,invoice.clientName,invoice.documentType),base64:Utilities.base64Encode(blob.getBytes())};}
   }
  }catch(error){/* Fall back to the archived record or regenerate missing files. */}}
 

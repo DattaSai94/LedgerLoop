@@ -10,7 +10,7 @@ The launcher name is LedgerLoop. The package is com.svstraders.mobileinvoice. OA
 - The Web client ID is configured in app/src/main/res/values/strings.xml.
 - The token-verified API source is in api/Code.gs.
 - The standalone Apps Script API is deployed as Version 42, including backup listing, restore preview, and non-destructive restore.
-- Do not publish the API endpoint as an unrestricted data API. The script validates Google ID tokens and isolates each enabled account by verified UID.
+Private operational/business details omitted from source recovery notes.
 
 ## Current build
 

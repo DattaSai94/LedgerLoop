@@ -12,13 +12,24 @@ const Session={getScriptTimeZone:()=> 'Asia/Kolkata',getActiveUser:()=>({getEmai
 const PropertiesService={getScriptProperties:()=>({getProperties:()=>({...settings}),getProperty:key=>settings[key]||null,setProperties(values){Object.assign(settings,values);dirty.add('Settings');}})};
 const Utilities={getUuid:()=>root.crypto?.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2),formatDate(value,zone,format){const date=dateValue(value);if(!(date instanceof Date)||isNaN(date.getTime()))return '';const iso=new Date(date.getTime()+19800000).toISOString();if(format==='yyyy-MM-dd')return iso.slice(0,10);if(format==='yyyy-MM')return iso.slice(0,7);return iso.replace(/[-:TZ.]/g,'').slice(0,14);}};
 const DriveApp={getFileById:()=>({setTrashed(){}})};
-const MASTER_TEMPLATE_ID="local-firestore", INVOICE_DATA_SHEET_NAME="InvoiceData"; const C={invoiceNumber:1,invoiceDate:2,clientName:3,clientAddress1:4,cellNo:5,gstNumber:6,city:7,state:8,quantity:9,rate:10,amount:11,tax18:12,totalValue:13,fileName:15,fileUrl:16,documentType:17,nonTaxableAmount:19,itemName:22,hsnSac:23,itemsJson:25};let mobileTenant_=null;function tenantSpreadsheetId_(){return MASTER_TEMPLATE_ID;}function tenantProperties_(){return PropertiesService.getScriptProperties();}function saveLedgerPicture_(form){return form._uploadedPictureUrl||"";}const RESTORABLE_DATA_SHEETS_=[{name:"InvoiceData",key:r=>[String(r[16]||"Tax Invoice").toLowerCase(),String(r[0]||"").toLowerCase()]},...[["Customers",0],["Ledger Parties",0],["Ledger",0],["Bills",0]].map(([name,col])=>({name,key:r=>[String(r[col]||"").toLowerCase()]}))];function getNextInvoiceNumber() {
+const MASTER_TEMPLATE_ID="local-firestore", INVOICE_DATA_SHEET_NAME="InvoiceData"; const C={invoiceNumber:1,invoiceDate:2,clientName:3,clientAddress1:4,cellNo:5,gstNumber:6,city:7,state:8,quantity:9,rate:10,amount:11,tax18:12,totalValue:13,fileName:15,fileUrl:16,documentType:17,nonTaxableAmount:19,itemName:22,hsnSac:23,itemsJson:25};let mobileTenant_=null;function tenantSpreadsheetId_(){return MASTER_TEMPLATE_ID;}function tenantProperties_(){return PropertiesService.getScriptProperties();}function saveLedgerPicture_(form){return form._uploadedPictureUrl||"";}const RESTORABLE_DATA_SHEETS_=[{name:"InvoiceData",key:r=>[String(r[16]||"Tax Invoice").toLowerCase(),String(r[0]||"").toLowerCase()]},...[["Customers",0],["Ledger Parties",0],["Ledger",0],["Bills",0]].map(([name,col])=>({name,key:r=>[String(r[col]||"").toLowerCase()]}))];function getNextInvoiceNumber(invoiceDate) {
+  const text = /^\d{4}-\d{2}-\d{2}$/.test(String(invoiceDate || '')) ? String(invoiceDate) : Utilities.formatDate(new Date(), 'Asia/Kolkata', 'yyyy-MM-dd');
+  const year = Number(text.slice(0, 4)), month = Number(text.slice(5, 7));
+  const first = month >= 4 ? year : year - 1;
+  const financialYear = first + '-' + String((first + 1) % 100).padStart(2, '0');
+  const settings = getSettings();
+  const start = !settings.invoiceSeriesYear || settings.invoiceSeriesYear === financialYear ? Math.max(1, Math.floor(Number(settings.invoiceStartNumber) || 1)) : 1;
   const sheet = SpreadsheetApp.openById(tenantSpreadsheetId_()).getSheetByName(INVOICE_DATA_SHEET_NAME);
   const rows = sheet.getLastRow() > 1 ? sheet.getRange(2, 1, sheet.getLastRow() - 1, C.documentType).getDisplayValues() : [];
-  const nums = rows.filter(r => !r[C.documentType - 1] || r[C.documentType - 1] === 'Tax Invoice')
-    .map(r => Number(r[C.invoiceNumber - 1])).filter(Number.isFinite);
-  const start = Number(getSettings().invoiceStartNumber) || 1;
-  return nums.length ? Math.max(start, Math.max.apply(null, nums) + 1) : start;
+  let next = start;
+  rows.forEach(row => {
+    if (row[C.documentType - 1] && row[C.documentType - 1] !== 'Tax Invoice') return;
+    const number = String(row[C.invoiceNumber - 1]).trim();
+    if (number.indexOf(financialYear + '/') !== 0) return;
+    const tail = number.slice(financialYear.length + 1);
+    if (/^[1-9]\d*$/.test(tail)) next = Math.max(next, Number(tail) + 1);
+  });
+  return financialYear + '/' + next;
 }
 
 function getNextBillOfSupplyNumber() {
@@ -158,21 +169,30 @@ function restoreInvoice(invoiceNumber, documentType) {
   const index = rows.findIndex(row => String(row[0]).trim() === String(invoiceNumber).trim()
     && (!documentType || String(row[16] || 'Tax Invoice') === String(documentType))
     && (row[19] === true || String(row[19]).toLowerCase() === 'true'));
-  if (index < 0) throw new Error('Invoice not found in the Recycle Bin.');
+  if (index < 0) {
+    const active = rows.find(row => String(row[0]).trim() === String(invoiceNumber).trim() && (!documentType || String(row[16] || 'Tax Invoice') === String(documentType)) && !(row[19] === true || String(row[19]).toLowerCase() === 'true'));
+    if (active) return { restored: true, alreadyRestored: true, invoiceNumber, documentType: active[16] || 'Tax Invoice' };
+    throw new Error('Invoice not found in the Recycle Bin.');
+  }
   sheet.getRange(index + 2, 20, 1, 2).setValues([[false, '']]);
   return { restored: true, invoiceNumber, documentType: rows[index][16] || 'Tax Invoice' };
 }
 
-function permanentlyDeleteInvoice(invoiceNumber, documentType) {
+function permanentlyDeleteInvoice(invoiceNumber, documentType, archiveIdentity) {
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
     const sheet = ensureInvoiceRecycleColumns_();
     const rows = sheet.getRange(2, 1, Math.max(sheet.getLastRow() - 1, 1), 21).getValues();
+    const matchesInvoice = row => String(row[0]).trim() === String(invoiceNumber).trim() && (!documentType || String(row[16] || 'Tax Invoice') === String(documentType));
+    const matchesIdentity = row => archiveIdentity && archiveIdentity.firebaseDelete === true && ((archiveIdentity.expectedRequestId && String(row[17] || '') === String(archiveIdentity.expectedRequestId)) || (archiveIdentity.expectedFileUrl && String(row[15] || '') === String(archiveIdentity.expectedFileUrl)));
     const index = rows.findIndex(row => String(row[0]).trim() === String(invoiceNumber).trim()
       && (!documentType || String(row[16] || 'Tax Invoice') === String(documentType))
-      && (row[19] === true || String(row[19]).toLowerCase() === 'true'));
-    if (index < 0) return { deleted: true, permanent: true, alreadyDeleted: true, invoiceNumber, documentType: documentType || 'Tax Invoice' };
+      && (archiveIdentity && archiveIdentity.firebaseDelete === true ? matchesIdentity(row) : (row[19] === true || String(row[19]).toLowerCase() === 'true')));
+    if (index < 0) {
+      if (rows.some(matchesInvoice)) throw new Error('The spreadsheet invoice has changed or is not recycled. Refresh before retrying permanent deletion.');
+      return { deleted: true, permanent: true, alreadyDeleted: true, archiveChecked: true, invoiceNumber, documentType: documentType || 'Tax Invoice' };
+    }
     const fileUrl = String(rows[index][15] || ''), fileId = (fileUrl.match(/(?:\/d\/|[?&]id=)([-\w]+)/) || [])[1];
     const deletedType = rows[index][16] || 'Tax Invoice';
     let fileCleanupPending = false;
@@ -180,8 +200,9 @@ function permanentlyDeleteInvoice(invoiceNumber, documentType) {
       try { DriveApp.getFileById(fileId).setTrashed(true); }
       catch (error) { fileCleanupPending = true; console.warn('PDF cleanup failed for recycled invoice: ' + error.message); }
     }
+    if (fileCleanupPending) return { deleted: false, permanent: true, invoiceNumber, documentType: deletedType, fileCleanupPending: true, archiveSyncPending: true, archiveChecked: true };
     sheet.deleteRow(index + 2);
-    return { deleted: true, permanent: true, invoiceNumber, documentType: deletedType, fileCleanupPending };
+    return { deleted: true, permanent: true, invoiceNumber, documentType: deletedType, fileCleanupPending, archiveChecked: true };
   } finally { lock.releaseLock(); }
 }
 
@@ -461,12 +482,12 @@ function updateLedgerEntry(form, overviewFilters) {
 
 function getSettings() {
   const p = tenantProperties_().getProperties();
-  return { businessName:p.businessName || (mobileTenant_ && !mobileTenant_.legacy ? 'Your business' : 'SVS SLATES & ENAMEL TRADERS'), businessAddress:p.businessAddress || '', businessPhone:p.businessPhone || '', businessGstin:p.businessGstin || '', businessEmail:p.businessEmail || '', invoicePrefix:p.invoicePrefix || 'INV', invoiceStartNumber:p.invoiceStartNumber || '1' };
+  return { businessName:p.businessName || (mobileTenant_ && !mobileTenant_.legacy ? 'Your business' : 'SVS SLATES & ENAMEL TRADERS'), businessAddress:p.businessAddress || '', businessPhone:p.businessPhone || '', businessGstin:p.businessGstin || '', businessEmail:p.businessEmail || '', invoicePrefix:p.invoicePrefix || 'INV', invoiceStartNumber:p.invoiceStartNumber || '1', invoiceSeriesYear:p.invoiceSeriesYear || '' };
 }
 
 function saveSettings(settings) {
-  const allowed = ['businessName','businessAddress','businessPhone','businessGstin','businessEmail','invoicePrefix','invoiceStartNumber'];
-  const p = {}; allowed.forEach(k => p[k] = String(settings[k] || '').trim());
+  const allowed = ['businessName','businessAddress','businessPhone','businessGstin','businessEmail','invoicePrefix','invoiceStartNumber','invoiceSeriesYear'];
+  const p = {}; allowed.forEach(k => { if (settings[k] !== undefined) p[k] = String(settings[k] || '').trim(); });
   tenantProperties_().setProperties(p, false);
   return getSettings();
 }
@@ -522,7 +543,11 @@ function deleteInvoice(invoiceNumber, documentType) {
     const idx = values.findIndex((r, i) => i > 0 && String(r[0]).trim() === String(invoiceNumber).trim()
       && String(r[16] || 'Tax Invoice') === type
       && !(r[19] === true || String(r[19]).toLowerCase() === 'true'));
-    if (idx < 0) throw new Error('Invoice not found. It may already be in the Recycle Bin.');
+    if (idx < 0) {
+      const recycled = values.find((row, i) => i > 0 && String(row[0]).trim() === String(invoiceNumber).trim() && String(row[16] || 'Tax Invoice') === type && (row[19] === true || String(row[19]).toLowerCase() === 'true'));
+      if (recycled) return { deleted: true, recycled: true, alreadyRecycled: true, invoiceNumber, documentType: type };
+      throw new Error('Invoice not found. Refresh before retrying.');
+    }
     sheet.getRange(idx + 1, 20, 1, 2).setValues([[true, new Date()]]);
     SpreadsheetApp.flush();
     return { deleted:true, recycled:true, invoiceNumber:values[idx][0], documentType:type };
@@ -623,7 +648,7 @@ function emptyRecycleBin() {
  const sheet=ensureInvoiceRecycleColumns_(),count=sheet.getLastRow()-1;if(count<1)return {deleted:0};
  const rows=sheet.getRange(2,1,count,21).getValues();let deleted=0,fileCleanupPending=false;
  for(let i=rows.length-1;i>=0;i--){if(!(rows[i][19]===true||String(rows[i][19]).toLowerCase()==='true'))continue;
- const id=(String(rows[i][15]||'').match(/(?:\/d\/|[?&]id=)([-\w]+)/)||[])[1];if(id){try{DriveApp.getFileById(id).setTrashed(true);}catch(error){fileCleanupPending=true;}}
+ const id=(String(rows[i][15]||'').match(/(?:\/d\/|[?&]id=)([-\w]+)/)||[])[1];if(id){try{DriveApp.getFileById(id).setTrashed(true);}catch(error){fileCleanupPending=true;continue;}}
  sheet.deleteRow(i+2);deleted++;
  }return {deleted,fileCleanupPending};
  }finally{lock.releaseLock();}

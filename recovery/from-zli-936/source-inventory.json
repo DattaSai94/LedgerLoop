@@ -1,0 +1,566 @@
+{
+  "date": "2026-10-26",
+  "release": "4.73/build102",
+  "originalFilesVerified": 758,
+  "sourceFilesReviewed": 79,
+  "modifiedRaw": 53,
+  "untrackedRaw": 25,
+  "unchangedRaw": 1,
+  "generatedExcluded": 679,
+  "assetParity473": true,
+  "files": [
+    {
+      "path": ".gitignore",
+      "sha": "3403cfca1b3a60f3370577e58ebe5a19ca783647",
+      "size": 553,
+      "status": "modified",
+      "contentChanged": false
+    },
+    {
+      "path": "CHECKS-2026-10-16.md",
+      "sha": "21813ca280ee8d290e2e15fde049deea0bbae566",
+      "size": 5535,
+      "status": "untracked",
+      "contentChanged": true
+    },
+    {
+      "path": "CHECKS-4.60.md",
+      "sha": "5a3843edf8c47bced7d677969781603a28d88a6e",
+      "size": 4305,
+      "status": "untracked",
+      "contentChanged": true
+    },
+    {
+      "path": "CHECKS-4.61.md",
+      "sha": "8ebd14ab9c12e7dd03f8aeeee3c37b7c0747582c",
+      "size": 4244,
+      "status": "untracked",
+      "contentChanged": true
+    },
+    {
+      "path": "CHECKS-4.62.md",
+      "sha": "eaff62312144ad3b04c21588f5c97d1797bd9f1d",
+      "size": 3185,
+      "status": "untracked",
+      "contentChanged": true
+    },
+    {
+      "path": "CHECKS-4.63.md",
+      "sha": "e181f8be794323c7b6edb6a9496d4964cec2c1e6",
+      "size": 3508,
+      "status": "untracked",
+      "contentChanged": true
+    },
+    {
+      "path": "CHECKS-4.64.md",
+      "sha": "01e52878e735e1c32114c9ad123d428176396717",
+      "size": 4679,
+      "status": "untracked",
+      "contentChanged": true
+    },
+    {
+      "path": "CHECKS-4.65.md",
+      "sha": "446088dfa50c1f501247a529a90b740536e585a8",
+      "size": 1590,
+      "status": "untracked",
+      "contentChanged": true
+    },
+    {
+      "path": "CHECKS-4.67.md",
+      "sha": "e04830afdf81867c5e5e77da7b64bb12ceb1cfd3",
+      "size": 3123,
+      "status": "untracked",
+      "contentChanged": true
+    },
+    {
+      "path": "CHECKS-4.68.md",
+      "sha": "ad1343f90a9767993acf88c262de1e55f2dd3f3b",
+      "size": 2568,
+      "status": "untracked",
+      "contentChanged": true
+    },
+    {
+      "path": "CHECKS-4.69.md",
+      "sha": "cfd945e592555a56633a2df6db69d8296c68599b",
+      "size": 1092,
+      "status": "untracked",
+      "contentChanged": true
+    },
+    {
+      "path": "CHECKS-4.70.md",
+      "sha": "1c94fcb0ec1a3398d1430ea161355ff45fdefd8e",
+      "size": 1796,
+      "status": "untracked",
+      "contentChanged": true
+    },
+    {
+      "path": "CHECKS-4.71.md",
+      "sha": "bfebafa3a67d210bf58cc30757d94ef5786d328a",
+      "size": 1879,
+      "status": "untracked",
+      "contentChanged": true
+    },
+    {
+      "path": "CHECKS-4.72.md",
+      "sha": "fa95d2c3a5725fdc9f939b26fbbf3f9a60f3da09",
+      "size": 1601,
+      "status": "untracked",
+      "contentChanged": true
+    },
+    {
+      "path": "CHECKS-4.73.md",
+      "sha": "e9fccd2a77ded33b18d94dcf6b40ebc87c48eecd",
+      "size": 1111,
+      "status": "untracked",
+      "contentChanged": true
+    },
+    {
+      "path": "FIRESTORE-LIVE-CHECK-2026-10-16.md",
+      "sha": "69fac575fc10e88dc90ac242a8b1882e47ba81fc",
+      "size": 1544,
+      "status": "untracked",
+      "contentChanged": true
+    },
+    {
+      "path": "HANDOVER.md",
+      "sha": "998cb5e43445062fa62e95a8aa90cb0bd45af105",
+      "size": 35906,
+      "status": "modified",
+      "contentChanged": true
+    },
+    {
+      "path": "OFFICE-SETUP.md",
+      "sha": "ac9ab73c8cd458a874c9c8a7137fdd6d230c24ef",
+      "size": 2772,
+      "status": "modified",
+      "contentChanged": false
+    },
+    {
+      "path": "README.md",
+      "sha": "edfd24e431aef809b49eba8aa0aa502cd22dbb46",
+      "size": 815,
+      "status": "modified",
+      "contentChanged": true
+    },
+    {
+      "path": "mobile-apk/build.gradle.kts",
+      "sha": "a20f7c9c595a26d18fbf597d16cdc1bf4f399a62",
+      "size": 147,
+      "status": "modified",
+      "contentChanged": false
+    },
+    {
+      "path": "mobile-apk/gradle.properties",
+      "sha": "74f7ca92883985992919d729992fbb89a7b2b7ba",
+      "size": 238,
+      "status": "modified",
+      "contentChanged": false
+    },
+    {
+      "path": "mobile-apk/gradlew",
+      "sha": "dd22316d696102058c0a5002be626699c5f5a819",
+      "size": 8902,
+      "status": "modified",
+      "contentChanged": false
+    },
+    {
+      "path": "mobile-apk/gradlew.bat",
+      "sha": "e509b2dd8fe5579a5954a2c28633ad914cd1c225",
+      "size": 2896,
+      "status": "modified",
+      "contentChanged": false
+    },
+    {
+      "path": "mobile-apk/README.md",
+      "sha": "7fe34b51de55e0f25cb68be442ab7f143b3bdbe5",
+      "size": 4145,
+      "status": "modified",
+      "contentChanged": false
+    },
+    {
+      "path": "mobile-apk/settings.gradle.kts",
+      "sha": "bb223ae5344483c9b92af6d0362da2b8585bb9ba",
+      "size": 354,
+      "status": "modified",
+      "contentChanged": false
+    },
+    {
+      "path": "outputs/Code.gs",
+      "sha": "30f1339910bb345a4aaa80378e7538b985371e43",
+      "size": 118059,
+      "status": "modified",
+      "contentChanged": true
+    },
+    {
+      "path": "outputs/Index.deploy.html",
+      "sha": "703ed8e15acdb3b44dfdc641c4c14d26c912357b",
+      "size": 765903,
+      "status": "modified",
+      "contentChanged": true
+    },
+    {
+      "path": "outputs/Index.html",
+      "sha": "703ed8e15acdb3b44dfdc641c4c14d26c912357b",
+      "size": 765903,
+      "status": "modified",
+      "contentChanged": true
+    },
+    {
+      "path": "mobile-apk/api/appsscript.json",
+      "sha": "85315a4becd4f0c68e3f58e97cb36561c8aa12c2",
+      "size": 213,
+      "status": "modified",
+      "contentChanged": false
+    },
+    {
+      "path": "mobile-apk/api/Code.gs",
+      "sha": "30f1339910bb345a4aaa80378e7538b985371e43",
+      "size": 118059,
+      "status": "modified",
+      "contentChanged": true
+    },
+    {
+      "path": "mobile-apk/api/README.md",
+      "sha": "3be57f3ae6513022e0ae85bfdd5f026fbef594a4",
+      "size": 4180,
+      "status": "modified",
+      "contentChanged": false
+    },
+    {
+      "path": "mobile-apk/app/build.gradle.kts",
+      "sha": "d81d62c53498991cba0f574d45d0525ae83f8812",
+      "size": 2588,
+      "status": "modified",
+      "contentChanged": true
+    },
+    {
+      "path": "mobile-apk/app/google-services.json",
+      "sha": "392fd1efc8933e40fd87844ffc68ac2b1d97552e",
+      "size": 1403,
+      "status": "modified",
+      "contentChanged": false
+    },
+    {
+      "path": "mobile-apk/app/proguard-rules.pro",
+      "sha": "2bfce5d2a9c7dbc1cefc2d5bc7761f6ff84c34a2",
+      "size": 204,
+      "status": "modified",
+      "contentChanged": false
+    },
+    {
+      "path": "mobile-apk/firebase-production/.firebaserc",
+      "sha": "000a1da8a19d5bdfd507e5b10a72b848488cdefc",
+      "size": 72,
+      "status": "modified",
+      "contentChanged": false
+    },
+    {
+      "path": "mobile-apk/firebase-production/firebase.json",
+      "sha": "ed5526fcd224a23b198ac1050eea757e8ee66b42",
+      "size": 375,
+      "status": "modified",
+      "contentChanged": false
+    },
+    {
+      "path": "mobile-apk/firebase-production/firestore.indexes.json",
+      "sha": "b819d2ff6a956fba02d1b355e1efb459bef4665f",
+      "size": 48,
+      "status": "modified",
+      "contentChanged": false
+    },
+    {
+      "path": "mobile-apk/firebase-production/firestore.rules",
+      "sha": "60af1480b783348eb99f78af586155d1fffce949",
+      "size": 7638,
+      "status": "modified",
+      "contentChanged": true
+    },
+    {
+      "path": "mobile-apk/firebase-production/MIGRATION-STATUS.md",
+      "sha": "7b475103d3fa23514b149279ccdd6b780c36c7c7",
+      "size": 2127,
+      "status": "modified",
+      "contentChanged": false
+    },
+    {
+      "path": "mobile-apk/firebase-production/SECURITY-REVIEW.md",
+      "sha": "acc0d04df99e3723589c574b67ece2e9a6298842",
+      "size": 1709,
+      "status": "modified",
+      "contentChanged": false
+    },
+    {
+      "path": "mobile-apk/scripts/build-firestore-engine.cjs",
+      "sha": "7b3d052a6fe145232a5e5a7131eca4d7dd4e0946",
+      "size": 7985,
+      "status": "modified",
+      "contentChanged": false
+    },
+    {
+      "path": "mobile-apk/scripts/check-source-syntax.cjs",
+      "sha": "b48015627acf44a4903cc0678e0cc5b3d8bd9719",
+      "size": 2991,
+      "status": "modified",
+      "contentChanged": false
+    },
+    {
+      "path": "mobile-apk/scripts/inject-cloud-restore.cjs",
+      "sha": "1a9e77fe142b51f00a414142b2ee2ae088bf75b3",
+      "size": 6085,
+      "status": "modified",
+      "contentChanged": false
+    },
+    {
+      "path": "mobile-apk/scripts/inject-statement-redesign.cjs",
+      "sha": "5867315d6936c26c8cc7d0df3816a424f58d980a",
+      "size": 1610,
+      "status": "modified",
+      "contentChanged": false
+    },
+    {
+      "path": "mobile-apk/scripts/test-activity-rules.cjs",
+      "sha": "fe72796397b7dd3577cb580d04c62544c95cc095",
+      "size": 4537,
+      "status": "untracked",
+      "contentChanged": true
+    },
+    {
+      "path": "mobile-apk/scripts/test-firestore-engine.cjs",
+      "sha": "55110f22b0b7e4b80d1d88ff963704ea9d39dff9",
+      "size": 3376,
+      "status": "modified",
+      "contentChanged": false
+    },
+    {
+      "path": "mobile-apk/scripts/test-firestore-rpc.cjs",
+      "sha": "92684d81ec39c54277ac7dba98daf19771b5d6bb",
+      "size": 23025,
+      "status": "untracked",
+      "contentChanged": true
+    },
+    {
+      "path": "mobile-apk/scripts/test-invoice-numbering.cjs",
+      "sha": "dfd7e567774dec2b03139b481d132d00ca317ef4",
+      "size": 1807,
+      "status": "untracked",
+      "contentChanged": true
+    },
+    {
+      "path": "mobile-apk/scripts/test-mobile-api-router.cjs",
+      "sha": "13cbc1db87b9ed0f9eb8d0200a16a7ec671f7852",
+      "size": 59517,
+      "status": "modified",
+      "contentChanged": true
+    },
+    {
+      "path": "mobile-apk/scripts/test-mobile-bridge.cjs",
+      "sha": "09470f5aa01a67435f3e88841f73b35186fbf6ed",
+      "size": 10625,
+      "status": "modified",
+      "contentChanged": false
+    },
+    {
+      "path": "mobile-apk/scripts/test-receipt-quality.cjs",
+      "sha": "db5831941722b8090663516d488984fe003d0ceb",
+      "size": 2968,
+      "status": "untracked",
+      "contentChanged": true
+    },
+    {
+      "path": "mobile-apk/scripts/test-record-tools-ui.cjs",
+      "sha": "9b64dd8fa145c601257a5267d0e22381bd6a0c7e",
+      "size": 4193,
+      "status": "untracked",
+      "contentChanged": true
+    },
+    {
+      "path": "mobile-apk/scripts/test-report-ui.cjs",
+      "sha": "ff3f8c3a29246cfd9b870bc41e15aa8890b3b67e",
+      "size": 9286,
+      "status": "untracked",
+      "contentChanged": true
+    },
+    {
+      "path": "mobile-apk/scripts/test-statement-pdf.cjs",
+      "sha": "12935547d655cfe56e35fa8fba5d2510ebf2589b",
+      "size": 3768,
+      "status": "untracked",
+      "contentChanged": true
+    },
+    {
+      "path": "mobile-apk/scripts/test-transaction-images.cjs",
+      "sha": "96df5fe51e9fa2a5b2a7cd7dd185d9aed5185460",
+      "size": 3492,
+      "status": "untracked",
+      "contentChanged": true
+    },
+    {
+      "path": "mobile-apk/app/src/main/AndroidManifest.xml",
+      "sha": "fbed928c9b7ae59de224e078a4015e2582cb8c8e",
+      "size": 1442,
+      "status": "modified",
+      "contentChanged": false
+    },
+    {
+      "path": "mobile-apk/app/src/main/assets/firestore-engine.js",
+      "sha": "2af854cb3640dcfa60f2586386608a47dbeae38f",
+      "size": 50200,
+      "status": "modified",
+      "contentChanged": true
+    },
+    {
+      "path": "mobile-apk/app/src/main/assets/firestore-rpc.js",
+      "sha": "eda45abf5d322cecac98314fab09d5f2eacf627c",
+      "size": 17466,
+      "status": "modified",
+      "contentChanged": true
+    },
+    {
+      "path": "mobile-apk/app/src/main/assets/Index.html",
+      "sha": "2cc244f3d3781e54ced8b0d08b93b25ee59baa03",
+      "size": 766027,
+      "status": "modified",
+      "contentChanged": true
+    },
+    {
+      "path": "mobile-apk/app/src/main/assets/ledger-statement-classic-redesign.css",
+      "sha": "ec382a7aa15e508a7c5c62c5de25cf8159a3606e",
+      "size": 15368,
+      "status": "modified",
+      "contentChanged": false
+    },
+    {
+      "path": "mobile-apk/app/src/main/assets/ledger-statement-complete-redesign.css",
+      "sha": "b6e3e2822df43a0ed5d1639541e2518d4a56660f",
+      "size": 14793,
+      "status": "modified",
+      "contentChanged": false
+    },
+    {
+      "path": "mobile-apk/app/src/main/assets/mobile-bridge.js",
+      "sha": "3672eb34027fc21c461479ba7df7ea93a41a4519",
+      "size": 13847,
+      "status": "modified",
+      "contentChanged": false
+    },
+    {
+      "path": "mobile-apk/app/src/main/assets/whatsapp-classic-option3.css",
+      "sha": "0d13298e592894cc71f3008cc46eec0da0cb055e",
+      "size": 1102,
+      "status": "modified",
+      "contentChanged": false
+    },
+    {
+      "path": "mobile-apk/app/src/main/java/com/svstraders/mobileinvoice/AppsScriptRedirectPolicy.java",
+      "sha": "1deffbb8dd50692d496a8e4be1875d81c6d17105",
+      "size": 1149,
+      "status": "modified",
+      "contentChanged": false
+    },
+    {
+      "path": "mobile-apk/app/src/main/java/com/svstraders/mobileinvoice/FirebaseRecordStore.java",
+      "sha": "e3bea56a6dea7ed8e67bb6fe4b74df3fc0ebd2fd",
+      "size": 15847,
+      "status": "modified",
+      "contentChanged": true
+    },
+    {
+      "path": "mobile-apk/app/src/main/java/com/svstraders/mobileinvoice/MainActivity.java",
+      "sha": "80768356fbf6d2f18a088f4d306ddda36b8c18e9",
+      "size": 87227,
+      "status": "modified",
+      "contentChanged": true
+    },
+    {
+      "path": "mobile-apk/app/src/main/java/com/svstraders/mobileinvoice/PrivateImageCache.java",
+      "sha": "4ae0215a9f5159531f015e05e7fb2ee48bb9200e",
+      "size": 5275,
+      "status": "untracked",
+      "contentChanged": true
+    },
+    {
+      "path": "mobile-apk/app/src/main/res/drawable/ic_launcher.xml",
+      "sha": "f4c6611fc89760714ba41a7890dc33c6366d3dd3",
+      "size": 958,
+      "status": "modified",
+      "contentChanged": false
+    },
+    {
+      "path": "mobile-apk/app/src/main/res/drawable/ic_launcher_foreground.xml",
+      "sha": "2915564f5530ddf3e1bd5c4f6f9b2674b244babe",
+      "size": 878,
+      "status": "modified",
+      "contentChanged": false
+    },
+    {
+      "path": "mobile-apk/app/src/main/res/drawable/ic_launcher_monochrome.xml",
+      "sha": "d34c034cd4844e422019e68a8bc979a4b73730c1",
+      "size": 787,
+      "status": "modified",
+      "contentChanged": false
+    },
+    {
+      "path": "mobile-apk/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml",
+      "sha": "c7249e4ba0a0de11d2f2aa886f51fc7171379adf",
+      "size": 300,
+      "status": "modified",
+      "contentChanged": false
+    },
+    {
+      "path": "mobile-apk/app/src/main/res/values/colors.xml",
+      "sha": "9be1ae92b3860c0922f7f82986c578f857efbd6e",
+      "size": 78,
+      "status": "modified",
+      "contentChanged": false
+    },
+    {
+      "path": "mobile-apk/app/src/main/res/values/strings.xml",
+      "sha": "745559ef63695e4be05181cf12e20b7788e631c8",
+      "size": 290,
+      "status": "modified",
+      "contentChanged": false
+    },
+    {
+      "path": "mobile-apk/app/src/main/res/values/styles.xml",
+      "sha": "f5e05a7b740c43d6e35004b79745fcf14ddfab18",
+      "size": 423,
+      "status": "modified",
+      "contentChanged": false
+    },
+    {
+      "path": "mobile-apk/app/src/main/res/xml/file_paths.xml",
+      "sha": "e0b3552c5d3f4f2cf074f135c226043ff370b8e2",
+      "size": 257,
+      "status": "modified",
+      "contentChanged": false
+    },
+    {
+      "path": "mobile-apk/gradle/wrapper/gradle-wrapper.jar",
+      "sha": "d997cfc60f4cff0e7451d19d49a82fa986695d07",
+      "size": 48966,
+      "status": "unchanged",
+      "contentChanged": false
+    },
+    {
+      "path": "mobile-apk/gradle/wrapper/gradle-wrapper.properties",
+      "sha": "02c335f16e6c1b70ffe9dc2fd0797fe630fe61f3",
+      "size": 259,
+      "status": "modified",
+      "contentChanged": false
+    },
+    {
+      "path": "mobile-apk/scripts/fixtures/records.json",
+      "sha": "e0f254541181eb666e081bc55e669badb2d155df",
+      "size": 6456,
+      "status": "modified",
+      "contentChanged": false
+    },
+    {
+      "path": "mobile-apk/scripts/java-tests/PrivateImageCacheTest.java",
+      "sha": "8c76efb84560f6be1f242f953fd8db0c4a6a9807",
+      "size": 3520,
+      "status": "untracked",
+      "contentChanged": true
+    }
+  ]
+}

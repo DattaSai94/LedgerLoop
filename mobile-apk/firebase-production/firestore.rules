@@ -42,6 +42,18 @@ service cloud.firestore {
     allow delete: if owner(uid) && int(chunkId.replace('c','')) >= getAfter(/databases/$(database)/documents/users/$(uid)/tables/$(id)).data.chunkCount && getAfter(/databases/$(database)/documents/users/$(uid)/tables/$(id)).data.updatedAt == request.time;
    }
   }
+  // Account activity: immutable app events, actor from the signed-in account.
+  function validActivity(d,uid){
+   return d.keys().hasOnly(['actorUid','actorEmail','action','reference','tables','createdAt']) && d.keys().hasAll(['actorUid','actorEmail','action','reference','tables','createdAt']) &&
+    d.actorUid == uid && d.actorEmail == request.auth.token.email && d.action is string && d.action.matches('[A-Za-z]{1,64}') && d.reference is string && d.reference.size()<=120 &&
+    d.tables is list && d.tables.size()>0 && d.tables.size()<=6 && d.tables.hasOnly(['InvoiceData','Customers','Ledger','Ledger Parties','Bills','Settings']) && d.createdAt == request.time;
+  }
+  match /users/{uid}/activity/{id}{
+   allow get: if owner(uid);
+   allow list: if owner(uid) && request.query.limit != null && request.query.limit<=100;
+   allow create: if owner(uid) && validActivity(request.resource.data,uid);
+   allow update,delete: if false;
+  }
   function validCustomer(d){
    return d.keys().hasOnly(['name','nameNormalized','address','cellNo','gstNumber','city','state','photoData','createdAt','updatedAt']) &&
     d.keys().hasAll(['name','nameNormalized','address','cellNo','gstNumber','city','state','photoData','createdAt','updatedAt']) &&

@@ -31,6 +31,12 @@ final class FirebaseRecordStore {
         JSONObject request=new JSONObject(input==null?"{}":input);
         if("read".equals(operation)||"profile".equals(operation))ensureProfile(user,"profile".equals(operation));
         if("profile".equals(operation))return new JSONObject().put("registered",true);
+        if("activity".equals(operation)) {
+            QuerySnapshot history=Tasks.await(db.collection("users").document(uid).collection("activity").orderBy("createdAt",com.google.firebase.firestore.Query.Direction.DESCENDING).limit(100).get(Source.SERVER),30,TimeUnit.SECONDS);
+            JSONArray events=new JSONArray();
+            for(DocumentSnapshot event:history.getDocuments()){com.google.firebase.Timestamp time=event.getTimestamp("createdAt");events.put(new JSONObject().put("id",event.getId()).put("action",event.getString("action")).put("reference",event.getString("reference")).put("actorEmail",event.getString("actorEmail")).put("createdAt",time==null?0:time.toDate().getTime()).put("tables",new JSONArray((java.util.List<?>)event.get("tables"))));}
+            ensureSameAccount(uid);return new JSONObject().put("events",events);
+        }
         if("users".equals(operation)) {
             if(!"dattusamudrala@gmail.com".equalsIgnoreCase(user.getEmail()))throw new IllegalStateException("Administrator access required.");
             QuerySnapshot users=Tasks.await(db.collection("users").limit(500).get(Source.SERVER),30,TimeUnit.SECONDS);JSONArray values=new JSONArray();
@@ -47,17 +53,26 @@ final class FirebaseRecordStore {
         if("read".equals(operation)) {
             JSONArray names=request.getJSONArray("tables"),result=new JSONArray();boolean cached=false;Source readSource=request.optBoolean("server",false)?Source.SERVER:Source.DEFAULT;
             if(names.length()>TABLES.size())throw new IllegalArgumentException("Too many tables requested.");
+            ArrayList<com.google.android.gms.tasks.Task<DocumentSnapshot>> reads=new ArrayList<>();
+            for(int i=0;i<names.length();i++){String name=names.getString(i);checkTable(name);reads.add(reference(uid,name).get(readSource));}
+            java.util.List<DocumentSnapshot> documents=Tasks.await(Tasks.<DocumentSnapshot>whenAllSuccess(reads),30,TimeUnit.SECONDS);
+            JSONObject known=request.optJSONObject("knownRevisions");
             for(int i=0;i<names.length();i++) {
                 String name=names.getString(i);checkTable(name);
-                DocumentSnapshot document=Tasks.await(reference(uid,name).get(readSource),30,TimeUnit.SECONDS);
+                DocumentSnapshot document=documents.get(i);
                 cached=cached||document.getMetadata().isFromCache();
                 if(!document.exists()&&document.getMetadata().isFromCache())throw new IllegalStateException("Connect once to verify your saved account records. No data was reset.");
+                long revision=document.exists()&&document.getLong("revision")!=null?document.getLong("revision"):0;
+                if(known!=null&&known.has(name)&&known.optLong(name,-1)==revision){result.put(new JSONObject().put("table",name).put("revision",revision).put("unchanged",true));continue;}
                 JSONArray rows = new JSONArray();
                 if(document.exists() && document.contains("chunkCount")) {
                     int count=document.getLong("chunkCount").intValue();
                     QuerySnapshot chunks=Tasks.await(reference(uid,name).collection("chunks").limit(400).get(readSource),30,TimeUnit.SECONDS);
+                    cached=cached||chunks.getMetadata().isFromCache();
                     Map<String,DocumentSnapshot> byId=new HashMap<>();for(DocumentSnapshot chunk:chunks.getDocuments())byId.put(chunk.getId(),chunk);
                     for(int part=0;part<count;part++){DocumentSnapshot chunk=byId.get("c"+part);if(chunk==null)throw new IllegalStateException("A data fragment is missing. No data was reset.");JSONArray values=new JSONArray(chunk.getString("rowsJson"));for(int index=0;index<values.length();index++)rows.put(values.get(index));}
+                    DocumentSnapshot verified=Tasks.await(reference(uid,name).get(readSource),30,TimeUnit.SECONDS);
+                    if(!verified.exists()||verified.getLong("revision")==null||verified.getLong("revision")!=revision)throw new IllegalStateException("Records changed while loading. Refresh before retrying. No data was reset.");
                 }else if(document.exists()) rows=new JSONArray(document.getString("rowsJson"));
                 result.put(new JSONObject().put("table",name).put("revision",document.exists()?document.getLong("revision"):0).put("rows",rows));
             }
@@ -75,6 +90,11 @@ final class FirebaseRecordStore {
             names.add(name);payloads.add(rows);expected.add(change.getLong("revision"));
         }
         ArrayList<ArrayList<String>> parts=new ArrayList<>();for(String payload:payloads)parts.add(splitRows(new JSONArray(payload)));
+        JSONObject activity=request.optJSONObject("activity");
+        String action=activity==null?"updateRecords":activity.optString("action","updateRecords"),reference=activity==null?"":activity.optString("reference","");
+        if(!action.matches("[A-Za-z]{1,64}")||reference.length()>120)throw new IllegalArgumentException("Invalid activity details.");
+        DocumentReference eventRef=db.collection("users").document(uid).collection("activity").document();
+        Map<String,Object> eventData=new HashMap<>();eventData.put("actorUid",uid);eventData.put("actorEmail",user.getEmail());eventData.put("action",action);eventData.put("reference",reference);eventData.put("tables",names);eventData.put("createdAt",FieldValue.serverTimestamp());
         JSONObject result=Tasks.await(db.runTransaction(transaction->{
             ensureSameAccount(uid);ArrayList<Long> oldCounts=new ArrayList<>();ArrayList<Map<String,DocumentSnapshot>> previous=new ArrayList<>();
             for(int i=0;i<names.size();i++) {
@@ -100,6 +120,7 @@ final class FirebaseRecordStore {
                 if(writes>450)throw new IllegalStateException("Too many fragments changed. No changes were saved.");
                 try {revisions.put(new JSONObject().put("table",names.get(i)).put("revision",expected.get(i)+1));}catch(Exception error){throw new IllegalStateException(error);}
             }
+            transaction.set(eventRef,eventData);
             try{return new JSONObject().put("revisions",revisions);}catch(Exception error){throw new IllegalStateException(error);}
         }),40,TimeUnit.SECONDS);
         ensureSameAccount(uid);return result;

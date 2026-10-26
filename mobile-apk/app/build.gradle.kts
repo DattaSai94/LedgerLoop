@@ -11,8 +11,8 @@ android {
         applicationId = "com.svstraders.mobileinvoice"
         minSdk = 26
         targetSdk = 35
-        versionCode = 86
-        versionName = "4.57"
+        versionCode = 102
+        versionName = "4.73"
         val mobileApiUrl = providers.gradleProperty("mobileApiUrl").orElse("").get()
         buildConfigField("String", "API_URL", "\"$mobileApiUrl\"")
     }
@@ -71,4 +71,8 @@ val syncMobileWebApp by tasks.registering(Copy::class) {
 }
 
 tasks.named("preBuild").configure { dependsOn(syncMobileWebApp) }
+
+
+
+
 

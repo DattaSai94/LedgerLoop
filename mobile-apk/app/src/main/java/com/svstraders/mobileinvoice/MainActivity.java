@@ -241,7 +241,7 @@ public final class MainActivity extends Activity {
             public boolean onJsConfirm(WebView view, String url, String message, JsResult result) {
                 new AlertDialog.Builder(MainActivity.this)
                         .setMessage(message)
-                        .setPositiveButton("Delete", (dialog, which) -> result.confirm())
+                        .setPositiveButton(message != null && message.startsWith("Possible duplicate:") ? "Save anyway" : "Delete", (dialog, which) -> result.confirm())
                         .setNegativeButton("Cancel", (dialog, which) -> result.cancel())
                         .setOnCancelListener(dialog -> result.cancel())
                         .show();
@@ -309,7 +309,7 @@ public final class MainActivity extends Activity {
             final int generation = accountGeneration;
             networkExecutor.execute(() -> {
                 JSONObject response;
-                try { response = new JSONObject().put("ok", true).put("result", new FirebaseRecordStore(firebaseAuth).execute(operation, argsJson)); }
+                try { if(generation != accountGeneration)return;response = new JSONObject().put("ok", true).put("result", operation.startsWith("pictureCache") ? executePictureCache(operation,argsJson) : new FirebaseRecordStore(firebaseAuth).execute(operation, argsJson)); }
                 catch (Exception error) { response = failure(error.getMessage() == null ? "Firebase data operation failed." : error.getMessage()); }
                 if (generation != accountGeneration) return;
                 final JSONObject result = response;
@@ -525,6 +525,21 @@ public final class MainActivity extends Activity {
     }
 
     /** Opens Android's single-contact picker; access is limited to the chosen contact. */
+    private JSONObject executePictureCache(String operation,String input) throws Exception {
+        FirebaseUser user=firebaseAuth.getCurrentUser();
+        if(user==null||!user.isEmailVerified()||!user.getUid().equals(verifiedFirestoreUid))throw new IllegalStateException("Sign in with your verified account first.");
+        String uid=user.getUid();JSONObject request=new JSONObject(input==null?"{}":input);
+        PrivateImageCache cache=new PrivateImageCache(new File(getCacheDir(),"account-images"));
+        if("pictureCacheClear".equals(operation)){cache.clear(uid);return new JSONObject().put("cleared",true);}
+        String key=request.getString("key");
+        if("pictureCacheGet".equals(operation)){PrivateImageCache.Entry entry=cache.get(uid,key);return entry==null?new JSONObject():new JSONObject().put("data","data:"+entry.mime+";base64,"+Base64.encodeToString(entry.bytes,Base64.NO_WRAP));}
+        if(!"pictureCachePut".equals(operation))throw new IllegalArgumentException("Unsupported picture cache operation.");
+        String value=request.getString("data");if(value.length()>11200000)return new JSONObject().put("cached",false);
+        int comma=value.indexOf(',');if(comma<0||!value.substring(0,comma).matches("data:image/(jpeg|png|webp);base64"))return new JSONObject().put("cached",false);
+        String mime=value.substring(5,value.indexOf(';'));byte[] bytes=Base64.decode(value.substring(comma+1),Base64.DEFAULT);
+        return new JSONObject().put("cached",cache.put(uid,key,mime,bytes));
+    }
+
     private void openContactPicker() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
                 && checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
@@ -784,15 +799,15 @@ public final class MainActivity extends Activity {
         Toast.makeText(this, "Saved to Downloads: " + name, Toast.LENGTH_LONG).show();
     }
 
-    private android.graphics.pdf.PdfDocument.Page startLedgerHistoryPage(android.graphics.pdf.PdfDocument document, int number, String customer) {
+    private android.graphics.pdf.PdfDocument.Page startLedgerHistoryPage(android.graphics.pdf.PdfDocument document, int number, String customer, String title, String period) {
         android.graphics.pdf.PdfDocument.Page page = document.startPage(new android.graphics.pdf.PdfDocument.PageInfo.Builder(595,842,number).create());
         android.graphics.Paint heading = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
         heading.setColor(android.graphics.Color.rgb(23,57,87));heading.setTextSize(17);
         heading.setTypeface(android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT,android.graphics.Typeface.BOLD));
-        page.getCanvas().drawText("Complete transaction history",36,43,heading);
+        page.getCanvas().drawText(title,36,43,heading);
         heading.setTextSize(11);page.getCanvas().drawText(customer,36,64,heading);
         heading.setColor(android.graphics.Color.GRAY);heading.setTextSize(9);
-        page.getCanvas().drawText("All dates · Page " + number,36,819,heading);
+        page.getCanvas().drawText(period+" · Page " + number,36,819,heading);
         return page;
     }
 
@@ -801,16 +816,17 @@ public final class MainActivity extends Activity {
         try {
             JSONObject statement = new JSONObject(payload);
             String customer = statement.optString("customer", "Customer");
+            String title=statement.optString("title","Complete transaction history"),period=statement.optString("period","All dates");
             JSONArray lines = statement.getJSONArray("lines");
             android.graphics.Paint text = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
             text.setColor(android.graphics.Color.rgb(34,51,74));text.setTextSize(10);
             int number=1;float y=91;
-            android.graphics.pdf.PdfDocument.Page page=startLedgerHistoryPage(document,number,customer);
+            android.graphics.pdf.PdfDocument.Page page=startLedgerHistoryPage(document,number,customer,title,period);
             for(int i=0;i<lines.length();i++) {
                 for(String logicalLine:lines.optString(i, "").split("\\n",-1)) {
                     String remaining=logicalLine;
                     do {
-                        if(y>782){document.finishPage(page);page=startLedgerHistoryPage(document,++number,customer);y=91;}
+                        if(y>782){document.finishPage(page);page=startLedgerHistoryPage(document,++number,customer,title,period);y=91;}
                         int count=remaining.isEmpty()?0:text.breakText(remaining,true,523,null);
                         if(count==0&&!remaining.isEmpty())count=1;
                         if(count<remaining.length()){int space=remaining.lastIndexOf(' ',count);if(space>0)count=space;}
@@ -822,7 +838,7 @@ public final class MainActivity extends Activity {
             document.finishPage(page);
             java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();document.writeTo(bytes);
             String base64=android.util.Base64.encodeToString(bytes.toByteArray(),android.util.Base64.NO_WRAP);
-            String name="Ledger_Complete_History_"+customer+".pdf";
+            String name=statement.optString("fileName","Ledger_Complete_History_"+customer+".pdf");
             runOnUiThread(()->sharePdf(base64,name));
         } catch(Exception error) {
             runOnUiThread(()->Toast.makeText(this,"Could not prepare complete history: "+error.getMessage(),Toast.LENGTH_LONG).show());
@@ -834,7 +850,9 @@ public final class MainActivity extends Activity {
             byte[] bytes = decodePdf(base64);
             File dir = new File(getCacheDir(), "shared-docs");
             if (!dir.exists() && !dir.mkdirs()) throw new java.io.IOException("Could not prepare invoice sharing.");
-            File file = new File(dir, java.util.UUID.randomUUID().toString() + "-" + safePdfName(name));
+            File shareDir = new File(dir, java.util.UUID.randomUUID().toString());
+            if (!shareDir.mkdirs()) throw new java.io.IOException("Could not prepare invoice sharing.");
+            File file = new File(shareDir, safePdfName(name));
             try (FileOutputStream output = new FileOutputStream(file)) { output.write(bytes); }
             Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", file);
             Intent intent = new Intent(Intent.ACTION_SEND);

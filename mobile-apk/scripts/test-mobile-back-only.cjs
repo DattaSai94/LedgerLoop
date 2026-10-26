@@ -1,0 +1,20 @@
+const fs=require('fs');const root=require('path').resolve(__dirname,'../..');
+let code=fs.readFileSync(root+'/mobile-apk/scripts/test-report-ui.cjs','utf8');
+const start=code.indexOf("await page.locator('[data-shell-tab=ledger]').click()"),end=code.indexOf('}finally{await browser.close()');
+code=code.slice(0,start)+`
+const back=()=>page.evaluate(()=>window.mobileInvoiceBack());
+await page.locator('#goGenerate').evaluate(b=>b.click());
+assert.equal(await page.locator('#homeFromGenerate').isVisible(),false);
+assert.equal(await page.locator('#appShellBack').isVisible(),false);
+assert.equal(await back(),true);assert.equal(await page.locator('#homePage').isVisible(),true);
+await page.locator('[data-shell-tab=ledger]').click();
+await page.getByRole('button',{name:'Add Customer',exact:true}).click();
+assert.equal(await back(),true);assert.equal(await page.locator('#ledgerPartyForm').isVisible(),false);assert.equal(await page.locator('#ledgerPage').isVisible(),true);
+await page.locator('[data-shell-tab=reports]').click();await page.locator('[data-report-route=supply]').click();
+assert.equal(await page.locator('#billSupplyReportBack').isVisible(),false);assert.equal(await back(),true);
+await page.locator('[data-shell-tab=reports]').click();await page.locator('[data-report-route=recycle]').click();
+assert.equal(await page.locator('#backFromRecycleBin').isVisible(),false);assert.equal(await back(),true);assert.equal(await page.locator('#recycleBinPage').isVisible(),false);
+await page.evaluate(()=>window.openAccountSettings());assert.equal(await page.locator('#homeFromSettings').isVisible(),false);assert.equal(await back(),true);assert.equal(await page.locator('#accountPage').isVisible(),true);
+assert.equal(await back(),true);assert.equal(await page.locator('#homePage').isVisible(),true);
+assert.deepEqual(errors,[]);console.log('PASS hidden Back controls; Android JS back routes invoice, party form, supply, recycle, settings/account/home');
+`+code.slice(end);process.argv[2]=root;eval(code);
