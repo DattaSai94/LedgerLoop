@@ -1,0 +1,8 @@
+{
+  "capturedAt": "2026-10-26T08:16:53.224Z",
+  "project": "singular-server-510919-j6",
+  "release": "projects/singular-server-510919-j6/releases/cloud.firestore",
+  "ruleset": "projects/singular-server-510919-j6/rulesets/239ac70e-1457-4c85-a05e-0896e84318e3",
+  "sha256": "8fccec022210c2b891353c4e45578d92da2bab528f9ea5b75d3a5a00050c0d51",
+  "note": "Read-only snapshot of live rules; no deployment performed."
+}

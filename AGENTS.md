@@ -2,6 +2,8 @@
 
 Read HANDOVER.md before changing the project. Read CLOUD-SETUP.md when preparing a cloud environment.
 
+- Installed release is 4.73/build102. Read recovery/ledgerloop-4.73/README.md before building, regenerating assets or deploying. Its exact recovered assets are immutable evidence; active Java/Apps Script source remains the older 4.57 baseline pending recovery from the original computer. Do not publish that baseline as an update or deploy its rules over the newer live activity rules.
+
 - Preserve the private, account-isolated Firebase data model and original records. Use synthetic test data. Never delete real records as a test.
 - Keep the Firebase Spark/free-only requirement. Do not enable billing, Cloud Functions, paid Storage, TTL, PITR or managed backups.
 - Never commit signing keys, OAuth tokens, service-account credentials, real business snapshots or attachments.

@@ -1,5 +1,15 @@
 # Development handover — 2026-10-16
 
+## Recovery update — 2026-10-26
+
+The user confirmed that their phone runs **4.73 / build 102**, while GitHub main still contained the 4.57 source. The newer source is on their currently inactive computer. See [the 4.73 recovery snapshot](recovery/ledgerloop-4.73/README.md) for exact APK assets, hashes, provenance, verification commands and the safe source-reconciliation procedure. This snapshot supplements the older source; it does not make the older Java/Apps Script tree a complete 4.73 build.
+
+Firebase CLI login, project access and an Android Java compile of the older tree succeeded in this environment. The installed SDK/JDK are under `/workspace/toolchains`; source `/workspace/toolchains/ledgerloop-env.sh` when using them. No original keystore was found. Both Drive APKs 4.72/build101 and 4.73/build102 passed signature verification and match the original certificate recorded in OFFICE-SETUP.md.
+
+Live default Firestore rules contain account activity permissions missing from the repository's deploy configuration. They are saved separately under `recovery/ledgerloop-4.73/firebase/`; do not overwrite production with the older deploy file. Live indexes were empty and matched the old repository configuration. No deployment, billing change or business-record modification was made. Original APKs remain unchanged in private Drive. Source history is retained; do not reset the offline computer's working tree when reconnecting it.
+
+The earlier router/bridge tests (38 + 9), Firestore engine checks, source syntax checks and Java compile passed against the older source. Recovery verification and synthetic tests are recorded with the snapshot; these checks do not establish phone behavior or full native/server parity. The historical release notes below describe the older baseline.
+
 User wants a free-only, secure LedgerLoop app and development continuity on an office computer while the original PC is offline. Do not enable billing, paid Storage, Functions, TTL, PITR or managed backup features.
 
 ## Current architecture
