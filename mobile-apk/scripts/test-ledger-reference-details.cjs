@@ -10,7 +10,7 @@ await page.evaluate(()=>{
  const receipt=canvas.toDataURL('image/jpeg');
  run('saveLedgerCustomer',[{name:'Sample Stationery',partyType:'Customer',mobile:'9000000000'}]);
  for(const form of [{kind:'gave',amount:12450,date:'2026-10-24',reference:'INV-108',paymentMode:'Bill',description:'Bill INV-108 · Synthetic items (Qty 3, PCS 80, Price 32)',_uploadedPictureUrl:receipt},{kind:'got',amount:4000,date:'2026-10-25',paymentMode:'UPI'},{kind:'gave',amount:850,date:'2026-10-26',reference:'INV-112'}])run('saveLedgerEntry',[{customer:'Sample Stationery',...form}]);
- window.receiptEntryId=state.Ledger.find(row=>row[9]===receipt)[0];window.entryShares=[];AndroidBridge.shareLedgerHistoryPdf=payload=>entryShares.push(JSON.parse(payload));
+ window.receiptEntryId=state.Ledger.find(row=>row[9]===receipt)[0];state.Ledger.find(row=>row[0]===receiptEntryId)[state.Ledger[0].indexOf('Description')]='Bill INV-108 · Synthetic items (Qty 3, PCS 80, Price 32)';window.entryShares=[];AndroidBridge.shareLedgerHistoryPdf=payload=>entryShares.push(JSON.parse(payload));
 });
 await page.locator('[data-shell-tab=ledger]').click();await page.locator('.ledger-open[data-name="Sample Stationery"]').click();await page.locator('[data-party-transactions="Sample Stationery"]').click();
 await page.waitForFunction(()=>document.querySelectorAll('#statementEntries .statement-entry').length===3);await page.evaluate(()=>document.fonts.ready);await page.waitForTimeout(300);
