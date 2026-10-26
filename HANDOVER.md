@@ -45,3 +45,7 @@ Ledger overview now has a single heading/refresh row, readable compact customer/
 Validation passed: router (47), bridge (9), engine/accounting, Firestore RPC (32), source syntax, compact entry/save/retry/edit/Back suite, new overview/profile suite, reports, responsive layout, motion, Back, statement PDF and transaction pictures. Added regression coverage verifies partial reads preserve other tables, separate statement/overview/current balances, waiting for commit acknowledgment, external invalidation, no redundant post-save balance request, retained profile address/GST/history and narrow layouts. Synthetic previews/logs remain under ignored tmp/ledger-sync/.
 
 No APK build/execution, signing, installation, release or production deployment occurred. User confirmation remains required before any APK task. Original signing material stays private on ZLI-936. Phone keyboard behavior, live sync latency, physical sharing/printing remain device checks for a later approved build.
+
+## Plus-only ledger add button — 2026-10-26
+
+User requested the add-party button show only +. The shared customer/supplier control now renders a single + in a compact 44px button. Its accessible name and tooltip still switch between Add Customer and Add Supplier, and its existing form behavior is retained. UI mirrors and bundled UI are synchronized. Router, bridge, engine, syntax, report UI and overview/profile checks passed; synthetic preview is in ignored tmp/ledger-plus/. No APK tasks or deployment were performed.
