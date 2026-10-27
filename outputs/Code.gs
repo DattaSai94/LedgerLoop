@@ -1680,7 +1680,7 @@ function rotateCompleteBackups_(created,source,folder) {
       if(file.getDateCreated().getTime()>=created.getDateCreated().getTime())continue;
       const ss=SpreadsheetApp.openById(file.getId()),info=ss.getSheetByName('LedgerLoop Backup Info');
       if(!info||String(info.getRange(2,1).getValue())!=='LedgerLoop spreadsheet backup'||String(info.getRange(2,2).getValue())!==source.getName())continue;
-      const owner=String(info.getRange(2,7).getValue()||'');if(owner&&owner!==source.getId())continue;
+      const owner=String(info.getRange(2,7).getValue()||'');if(owner!==source.getId())continue;
       file.setTrashed(true);removed++;
     }catch(error){retained++;}
   }

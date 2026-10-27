@@ -1,0 +1,50 @@
+
+html body #ledgerPage.ledger-detail-open #ledgerStatementView.ledger-reference #statementEntries .statement-entry-title.is-bill-description{display:none!important}
+@media screen {
+:root{--ll-compact-gap:8px;--ll-control-radius:9px;--ll-action-height:44px;--ll-ledger-action-space:72px;--ll-bottom-nav-space:92px}
+html body main:has(>#ledgerPage:not([hidden])){min-height:0!important;padding-bottom:calc(var(--ll-ledger-action-space) + var(--ll-bottom-nav-space) + env(safe-area-inset-bottom))!important}
+html body #ledgerPage:not(.ledger-detail-open){min-height:0!important;padding-bottom:8px!important;margin-bottom:8px!important}
+html body main:has(>#ledgerPage.ledger-detail-open:not([hidden])){padding-bottom:0!important}
+html body #ledgerPage.ledger-detail-open{padding-bottom:0!important}
+html body #homePage .classic-hero{padding:16px!important;margin-bottom:12px!important}
+html body #homePage .classic-hero h1{font-size:23px!important;line-height:1.25!important;margin:6px 0!important}
+html body #homePage .classic-hero::after,html body #ledgerPage .ledger-head::after,html body #ledgerPage .ledger-head::before{display:none!important}
+html body #homePage .classic-hero p{line-height:1.4!important}
+html body #homePage .classic-tiles{gap:var(--ll-compact-gap)!important}
+html body #accountPage .account-feature-group{margin:10px 0!important}
+html body #accountPage .account-feature-group button{min-height:48px!important;padding:7px 3px!important;gap:var(--ll-compact-gap)!important}
+html body #accountPage .account-feature-group h3{line-height:1.4!important;margin-bottom:4px!important}
+html body #ledgerPage .ledger-bottom-actions{padding:8px!important;gap:var(--ll-compact-gap)!important;border-radius:12px!important}
+html body #ledgerPage .ledger-bottom-actions button{min-height:var(--ll-action-height)!important;border-radius:var(--ll-control-radius)!important}
+
+html body #ledgerPage:not(.ledger-detail-open) .ledger-head{padding:6px 10px 0!important}
+html body #ledgerPage:not(.ledger-detail-open) .ledger-tabs{gap:var(--ll-compact-gap)!important}
+html body #ledgerPage:not(.ledger-detail-open) .ledger-tabs button{min-height:38px!important;padding:7px 0!important}
+html body #ledgerPage:not(.ledger-detail-open) .ledger-overview-totals{margin:6px 10px!important;gap:6px!important}
+html body #ledgerPage:not(.ledger-detail-open) .ledger-overview-totals>div{padding:7px 10px!important}
+html body #ledgerPage:not(.ledger-detail-open) .ledger-overview-totals strong{margin-top:2px!important;font-size:18px!important}
+html body #ledgerPage:not(.ledger-detail-open) .ledger-icon-toolbar{margin:4px 10px!important;gap:6px!important}
+html body #ledgerPage:not(.ledger-detail-open) .ledger-searchbar{margin:4px 10px!important;gap:6px!important;display:flex!important;align-items:center!important}
+html body #ledgerPage:not(.ledger-detail-open) .ledger-searchbar input{min-width:0!important;flex:1!important;min-height:40px!important;margin:0!important;padding:7px 9px!important}
+html body #ledgerPage:not(.ledger-detail-open) .ledger-searchbar select{width:90px!important;min-height:40px!important;padding:6px!important;margin:0!important}
+html body #ledgerPage:not(.ledger-detail-open) .ledger-add-party-control{margin:0!important;flex:none!important}
+html body #ledgerPage:not(.ledger-detail-open) .ledger-party-card{min-height:56px!important}
+html body #ledgerPage:not(.ledger-detail-open) .ledger-open{min-height:56px!important;padding:7px 10px!important}
+html body #ledgerPage:not(.ledger-detail-open) .ledger-due{padding:8px 10px 6px 0!important}
+html body #ledgerPage:not(.ledger-detail-open) .ledger-party-tools{padding:0 10px 4px!important;gap:10px!important}
+html body #ledgerPage.ledger-detail-open #ledgerStatementView.ledger-reference .statement-header{padding:8px 10px!important;margin-bottom:5px!important;border-radius:11px!important}
+html body #ledgerPage.ledger-detail-open #ledgerStatementView.ledger-reference .statement-brand-line{margin-bottom:6px!important}
+html body #ledgerPage.ledger-detail-open #ledgerStatementView.ledger-reference .statement-contact{padding-bottom:7px!important;gap:6px!important}
+html body #ledgerPage.ledger-detail-open #ledgerStatementView.ledger-reference .statement-balance{padding:10px 12px!important;min-height:0!important;margin-bottom:0!important}
+html body #ledgerPage.ledger-detail-open #ledgerStatementView.ledger-reference .statement-tools{gap:5px!important;margin-bottom:2px!important}
+html body #ledgerPage.ledger-detail-open #ledgerStatementView.ledger-reference .statement-control-row{gap:6px!important;margin:0 2px!important}
+html body #ledgerPage.ledger-detail-open #ledgerStatementView.ledger-reference .statement-columns{padding:4px 0 6px!important}
+html body #ledgerPage.ledger-detail-open #ledgerStatementView.ledger-reference #statementEntries .statement-entry{min-height:62px!important;padding:8px 10px!important;margin-bottom:5px!important;gap:6px!important;border-radius:var(--ll-control-radius)!important}
+html body #ledgerPage .ll-pagination{margin:8px 0!important}
+#billRestoreDraft{width:auto!important;min-height:36px!important;padding:7px 10px!important;margin:6px 0!important;font-size:12px!important}
+#billRestoreDraft[hidden]{display:none!important}
+}
+@media screen {
+html body #ledgerPage:not(.ledger-detail-open) #ledgerBrandName,html body #ledgerPage:not(.ledger-detail-open) #ledgerRefresh{color:var(--ll-blue-ink)!important}
+html body #ledgerPage:not(.ledger-detail-open) .ledger-tabs button.active{color:var(--ll-blue-ink)!important;border-bottom-color:var(--ll-blue)!important}
+}

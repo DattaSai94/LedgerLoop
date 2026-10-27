@@ -6,4 +6,15 @@ const original={getId:()=> 'source',getName:()=> 'Business',makeCopy(name){const
 files=[file('old','Business Backup 20261025_120000'),file('foreign','Business Backup 20261024_120000','LedgerLoop spreadsheet backup','other'),file('manual','Business Backup 20261023_120000','Manual copy'),file('unrelated','Unrelated'),file('future','Business Backup 20990101_120000')];
 const tables=Object.fromEntries(['InvoiceData','Customers','Ledger','Ledger Parties','Bills'].map(n=>[n,[['Header'],['Synthetic']]]));tables.Settings=[['businessName','Synthetic']];const result=context.backupFirestoreTables(tables);assert.equal(result.verified,true);assert.deepEqual(trashed,['old']);assert.equal(result.olderBackupsTrashed,1);assert.equal(unlock,1);
 trashed=[];fail=true;assert.throws(()=>context.backupFirestoreTables(tables),/verification failed/);assert.deepEqual(trashed,[],'Failed replacement never removes an older backup');assert.equal(unlock,2);
-console.log('PASS complete snapshot/settings readback, keep newest/source/unrelated/foreign/manual files, trash only owned old backup and preserve all old backups on verification failure');
+// Unknown ownership, same-time copies and mismatched source names are never disposable.
+fail=false;trashed=[];
+const ownerless=file('ownerless','Business Backup 20261020_120000','LedgerLoop spreadsheet backup','');
+const sameTime=file('sameTime','Business Backup 20261021_120000');sameTime.getDateCreated=()=>new Date(1000);
+const wrongName=file('wrongName','Business Backup 20261022_120000');sheets.get('wrongName').getSheetByName('LedgerLoop Backup Info').getRange(2,2).setValues([['Other business']]);
+const photo=file('photo','Business Backup 20261023_120000');photo.getMimeType=()=> 'image/jpeg';
+files=[ownerless,sameTime,wrongName,photo];const protectedResult=context.backupFirestoreTables(tables);assert.equal(protectedResult.verified,true);assert.deepEqual(trashed,[]);
+// Cleanup failure leaves a verified replacement available and accurately reports retry work.
+const denied=file('denied','Business Backup 20261024_120000');denied.setTrashed=()=>{throw Error('Synthetic Drive denial');};files=[denied];trashed=[];
+const pending=context.backupFirestoreTables(tables);assert.equal(pending.verified,true);assert.equal(pending.backupCleanupPending,true);assert.equal(pending.olderBackupsRetained,1);assert.equal(pending.olderBackupsTrashed,0);assert.deepEqual(trashed,[]);
+const count=files.length;assert.throws(()=>context.backupFirestoreTables({...tables,Ledger:undefined}));assert.equal(files.length,count,'Incomplete input cannot create or rotate a backup');
+console.log('PASS complete snapshot/settings readback, strict source ownership, keep newest/source/unrelated/foreign/manual/unknown/equal-time files, failed verification and cleanup retry safety');

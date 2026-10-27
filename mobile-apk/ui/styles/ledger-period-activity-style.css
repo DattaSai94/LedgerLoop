@@ -1,0 +1,11 @@
+@media screen{
+html body #ledgerPage #ledgerPeriodTotals[hidden],html body #ledgerPage.ledger-detail-open #ledgerPeriodTotals{display:none!important}
+html body #ledgerPage #ledgerPeriodTotals{margin:10px 0!important}
+
+html body #ledgerPage:not(.ledger-detail-open) .ledger-party-card.ledger-period-party{grid-template-columns:minmax(0,1fr) minmax(148px,48%)!important}
+html body #ledgerPage .ledger-period-activity{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;gap:4px!important;padding:8px 0!important;text-align:right!important}
+html body #ledgerPage .ledger-period-activity small{display:block!important;font-size:10px!important;line-height:1.4!important}
+html body #ledgerPage .ledger-period-activity strong{display:block!important;font-size:13px!important;line-height:1.5!important;overflow-wrap:anywhere!important}
+html body #ledgerPage .ledger-period-activity .gave{color:#b5002b}html body #ledgerPage .ledger-period-activity .got{color:#087b59}
+html body #ledgerPage .ledger-period-open{grid-column:1/-1!important;width:auto!important;justify-self:end!important;margin:0!important;padding:4px 6px!important;min-height:30px!important;font-size:11px!important}
+}

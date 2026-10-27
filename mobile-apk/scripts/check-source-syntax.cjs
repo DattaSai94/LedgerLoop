@@ -3,6 +3,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const root = path.join(__dirname, '..', '..');
+require('./sync-ui-styles.cjs').checkStyles();
 const htmlPath = path.join(root, 'outputs', 'Index.deploy.html');
 const previewHtmlPath = path.join(root, 'outputs', 'Index.html');
 const mobileHtmlPath = path.join(__dirname, '..', 'app', 'src', 'main', 'assets', 'Index.html');

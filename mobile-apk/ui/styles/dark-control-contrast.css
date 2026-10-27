@@ -1,0 +1,6 @@
+@media screen{
+html[data-ui-theme=dark] body button:not(#llDark1):not(#llDark2):not(#llDark3):not(#llDark4):not(#llDark5):not(#out *):not(#preview *):not([data-export-layout] *){background:#282828!important;color:#f2f2f2!important;border-color:#606060!important}
+html[data-ui-theme=dark] body :is(button[type=submit],button.active):not(#llDark1):not(#llDark2):not(#llDark3):not(#llDark4):not(#llDark5){background:#383838!important;color:#fff!important}
+html[data-ui-theme=dark] body :is(#statementGave,#ledgerAddGave):not(#llDark1):not(#llDark2):not(#llDark3):not(#llDark4):not(#llDark5){background:#742039!important;color:#fff!important}
+html[data-ui-theme=dark] body :is(#statementGot,#ledgerAddGot):not(#llDark1):not(#llDark2):not(#llDark3):not(#llDark4):not(#llDark5){background:#11694f!important;color:#fff!important}
+}

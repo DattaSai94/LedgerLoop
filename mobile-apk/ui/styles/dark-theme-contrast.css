@@ -1,0 +1,7 @@
+
+@media screen{
+html[data-ui-theme=dark] body :is(.statement-entry-info,.statement-columns,.statement-control-row,.statement-contact):not(#llDarkGuard1):not(#llDarkGuard2):not(#llDarkGuard3):not(#llDarkGuard4){color:#eeeeee!important}
+html[data-ui-theme=dark] body :is(.statement-entry-date,.statement-entry-info strong,.statement-entry-info small,.account-appearance small):not(#llDarkGuard1):not(#llDarkGuard2):not(#llDarkGuard3):not(#llDarkGuard4){color:#c4c4c4!important}
+html[data-ui-theme=dark] body :is(.statement-tools button,.statement-tools a,.statement-period,.statement-options):not(#llDarkGuard1):not(#llDarkGuard2):not(#llDarkGuard3):not(#llDarkGuard4){background:#202020!important;color:#dedede!important;border-color:#484848!important}
+html[data-ui-theme=dark] body .statement-balance:not(#llDarkGuard1):not(#llDarkGuard2):not(#llDarkGuard3):not(#llDarkGuard4){background:transparent!important;border:0!important;box-shadow:none!important;color:#fff!important}
+}
