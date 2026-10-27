@@ -121,14 +121,16 @@ html body :is(#appShellBack,.app-shell-back,.homeButton,.settings-back,button[id
  dialog::backdrop {backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
  .app-screen-enter {animation:none!important}
  button,a,[role="button"],.app-shell-bottom button,.app-shell-bottom button[aria-current="page"] {
-  transition:background-color 160ms ease,color 160ms ease!important;
+  transition:background-color 120ms ease,color 120ms ease,opacity 80ms ease!important;
  }
  button:active,a:active,[role="button"]:active {transform:none!important;filter:none!important}
- .app-shell-bottom .shell-tab-icon {transition:transform 220ms cubic-bezier(.22,.61,.36,1)!important}
+ .app-shell-bottom .shell-tab-icon {transition:transform 180ms cubic-bezier(.2,.8,.2,1)!important}
  .app-shell-bottom button[aria-current="page"] .shell-tab-icon {transform:translateY(-3px) scale(1.06)}
- .app-shell-bottom button:active .shell-tab-icon {transform:scale(.94)}
+ .app-shell-bottom button:active .shell-tab-icon {transform:scale(.94);transition-duration:60ms!important}
+ button:not(:disabled):active,a:active {opacity:.84}
+ button,a,[role="button"] {touch-action:manipulation}
  @keyframes gentleSheetEnter {from{opacity:.7;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
- #appCreateSheet[open] {animation:gentleSheetEnter 240ms cubic-bezier(.22,.61,.36,1)}
+ #appCreateSheet[open] {animation:none}
  @media(prefers-reduced-motion:reduce){
   button,a,[role="button"],.app-shell-bottom .shell-tab-icon {transition:none!important}
   .app-shell-bottom .shell-tab-icon {transform:none!important}

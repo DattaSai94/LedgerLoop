@@ -3886,14 +3886,16 @@ html body :is(#appShellBack,.app-shell-back,.homeButton,.settings-back,button[id
  dialog::backdrop {backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
  .app-screen-enter {animation:none!important}
  button,a,[role="button"],.app-shell-bottom button,.app-shell-bottom button[aria-current="page"] {
-  transition:background-color 160ms ease,color 160ms ease!important;
+  transition:background-color 120ms ease,color 120ms ease,opacity 80ms ease!important;
  }
  button:active,a:active,[role="button"]:active {transform:none!important;filter:none!important}
- .app-shell-bottom .shell-tab-icon {transition:transform 220ms cubic-bezier(.22,.61,.36,1)!important}
+ .app-shell-bottom .shell-tab-icon {transition:transform 180ms cubic-bezier(.2,.8,.2,1)!important}
  .app-shell-bottom button[aria-current="page"] .shell-tab-icon {transform:translateY(-3px) scale(1.06)}
- .app-shell-bottom button:active .shell-tab-icon {transform:scale(.94)}
+ .app-shell-bottom button:active .shell-tab-icon {transform:scale(.94);transition-duration:60ms!important}
+ button:not(:disabled):active,a:active {opacity:.84}
+ button,a,[role="button"] {touch-action:manipulation}
  @keyframes gentleSheetEnter {from{opacity:.7;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
- #appCreateSheet[open] {animation:gentleSheetEnter 240ms cubic-bezier(.22,.61,.36,1)}
+ #appCreateSheet[open] {animation:none}
  @media(prefers-reduced-motion:reduce){
   button,a,[role="button"],.app-shell-bottom .shell-tab-icon {transition:none!important}
   .app-shell-bottom .shell-tab-icon {transform:none!important}
@@ -4034,21 +4036,31 @@ html body :is(#appShellBack,.app-shell-back,.homeButton,.settings-back,button[id
 })();
 
 (()=>{
- const reduced=matchMedia('(prefers-reduced-motion: reduce)'),animations=new Map(),hidden=new WeakMap();
+ const reduced=matchMedia('(prefers-reduced-motion: reduce)'),animations=new Map(),visible=new WeakMap();
  const ids=['homePage','customerPage','generatePage','historyPage','dashboardPage','settingsPage','accountPage','ledgerPage','billSupplyReportPage','recycleBinPage','billsPage','billHistoryPage','ledgerStatementView'];
- const observer=new MutationObserver(records=>{
-  for(const page of new Set(records.map(record=>record.target))){
-   const wasHidden=hidden.get(page);hidden.set(page,page.hidden);
-   if(wasHidden===page.hidden)continue;
-   animations.get(page)?.cancel();animations.delete(page);
-   if(page.hidden||page.closest('[hidden]')||reduced.matches||!page.animate)continue;
-   // Opacity keeps fixed statement controls in their original coordinate space.
-   const animation=page.animate([{opacity:.5},{opacity:1}],{duration:240,easing:'cubic-bezier(.22,.61,.36,1)'});
-   animations.set(page,animation);animation.onfinish=()=>{if(animations.get(page)===animation)animations.delete(page);};
-  }
- });
- for(const id of ids){const page=document.getElementById(id);if(page){hidden.set(page,page.hidden);observer.observe(page,{attributes:true,attributeFilter:['hidden']});}}
- reduced.addEventListener('change',()=>{if(reduced.matches){for(const animation of animations.values())animation.cancel();animations.clear();}});
+ const pages=ids.map(id=>document.getElementById(id)).filter(Boolean);
+ const isVisible=page=>!page.hidden&&!page.closest('[hidden]');
+ function stop(node){const animation=animations.get(node);animations.delete(node);animation?.cancel();}
+ function enter(node,sheet=false){
+  stop(node);if(reduced.matches||!node.animate)return;
+  // Page opacity leaves fixed action bars in their original coordinate space.
+  // Only modal sheets move, relative to their existing positioning transform.
+  const base=sheet?getComputedStyle(node).transform:'none',transform=base==='none'?'':base;
+  const frames=sheet?[{opacity:.7,transform:(transform+' translateY(8px)').trim()},{opacity:1,transform:base}]:[{opacity:.85},{opacity:1}];
+  const animation=node.animate(frames,{duration:sheet?190:160,easing:'cubic-bezier(.2,.8,.2,1)'});
+  animations.set(node,animation);const done=()=>{if(animations.get(node)===animation)animations.delete(node);};animation.onfinish=done;animation.oncancel=done;
+ }
+ function syncScreens(){
+  for(const page of pages){const next=isVisible(page),previous=visible.get(page);visible.set(page,next);if(next===previous)continue;if(next)enter(page);else stop(page);}
+ }
+ const observer=new MutationObserver(syncScreens);
+ for(const page of pages){visible.set(page,isVisible(page));observer.observe(page,{attributes:true,attributeFilter:page.id==='ledgerPage'?['hidden','class']:['hidden']});}
+ const book=document.getElementById('ledgerBook');if(book)observer.observe(book,{attributes:true,attributeFilter:['hidden']});
+ // Observing only `open` also covers dialogs inserted after startup, without scanning content updates.
+ const dialogs=new MutationObserver(records=>{
+  for(const node of new Set(records.map(record=>record.target))){if(node.tagName!=='DIALOG')continue;if(!node.open){stop(node);continue;}enter(node,['ledgerEntrySheet','appCreateSheet'].includes(node.id));}
+ });dialogs.observe(document.body,{subtree:true,attributes:true,attributeFilter:['open']});
+ reduced.addEventListener('change',()=>{if(reduced.matches){for(const node of [...animations.keys()])stop(node);}});
 })();
 
 </script>
