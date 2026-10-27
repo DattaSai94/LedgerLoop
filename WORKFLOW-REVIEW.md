@@ -31,3 +31,7 @@ Automated coverage does not prove every possible real-device case. Actual biomet
 Logs: ignored `tmp/ledger-filter/final-regression/`, `native-tests.log`, `image-cache-tests.log` and `activity-rules-emulator.log` in `tmp/ledger-filter/`.
 
 At review completion the filter correction was source-only after 4.81. The user subsequently authorized 4.82/build111; it has now been built, signed, verified and uploaded. The filter regression also passed against HTML extracted from the signed APK. See RELEASE-4.82.md. Installation is still required on the phone; no app installation, production API/rules deployment or live data change was performed here.
+
+## Follow-up: selected-period activity totals
+
+After confirming 4.82 filtering works, the user requested gross amounts given/received during the selected period. The next source update therefore changes date-filtered overview headers and party rows to period-only You gave / You got, with final Total gave / Total got after pagination, across all matching records. Earlier balances are excluded from this activity display; normal balance cards return with Show all dates. Financial balances remain separate. All 33 JavaScript/browser suites pass, including new period accounting/timezone tests, light/black/320–768px layouts, matching-period entry navigation and 17-record multi-page footer totals. Source-only after 4.82; not yet packaged into an APK. Logs/previews: ignored tmp/period-activity/.

@@ -258,7 +258,7 @@ function workspaceRows_(name) {
   return !sheet||sheet.getLastRow()<2?[]:sheet.getRange(2,1,sheet.getLastRow()-1,sheet.getLastColumn()).getValues();
 }
 function workspaceDate_(value) {
-  if(value instanceof Date)return isNaN(value.getTime())?'':Utilities.formatDate(value,Session.getScriptTimeZone(),'yyyy-MM-dd');
+  if(value instanceof Date||Object.prototype.toString.call(value)==='[object Date]'){const date=new Date(value.getTime());return isNaN(date.getTime())?'':Utilities.formatDate(date,Session.getScriptTimeZone(),'yyyy-MM-dd');}
   if(typeof value==='number')return workspaceDate_(new Date(Math.round((value-25569)*86400000)-19800000));
   const text=String(value||'');
   if(/^\d{4}-\d{2}-\d{2}$/.test(text)){const d=new Date(text+'T12:00:00Z');return !isNaN(d.getTime())&&d.toISOString().slice(0,10)===text?text:'';}
@@ -366,11 +366,18 @@ function getLedgerOverview(filters) {
 }
 function ledgerOverviewFromRows_(parties, entries, filters) {
   filters = filters || {};
-  const totals = {};
+  const totals = {}, period = {}, active = {};
   const from = filters.fromDate || '', to = filters.toDate || '';
-  const active = {};
-  entries.forEach(r => { const key = String(r[2] || '').trim().toLowerCase(); const date = r[1] instanceof Date ? Utilities.formatDate(r[1], Session.getScriptTimeZone(), 'yyyy-MM-dd') : String(r[1]).slice(0,10); if ((!from || date >= from) && (!to || date <= to)) active[key] = true; if (to && date > to) return; if (!key) return; if (!totals[key]) totals[key] = { gave: 0, got: 0 }; totals[key].gave += Number(r[4]) || 0; totals[key].got += Number(r[5]) || 0; });
-  return parties.map(p => { const t = totals[p.name.toLowerCase()] || { gave: 0, got: 0 }; return { name: p.name, mobile: p.mobile, notes: p.notes, photoData: p.photoData || '', hidden:!!p.hidden, active: !!active[p.name.toLowerCase()], gave: Math.round(t.gave * 100) / 100, got: Math.round(t.got * 100) / 100, balance: Math.round((t.gave - t.got) * 100) / 100 }; });
+  entries.forEach(r => {
+    const key=String(r[2]||'').trim().toLowerCase(),date=workspaceDate_(r[1]);if(!key)return;
+    if(date&&(!from||date>=from)&&(!to||date<=to)){
+      active[key]=true;if(!period[key])period[key]={gave:0,got:0};
+      period[key].gave+=Math.round((Number(r[4])||0)*100);period[key].got+=Math.round((Number(r[5])||0)*100);
+    }
+    if(to&&date>to)return;if(!totals[key])totals[key]={gave:0,got:0};
+    totals[key].gave+=Number(r[4])||0;totals[key].got+=Number(r[5])||0;
+  });
+  return parties.map(p => {const key=String(p.name).trim().toLowerCase(),t=totals[key]||{gave:0,got:0},v=period[key]||{gave:0,got:0};return {name:p.name,mobile:p.mobile,notes:p.notes,photoData:p.photoData||'',hidden:!!p.hidden,active:!!active[key],gave:Math.round(t.gave*100)/100,got:Math.round(t.got*100)/100,balance:Math.round((t.gave-t.got)*100)/100,periodGave:v.gave/100,periodGot:v.got/100};});
 }
 
 function getLedgerSnapshot(filters) {
@@ -382,7 +389,7 @@ function getLedgerSnapshot(filters) {
 // A lightweight ledger balance snapshot returned with saves so the app can
 // refresh the book and party cards without two additional mobile API calls.
 function getLedgerSyncOverview_(filters) {
-  return getLedgerOverview(filters || {}).map(p => ({ name:p.name, gave:p.gave, got:p.got, balance:p.balance, active:p.active }));
+  return getLedgerOverview(filters || {}).map(p => ({ name:p.name, gave:p.gave, got:p.got, balance:p.balance, active:p.active, periodGave:p.periodGave, periodGot:p.periodGot }));
 }
 
 function saveLedgerCustomer(form) {

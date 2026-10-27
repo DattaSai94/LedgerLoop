@@ -85,7 +85,7 @@ test('Save result separates current balance, selected statement period and overv
  for(const form of [{kind:'gave',amount:100,date:'2026-10-18'},{kind:'got',amount:20,date:'2026-10-19'}])await h.call('saveLedgerEntry',{customer:'Synthetic Customer',...form});
  const result=await h.call('saveLedgerEntry',{customer:'Synthetic Customer',kind:'got',amount:10,date:'2026-10-20'},{fromDate:'2026-10-20',toDate:'2026-10-20'},{fromDate:'2026-10-19',toDate:'2026-10-19'});
  assert.equal(result.currentBalance,70);assert.equal(result.ledger.rows.length,1);assert.equal(result.ledger.summary.closingBalance,80);
- assert.equal(result.ledgerSync.overview.find(x=>x.name==='Synthetic Customer').balance,-10);
+ const overview=result.ledgerSync.overview.find(x=>x.name==='Synthetic Customer');assert.equal(overview.balance,70,'Cumulative balance remains separate from period activity');assert.equal(overview.periodGave,0);assert.equal(overview.periodGot,10,'Only the October 20 receipt belongs to this overview period');
 });
 
 test('Pending Firebase commit does not report success or change the confirmed balance',async()=>{
