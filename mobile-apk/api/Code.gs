@@ -541,7 +541,7 @@ function saveLedgerEntry(form, overviewFilters) {
   if (!party) throw new Error('Create this party in Ledger before adding entries.');
   if (party.hidden) setLedgerCustomerHidden(customer, false);
   if (amount <= 0) throw new Error('Enter an amount greater than zero.');
-  const id = 'LED-' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyyMMdd-HHmmss') + '-' + Math.floor(Math.random() * 1000);
+  const id = 'LED-' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyyMMdd-HHmmss') + '-' + Utilities.getUuid();
   const pictureUrl = saveLedgerPicture_(form);
   ensureLedgerSheet().appendRow([id, date, String(form.customer || '').trim(), description, debit, credit, String(form.reference || '').trim(), new Date(), String(form.paymentMode || 'Cash'), pictureUrl]);
   return { entryId: id, ledger: getLedger({ customer, fromDate:overviewFilters && overviewFilters.fromDate, toDate:overviewFilters && overviewFilters.toDate }), overview: getLedgerSyncOverview_(overviewFilters) };

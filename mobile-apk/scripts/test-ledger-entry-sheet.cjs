@@ -31,6 +31,7 @@ for(const [button,kind] of [['statementGave','gave'],['statementGot','got']]){
  await page.waitForFunction(()=>document.activeElement===document.querySelector('#ledgerEntryFormInner [name=amount]'));
  assert.equal(await page.locator('#ledgerEntryDetails').evaluate(e=>e.open),false);
  assert.equal(await sheet.locator('select:visible').count(),0,'No repeated party or transaction dropdown');
+ await sheet.evaluate(e=>Promise.all(e.getAnimations().map(a=>a.finished.catch(()=>{}))));
  const fits=await sheet.evaluate(e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1&&e.scrollHeight<=e.clientHeight+1;});
  assert.equal(fits,true,'Collapsed entry sheet fits without scrolling');
  assert.ok(await sheet.evaluate(e=>e.getBoundingClientRect().height)<=360,'Phone entry sheet stays compact');
@@ -68,7 +69,7 @@ assert.equal(await page.evaluate(()=>state.Ledger.length),6,'Edit updates the ex
 assert.equal(await page.locator('#ledgerNoticeTitle').textContent(),'Entry updated');
 await page.waitForFunction(()=>document.querySelector('#ledgerTransactionNotice').hidden,undefined,{timeout:4000});
 for(const width of [320,390,768,1280]){
- await page.setViewportSize({width,height:844});await page.locator('#statementGot').click();await sheet.waitFor({state:'visible'});
+ await page.setViewportSize({width,height:844});await page.locator('#statementGot').click();await sheet.waitFor({state:'visible'});await sheet.evaluate(e=>Promise.all(e.getAnimations().map(a=>a.finished.catch(()=>{}))));
  assert.equal(await sheet.evaluate(e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1;}),true,'Sheet fits viewport '+width);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'No horizontal overflow '+width);
  await page.locator('#ledgerEntryClose').click();await sheet.waitFor({state:'hidden'});

@@ -153,7 +153,7 @@ test('ledger saves return the updated ledger and balances in the save response',
   const api = createApi();
   const appended = [];
   let bookFilters, summaryFilters;
-  api.Utilities = { formatDate: () => '20261012-123456' };
+  api.Utilities = { formatDate: () => '20261012-123456', getUuid: () => 'synthetic-ledger-uuid' };
   api.Session = { getScriptTimeZone: () => 'Asia/Kolkata' };
   api.listLedgerCustomers = () => [{ name: 'Test Party' }];
   api.saveLedgerPicture_ = () => '';
