@@ -10,6 +10,7 @@ await page.evaluate(()=>{
  run('saveLedgerCustomer',[{name:'Audit Supplier',partyType:'Supplier'}]);
  for(const f of [{kind:'gave',amount:1000,date:'2026-10-01',reference:'INV-EDGE-1'},{kind:'got',amount:300,date:'2026-10-02',paymentMode:'UPI'},{kind:'gave',amount:500,date:'2026-10-03',reference:'INV-EDGE-2'},...Array.from({length:11},(_,i)=>({kind:'got',amount:10,date:'2026-10-04',paymentMode:'UPI',reference:'PAY-'+i}))])run('saveLedgerEntry',[{customer:'Audit Customer',...f}]);
  run('saveLedgerEntry',[{customer:'Audit Supplier',kind:'got',amount:2000,date:'2026-10-01'}]);
+ state.Ledger.forEach((r,i)=>{if(i&&r[2]==='Audit Customer')r[7]='2026-10-04T04:'+String(i).padStart(2,'0')+':00Z';});
  window.printCalls=0;window.print=()=>{printCalls++;};
 });
 const failures=[];async function check(name,fn){try{await fn();console.log('PASS '+name);}catch(error){failures.push(name+': '+error.message);console.log('FAIL '+name+': '+error.message);}}
@@ -19,9 +20,11 @@ await check('Customer list pagination',async()=>assert.equal(await page.locator(
 await page.locator('#ledgerPartyList + .ll-pagination button').last().click();await check('Customer list second page',async()=>assert.equal(await page.locator('#ledgerPartyList .ledger-party-card:visible').count(),3));
 await page.locator('#ledgerPartyList + .ll-pagination button').first().click();
 await page.locator('.ledger-open[data-name="Audit Customer"]').click();await page.locator('[data-party-transactions="Audit Customer"]').click();await page.waitForFunction(()=>document.querySelectorAll('#statementEntries .statement-entry').length===14);
+await check('Latest date and time first',async()=>{assert.match(await page.locator('#statementEntries .statement-entry').first().textContent(),/PAY-10/);assert.match(await page.locator('#statementEntries .statement-entry-date').first().textContent(),/\d{1,2}:\d{2}/);});
 await check('Statement pagination',async()=>assert.equal(await page.locator('#statementEntries .statement-entry:visible').count(),10));
 await check('Exactly one statement pager',async()=>{assert.equal(await page.locator('#ledgerPage .ll-pagination:visible').count(),1);assert.equal(await page.locator('#ledgerPage .ll-pagination:visible').getAttribute('data-page-for'),'statementEntries');});
 await page.locator('#statementEntries + .ll-pagination button').last().click();await check('Statement second page',async()=>assert.equal(await page.locator('#statementEntries .statement-entry:visible').count(),4));
+await page.locator('#statementRefresh').click();await page.waitForFunction(()=>document.querySelector('#statementEntries + .ll-pagination span').textContent.startsWith('Page 1'));await check('Refresh returns to newest records',async()=>assert.match(await page.locator('#statementEntries .statement-entry:visible').first().textContent(),/PAY-10/));
 await page.locator('.statement-options>summary').click();await page.locator('#statementSearch').fill('INV-EDGE-1');
 await check('Search matches visible cards across pages',async()=>{assert.equal(await page.locator('#statementEntries .statement-entry:visible').count(),1);assert.match(await page.locator('#statementEntries .statement-entry:visible').textContent(),/INV-EDGE-1/);});
 await page.locator('#statementType').selectOption('got');await check('Combined filters show zero matches',async()=>assert.equal(await page.locator('#statementEntries .statement-entry:visible').count(),0));

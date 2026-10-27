@@ -23,7 +23,8 @@ final class FirebaseRecordStore {
     private static final Set<String> TABLES = Set.of("InvoiceData", "Customers", "Ledger", "Ledger Parties", "Bills", "Settings");
     private final FirebaseAuth auth;
     private final FirebaseFirestore db;
-    FirebaseRecordStore(FirebaseAuth auth) { this.auth=auth; this.db=FirebaseFirestore.getInstance(); }
+    FirebaseRecordStore(FirebaseAuth auth) { this(auth,FirebaseFirestore.getInstance()); }
+    FirebaseRecordStore(FirebaseAuth auth,FirebaseFirestore db) { this.auth=auth; this.db=db; }
     JSONObject execute(String operation, String input) throws Exception {
         FirebaseUser user=auth.getCurrentUser();
         if(user==null || !user.isEmailVerified())throw new IllegalStateException("Sign in with a verified account first.");
@@ -95,24 +96,31 @@ final class FirebaseRecordStore {
         if(!action.matches("[A-Za-z]{1,64}")||reference.length()>120)throw new IllegalArgumentException("Invalid activity details.");
         DocumentReference eventRef=db.collection("users").document(uid).collection("activity").document();
         Map<String,Object> eventData=new HashMap<>();eventData.put("actorUid",uid);eventData.put("actorEmail",user.getEmail());eventData.put("action",action);eventData.put("reference",reference);eventData.put("tables",names);eventData.put("createdAt",FieldValue.serverTimestamp());
+        // Fetch fragments in one server query per table, in parallel. The transaction
+        // still checks each root revision before using this comparison snapshot.
+        // Any intervening normal writer increments that root and rejects this save.
+        ArrayList<com.google.android.gms.tasks.Task<QuerySnapshot>> chunkReads=new ArrayList<>();
+        for(String name:names)chunkReads.add(reference(uid,name).collection("chunks").limit(400).get(Source.SERVER));
+        java.util.List<QuerySnapshot> snapshots=Tasks.await(Tasks.<QuerySnapshot>whenAllSuccess(chunkReads),30,TimeUnit.SECONDS);
+        ArrayList<Map<String,String>> previous=new ArrayList<>();
+        for(QuerySnapshot snapshot:snapshots){Map<String,String> chunks=new HashMap<>();for(DocumentSnapshot chunk:snapshot.getDocuments())chunks.put(chunk.getId(),chunk.getString("rowsJson"));previous.add(chunks);}
+        ensureSameAccount(uid);
         JSONObject result=Tasks.await(db.runTransaction(transaction->{
-            ensureSameAccount(uid);ArrayList<Long> oldCounts=new ArrayList<>();ArrayList<Map<String,DocumentSnapshot>> previous=new ArrayList<>();
+            ensureSameAccount(uid);ArrayList<Long> oldCounts=new ArrayList<>();
             for(int i=0;i<names.size();i++) {
                 DocumentSnapshot current=transaction.get(reference(uid,names.get(i)));
                 long revision=current.exists()?current.getLong("revision"):0;
                 if(revision!=expected.get(i))throw new IllegalStateException("Records changed on another device. Refresh before retrying.");
                 long oldCount=current.exists()&&current.contains("chunkCount")?current.getLong("chunkCount"):0;
-                oldCounts.add(oldCount);Map<String,DocumentSnapshot> chunks=new HashMap<>();
-                for(int part=0;part<Math.max(oldCount,parts.get(i).size());part++)chunks.put("c"+part,transaction.get(reference(uid,names.get(i)).collection("chunks").document("c"+part)));
-                previous.add(chunks);
+                oldCounts.add(oldCount);
             }
             JSONArray revisions=new JSONArray();int writes=0;
             for(int i=0;i<names.size();i++) {
                 Map<String,Object> data=new HashMap<>();data.put("ownerUid",uid);data.put("table",names.get(i));data.put("rowsJson","[]");data.put("chunkCount",parts.get(i).size());data.put("revision",expected.get(i)+1);data.put("updatedAt",FieldValue.serverTimestamp());
                 transaction.set(reference(uid,names.get(i)),data);writes++;
                 for(int part=0;part<parts.get(i).size();part++){
-                    String payload=parts.get(i).get(part);DocumentSnapshot old=previous.get(i).get("c"+part);
-                    if(old.exists()&&payload.equals(old.getString("rowsJson")))continue;
+                    String payload=parts.get(i).get(part);
+                    if(payload.equals(previous.get(i).get("c"+part)))continue;
                     Map<String,Object> chunk=new HashMap<>(data);chunk.remove("chunkCount");chunk.put("rowsJson",payload);
                     transaction.set(reference(uid,names.get(i)).collection("chunks").document("c"+part),chunk);writes++;
                 }

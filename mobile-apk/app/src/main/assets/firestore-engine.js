@@ -330,10 +330,11 @@ function getLedger(filters) {
   const to = filters && filters.toDate ? new Date(filters.toDate + 'T23:59:59+05:30').getTime() : null;
   const all = values.map((r, i) => {
     const date = r[1] instanceof Date ? r[1] : new Date(r[1]);
-    return { entryId: r[0], date: display[i][1], dateInput: isNaN(date.getTime()) ? '' : Utilities.formatDate(date, Session.getScriptTimeZone(), 'yyyy-MM-dd'), dateMs: date.getTime(), customer: r[2], description: r[3],
+    const createdValue=typeof r[7]==='number'&&r[7]>20000&&r[7]<100000?Math.round((r[7]-25569)*86400000)-19800000:r[7],created=new Date(createdValue||''),createdAtMs=isNaN(created.getTime())?0:created.getTime();
+    return { entryId: r[0], createdAtMs, sourceOrder:i, date: display[i][1], dateInput: isNaN(date.getTime()) ? '' : Utilities.formatDate(date, Session.getScriptTimeZone(), 'yyyy-MM-dd'), dateMs: date.getTime(), customer: r[2], description: r[3],
       debit: Number(r[4]) || 0, credit: Number(r[5]) || 0, reference: r[6] || '', paymentMode: r[8] || 'Cash', pictureUrl: r[9] || '' };
   }).filter(r => r.entryId && String(r.customer).trim().toLowerCase() === requestedName.toLowerCase())
-    .sort((a, b) => a.dateMs - b.dateMs || String(a.entryId).localeCompare(String(b.entryId)));
+    .sort((a, b) => a.dateMs - b.dateMs || a.createdAtMs - b.createdAtMs || a.sourceOrder - b.sourceOrder);
   let running = 0, openingBalance = 0, gave = 0, got = 0;
   const filtered = [];
   all.forEach(row => {
@@ -345,7 +346,7 @@ function getLedger(filters) {
     }
   });
   const closingBalance = Math.round((openingBalance + gave - got) * 100) / 100;
-  filtered.forEach(r => delete r.dateMs);
+  filtered.forEach(r => {delete r.dateMs;delete r.sourceOrder;});
   return { customer: requestedName, summary: { entryCount: filtered.length, openingBalance: Math.round(openingBalance * 100) / 100,
     gave: Math.round(gave * 100) / 100, got: Math.round(got * 100) / 100, closingBalance, outstanding: closingBalance }, rows: filtered };
 }
