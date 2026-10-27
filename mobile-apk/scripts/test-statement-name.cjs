@@ -4,6 +4,7 @@ const start=code.indexOf("await page.locator('[data-shell-tab=ledger]').click()"
 code=code.slice(0,start)+`
 await page.evaluate(()=>state['Ledger Parties'].push(['R.K.Book Store','9000000000','','2026-10-19T10:00:00Z','Customer','','','','','','']));
 await page.locator('[data-shell-tab=ledger]').click();await page.locator('.ledger-open').first().click();await page.locator('[data-party-transactions]').first().click();
+await page.evaluate(()=>Promise.all(document.querySelector('#ledgerStatementView').getAnimations({subtree:true}).map(a=>a.finished.catch(()=>{}))));
 for(const width of [320,390,412]){
  await page.setViewportSize({width,height:844});
  for(const name of ['R.K.Book Store','Sri Lakshmi Book Store and General Suppliers','VeryLongCustomerNameWithoutSpacesToCheckWrapping']){

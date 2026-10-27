@@ -48,3 +48,22 @@ html body #ledgerPage .ll-pagination{margin:8px 0!important}
 html body #ledgerPage:not(.ledger-detail-open) #ledgerBrandName,html body #ledgerPage:not(.ledger-detail-open) #ledgerRefresh{color:var(--ll-blue-ink)!important}
 html body #ledgerPage:not(.ledger-detail-open) .ledger-tabs button.active{color:var(--ll-blue-ink)!important;border-bottom-color:var(--ll-blue)!important}
 }
+/* Visual hierarchy: balanced creation cards, inset hero, and quieter list surfaces. */
+@media screen {
+html body #homePage .classic-hero{box-sizing:border-box!important;margin:0 0 14px!important;padding:20px!important;border-radius:18px!important;box-shadow:0 5px 16px #163e7012!important}
+html body #homePage .classic-hero h1{font-size:25px!important;letter-spacing:-.025em!important;margin:8px 0!important}
+html body #homePage .ll-home-cloud{margin-top:14px!important;padding-top:12px!important;border-top:1px solid #ffffff26!important}
+html body #homePage .app-shell-quick-grid{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:8px!important}
+html body #homePage .app-shell-quick-grid button{display:flex!important;flex-direction:column!important;align-items:flex-start!important;justify-content:space-between!important;min-width:0!important;min-height:100px!important;padding:12px 10px!important;border-radius:14px!important;font-size:12px!important;line-height:1.35!important;text-align:left!important}
+html body #homePage .ll-activity-row{margin:6px 0!important;border:1px solid var(--ll-line)!important;border-radius:12px!important;padding:12px!important}
+html body #accountPage .account-feature-group button{border-radius:9px!important;padding:9px 6px!important}
+html body #accountPage .account-feature-icon{width:34px!important;height:34px!important;min-width:34px!important;border-radius:10px!important}
+html body #ledgerPage:not(.ledger-detail-open) .ledger-party-card.is-selected{outline:1px solid var(--ll-blue)!important;outline-offset:-1px!important;border-radius:10px!important}
+html body .app-shell-bottom::after{content:'';position:absolute;pointer-events:none;left:0;top:2px;width:24px;height:3px;border-radius:3px;background:#215eac;opacity:var(--ll-nav-visible,0);transform:translateX(var(--ll-nav-x,0px));transition:transform 280ms cubic-bezier(.2,.8,.2,1),opacity 120ms ease}
+html[data-ui-theme=dark] body .app-shell-bottom::after{background:#e7e7e7}
+@media(prefers-reduced-motion:reduce){html body .app-shell-bottom::after{transition:none!important}}
+}
+@media screen {
+html body #homePage .classic-tile-icon{width:32px!important;height:32px!important;border-radius:10px!important;display:grid!important;place-items:center!important}
+html body #homePage .classic-tile-icon svg,html body #accountPage .account-feature-icon svg{display:block;width:20px;height:20px}
+}
