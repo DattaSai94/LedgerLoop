@@ -34,3 +34,8 @@
 **/firebase-debug.log
 **/firestore-debug.log
 **/ui-debug.log
+
+# Android device authorization keys and common service-account naming
+**/adbkey
+**/adbkey.pub
+**/service_account*.json
