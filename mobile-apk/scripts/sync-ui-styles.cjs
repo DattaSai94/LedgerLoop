@@ -1,7 +1,7 @@
 // Selected, actively maintained style blocks keep their original cascade positions.
 const fs=require('node:fs'),path=require('node:path');
 const root=path.resolve(__dirname,'../..'),source=path.join(root,'outputs/Index.deploy.html');
-const styles=['ledgerloop-compact-app-465','ledger-spacing-refinement','account-appearance-theme','dark-theme-contrast','dark-control-contrast','dark-semantic-contrast','dark-surface-contrast','ledger-period-activity-style'];
+const styles=['ledgerloop-compact-app-465','ledger-spacing-refinement','account-appearance-theme','dark-theme-contrast','dark-control-contrast','dark-semantic-contrast','dark-surface-contrast','ledger-period-activity-style','app-finish'];
 const normalize=value=>value.replace(/\r\n/g,'\n');
 function render(html){for(const id of styles){const pattern=new RegExp('(<style id="'+id+'">)([\\s\\S]*?)(</style>)','g'),matches=[...html.matchAll(pattern)];if(matches.length!==1)throw Error('Expected exactly one style block: '+id);const css=normalize(fs.readFileSync(path.join(root,'mobile-apk/ui/styles',id+'.css'),'utf8'));if(/<\/style/i.test(css))throw Error('Unexpected HTML in stylesheet: '+id);html=html.replace(pattern,(_,open,old,close)=>open+css.replace(/\n/g,'\r\n')+close);}return html;}
 function checkStyles(){const html=fs.readFileSync(source,'utf8');if(normalize(render(html))!==normalize(html))throw Error('UI styles are out of date. Run node mobile-apk/scripts/sync-ui-styles.cjs');}

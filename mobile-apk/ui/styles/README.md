@@ -1,6 +1,6 @@
 # Maintained app styles
 
-These eight files own the matching named style blocks in `outputs/Index.deploy.html`. Edit them here, then run:
+These nine files own the matching named style blocks in `outputs/Index.deploy.html`. Edit them here, then run:
 
 ```
 node mobile-apk/scripts/sync-ui-styles.cjs
@@ -9,6 +9,6 @@ node mobile-apk/scripts/check-source-syntax.cjs
 
 The sync command updates the blocks at their original positions and synchronizes `outputs/Index.html` and the Android bundled HTML. This preserves existing cascade order, inline delivery for Apps Script, offline use and the three native bridge tags. The source syntax check rejects stale style modules. Other HTML/scripts and legacy style blocks remain authored in the authoritative HTML.
 
-`ledger-spacing-refinement.css` owns shared compact spacing/control tokens and ledger, home and account spacing. `account-appearance-theme.css` owns font/export exclusions and basic theme rules. Contrast and semantic colour files retain the existing specificity guards; do not remove them without rendered-screen checks. `ledger-period-activity-style.css` owns selected-period gross totals. Font families and sizes are still user choices; PDF/JPG layout code is excluded from app appearance changes.
+`ledger-spacing-refinement.css` owns shared compact spacing/control tokens and ledger, home and account spacing. `account-appearance-theme.css` owns font/export exclusions and basic theme rules. Contrast and semantic colour files retain the existing specificity guards; do not remove them without rendered-screen checks. `ledger-period-activity-style.css` owns selected-period gross totals. `app-finish.css` owns the shared shell, card, form and home-summary surfaces in light/black themes. Font families and sizes are still user choices; PDF/JPG layout code is excluded from app appearance changes.
 
 No dependency, external stylesheet request or paid service is introduced. Run responsive, appearance, dark contrast and app-polish suites after edits. This is a scoped migration of actively maintained styles, not a claim that all historical app CSS has been consolidated.

@@ -1,0 +1,105 @@
+/* Shared app surfaces. Export documents keep their own typography and layout. */
+@media screen {
+:root{--ll-canvas:#f4f6fa;--ll-surface:#fff;--ll-ink:#14263d;--ll-muted:#596d84;--ll-edge:#e1e7ef;--ll-accent:#143e69;--ll-soft:#edf3fb;--ll-elevation:0 6px 24px #1935550a;--ll-radius:18px}
+html body main{background:var(--ll-canvas)!important;padding-left:12px!important;padding-right:12px!important}
+html body .app-shell-top{box-sizing:border-box!important;min-height:60px!important;padding:10px 16px!important;border-radius:0!important;border:0!important;background:var(--ll-surface)!important;box-shadow:none!important;color:var(--ll-ink)!important}
+html body .app-shell-brand-copy strong{font-size:17px!important;letter-spacing:-.025em!important;color:var(--ll-ink)!important}
+html body .app-shell-brand-copy small{font-size:10px!important;color:var(--ll-muted)!important;letter-spacing:.025em!important}
+html body #workspaceSearchOpen{background:var(--ll-soft)!important;border:1px solid var(--ll-edge)!important;border-radius:13px!important;color:var(--ll-accent)!important;width:38px!important;height:38px!important;min-height:38px!important}
+html body .ledger-sync-strip{box-sizing:border-box!important;min-height:26px!important;padding:5px 16px!important;margin:0!important;gap:6px!important;border:0!important;border-radius:0!important;justify-content:flex-start!important;background:var(--ll-surface)!important;color:var(--ll-muted)!important;font-size:10px!important}
+html body .ledger-sync-strip::before{content:'';width:5px;height:5px;border-radius:50%;background:#9ba9ba;flex:none}
+html body .ledger-sync-strip[data-state=connected]::before,html body .ledger-sync-strip[data-state=saved]::before{background:#07846b}
+html body .ledger-sync-strip[data-state=error]::before{background:#bc3152}
+html body #homePage{background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important}
+html body #homePage .ll-home-date{margin:2px 2px 10px!important;font-size:10px!important;letter-spacing:.12em!important;color:var(--ll-muted)!important}
+html body #homePage .classic-hero{position:relative!important;padding:18px!important;border-radius:22px!important;border:1px solid #ffffff26!important;background:linear-gradient(130deg,#102d4d,#17466f 72%,#285f8c)!important;box-shadow:0 12px 26px #143d6a20!important}
+html body #homePage .classic-mark{font-size:13px!important;line-height:1.4!important;letter-spacing:.025em!important;color:#fff!important;font-weight:600!important}
+html body #homePage .classic-hero h1{font-size:11px!important;font-weight:500!important;letter-spacing:.06em!important;color:#dbe9f7!important;margin:4px 0 16px!important}
+html body #homePage .classic-hero>p{display:none!important}
+html body #llHomeSummary{background:transparent!important;border:0!important;padding:0!important;margin:0!important;color:#fff!important}
+html body #llHomeSummary .home-balance-label{display:block;font-size:12px;line-height:1.5;color:#dbe9f7}
+html body #llHomeSummary #homeReceivable{display:block;margin:3px 0 14px;max-width:100%;overflow-wrap:anywhere;font-size:32px;line-height:1.15;font-weight:600;letter-spacing:-.035em;font-variant-numeric:tabular-nums;color:#fff}
+html body #llHomeSummary .home-balance-detail{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;font-size:11px;line-height:1.5;color:#e6eff9}
+html body #llHomeSummary .home-balance-detail b{font-weight:600;color:#fff}
+html body #homeBalanceFreshness{display:block;font-size:9px;line-height:1.5;color:#cbdff1;margin-top:8px}
+html body #homePage .ll-home-cloud{position:absolute;right:16px;top:16px;border:0!important;padding:0!important;margin:0!important;font-size:9px!important}
+html body #homePage .ll-home-cloud>span{display:none!important}
+html body #homePage .ll-home-cloud>b{display:block;max-width:125px;padding:4px 7px;border:1px solid #ffffff30;border-radius:20px;background:#ffffff0c;font-size:9px!important;line-height:1.4!important;color:#e4f1ff!important}
+html body #homePage .classic-mark{max-width:calc(100% - 130px)!important}
+html body #homePage .app-shell-quick-grid button{background:var(--ll-surface)!important;border:1px solid var(--ll-edge)!important;box-shadow:var(--ll-elevation)!important;border-radius:16px!important;padding:13px 11px!important;min-height:96px!important;color:var(--ll-ink)!important}
+html body #homePage .classic-tile-icon{width:32px!important;height:32px!important;border-radius:10px!important;background:var(--ll-soft)!important;color:var(--ll-accent)!important}
+html body #homePage .classic-tile-copy{font-size:12px!important;font-weight:600!important}
+html body #homePage .ll-activity-row{background:var(--ll-surface)!important;border:1px solid var(--ll-edge)!important;box-shadow:var(--ll-elevation)!important;border-radius:15px!important;padding:12px!important}
+html body #homePage .ll-activity-icon{width:34px!important;height:34px!important;border-radius:11px!important;background:var(--ll-soft)!important;color:var(--ll-accent)!important}
+html body #homePage .ll-activity-copy b{font-size:12px!important;color:var(--ll-ink)!important;font-weight:600!important}
+html body #homePage .ll-activity-copy small{font-size:10px!important;color:var(--ll-muted)!important}
+html body #homePage .ll-activity-amount{font-size:12px!important;font-variant-numeric:tabular-nums!important;color:var(--ll-accent)!important}
+html body #ledgerPage:not(.ledger-detail-open){border:0!important;border-radius:20px!important;background:var(--ll-surface)!important;box-shadow:var(--ll-elevation)!important;margin-left:0!important;margin-right:0!important}
+html body #ledgerPage:not(.ledger-detail-open) .ledger-head{padding:14px 12px 0!important;background:transparent!important}
+html body #ledgerPage:not(.ledger-detail-open) #ledgerBrandName{font-size:15px!important;font-weight:650!important;letter-spacing:-.02em!important}
+html body #ledgerPage:not(.ledger-detail-open) .ledger-tabs{gap:4px!important;padding:4px!important;margin:10px 0!important;border-radius:12px!important;background:var(--ll-canvas)!important}
+html body #ledgerPage:not(.ledger-detail-open) .ledger-tabs button{min-height:34px!important;padding:6px!important;border:0!important;border-radius:9px!important;font-size:11px!important;color:var(--ll-muted)!important;background:transparent!important}
+html body #ledgerPage:not(.ledger-detail-open) .ledger-tabs button.active{background:var(--ll-surface)!important;color:var(--ll-accent)!important;box-shadow:0 2px 6px #172e4310!important}
+html body #ledgerPage:not(.ledger-detail-open) .ledger-overview-totals>div{padding:10px 11px!important;background:var(--ll-canvas)!important;border:1px solid var(--ll-edge)!important;border-radius:12px!important}
+html body #ledgerPage:not(.ledger-detail-open) .ledger-overview-totals strong{font-size:21px!important;font-weight:650!important;letter-spacing:-.03em!important;font-variant-numeric:tabular-nums!important}
+html body #ledgerPage:not(.ledger-detail-open) .ledger-party-card{border-radius:12px!important;border:1px solid var(--ll-edge)!important;margin:7px 0!important;background:var(--ll-surface)!important;box-shadow:0 2px 8px #19355504!important}
+html body #ledgerPage:not(.ledger-detail-open) .ledger-open{min-height:60px!important;padding:9px 10px!important;border-radius:12px!important;background:transparent!important}
+html body #ledgerPage:not(.ledger-detail-open) .ledger-avatar{border-radius:12px!important;background:var(--ll-soft)!important;color:var(--ll-accent)!important}
+html body #ledgerPage .ledger-bottom-actions,html body #ledgerPage.ledger-detail-open .statement-bottom{box-shadow:0 -4px 20px #142b4310!important}
+html body #ledgerPage.ledger-detail-open #ledgerStatementView.ledger-reference .statement-header{padding:12px!important;border:1px solid var(--ll-edge)!important;border-radius:18px!important;background:var(--ll-surface)!important;box-shadow:var(--ll-elevation)!important}
+html body #ledgerPage.ledger-detail-open #ledgerStatementView.ledger-reference .statement-balance{padding:13px 14px!important;border-radius:13px!important;background:linear-gradient(115deg,#102e50,#20578b)!important}
+html body #ledgerPage.ledger-detail-open #statementBalance{font-size:28px!important;letter-spacing:-.035em!important;font-variant-numeric:tabular-nums!important}
+html body #ledgerPage.ledger-detail-open #ledgerStatementView.ledger-reference #statementEntries .statement-entry{border:1px solid var(--ll-edge)!important;border-radius:13px!important;padding:10px 11px!important;box-shadow:0 3px 12px #19355505!important;margin-bottom:7px!important;background:var(--ll-surface)!important}
+html body #accountPage{background:transparent!important;box-shadow:none!important;border:0!important;padding:6px 2px!important}
+html body #accountPage>h2{font-size:26px!important;letter-spacing:-.04em!important;line-height:1.2!important;color:var(--ll-ink)!important}
+html body #accountPage .account-identity{display:grid!important;grid-template-columns:42px minmax(0,1fr)!important;column-gap:12px!important;padding:16px!important;border:1px solid var(--ll-edge)!important;border-radius:18px!important;background:var(--ll-surface)!important;box-shadow:var(--ll-elevation)!important}
+html body #accountPage .account-identity>*{grid-column:2;min-width:0}
+html body #accountPage .account-identity .account-user-mark{grid-column:1;grid-row:1/4;width:42px;height:42px;display:grid;place-items:center;border-radius:14px;background:var(--ll-soft);color:var(--ll-accent)}
+html body .account-user-mark svg{width:24px;height:24px}
+html body #accountPage .account-feature-group{padding:0!important;margin:6px 0!important}
+html body #accountPage .account-feature-group h3{padding:0 6px!important;color:var(--ll-muted)!important;font-size:10px!important;letter-spacing:.12em!important}
+html body #accountPage .account-feature-group button{border:1px solid var(--ll-edge)!important;border-bottom-width:1px!important;border-radius:13px!important;margin:5px 0!important;padding:10px!important;background:var(--ll-surface)!important;box-shadow:0 2px 7px #19355504!important}
+html body #accountPage .account-feature-icon{width:32px!important;height:32px!important;min-width:32px!important;background:var(--ll-soft)!important;border-radius:10px!important;color:var(--ll-accent)!important}
+html body #accountPage .account-feature-group button b{color:var(--ll-ink)!important;font-size:13px!important;font-weight:600!important}
+html body #accountPage .account-feature-group button small{color:var(--ll-muted)!important;font-size:10px!important;line-height:1.4!important}
+html body #dashboardPage,html body #settingsPage,html body #billsPage,html body #historyPage,html body #billSupplyReportPage,html body #recycleBinPage{border:1px solid var(--ll-edge)!important;border-radius:20px!important;box-shadow:var(--ll-elevation)!important}
+html body main :is(input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=file]),select,textarea){border-color:var(--ll-edge)!important;border-radius:11px!important;background:var(--ll-surface)!important;color:var(--ll-ink)!important}
+html body main :is(input,select,textarea):focus-visible{outline:2px solid #4c83bb!important;outline-offset:1px!important}
+html body #billsPage .bill-item{background:var(--ll-surface)!important;border:1px solid var(--ll-edge)!important;border-radius:15px!important;box-shadow:var(--ll-elevation)!important}
+html body .app-shell-bottom{box-sizing:border-box!important;bottom:10px!important;left:50%!important;transform:translateX(-50%)!important;width:min(720px,calc(100% - 24px))!important;border:1px solid var(--ll-edge)!important;border-radius:22px!important;padding:5px!important;background:var(--ll-surface)!important;box-shadow:0 8px 32px #142b4320!important}
+html body .app-shell-bottom button{border-radius:16px!important;min-height:58px!important;background:transparent!important;box-shadow:none!important;color:var(--ll-muted)!important}
+html body .app-shell-bottom button[aria-current=page]{background:var(--ll-accent)!important;color:#fff!important}
+html body .app-shell-bottom button[aria-current=page] span{color:#fff!important}
+html body .app-shell-bottom button[aria-current=page] svg{stroke:#fff!important}
+html body .app-shell-bottom .shell-tab-icon svg{width:20px!important;height:20px!important}
+html body .app-shell-bottom button>span:last-child{font-size:9px!important;line-height:1.3!important;font-weight:600!important}
+html[data-ui-theme=dark]{--ll-canvas:#000;--ll-surface:#121212;--ll-ink:#f0f0f0;--ll-muted:#bebebe;--ll-edge:#353535;--ll-accent:#e4e4e4;--ll-soft:#282828;--ll-elevation:0 5px 20px #0006}
+}
+
+@media screen {
+html[data-ui-theme=dark] body :is(.app-shell-top,.ledger-sync-strip,.app-shell-bottom):not(#llContrastGuard0):not(#llContrastGuard1):not(#llContrastGuard2):not(#llContrastGuard3):not(#llContrastGuard4):not(#llContrastGuard5):not(#llContrastGuard6):not(#llContrastGuard7):not(#llContrastGuard8):not(#llContrastGuard9){background:#0b0b0b!important;border-color:#333!important;box-shadow:0 8px 28px #0008!important;color:#eee!important}
+html[data-ui-theme=dark] body #homePage .classic-hero:not(#llContrastGuard0):not(#llContrastGuard1):not(#llContrastGuard2):not(#llContrastGuard3):not(#llContrastGuard4):not(#llContrastGuard5):not(#llContrastGuard6):not(#llContrastGuard7):not(#llContrastGuard8):not(#llContrastGuard9){background:linear-gradient(125deg,#292c30,#111315 80%)!important;border-color:#444!important;box-shadow:0 12px 32px #0008!important}
+html[data-ui-theme=dark] body #llHomeSummary:not(#llContrastGuard0):not(#llContrastGuard1):not(#llContrastGuard2):not(#llContrastGuard3):not(#llContrastGuard4):not(#llContrastGuard5):not(#llContrastGuard6):not(#llContrastGuard7):not(#llContrastGuard8):not(#llContrastGuard9){background:transparent!important;border:0!important}
+html[data-ui-theme=dark] body :is(#homePage .app-shell-quick-grid button,#homePage .ll-activity-row,#ledgerPage:not(.ledger-detail-open),#accountPage .account-identity,#accountPage .account-feature-group button,#billsPage .bill-item):not(#llContrastGuard0):not(#llContrastGuard1):not(#llContrastGuard2):not(#llContrastGuard3):not(#llContrastGuard4):not(#llContrastGuard5):not(#llContrastGuard6):not(#llContrastGuard7):not(#llContrastGuard8):not(#llContrastGuard9){background:#151515!important;border-color:#383838!important;box-shadow:0 4px 18px #0003!important}
+html[data-ui-theme=dark] body :is(#homePage .classic-tile-icon,#accountPage .account-user-mark,#accountPage .account-feature-icon,#ledgerPage .ledger-avatar):not(#llContrastGuard0):not(#llContrastGuard1):not(#llContrastGuard2):not(#llContrastGuard3):not(#llContrastGuard4):not(#llContrastGuard5):not(#llContrastGuard6):not(#llContrastGuard7):not(#llContrastGuard8):not(#llContrastGuard9){background:#292929!important;color:#ededed!important}
+html[data-ui-theme=dark] body :is(#homePage .ll-home-cloud>b,#homeBalanceFreshness):not(#llContrastGuard0):not(#llContrastGuard1):not(#llContrastGuard2):not(#llContrastGuard3):not(#llContrastGuard4):not(#llContrastGuard5):not(#llContrastGuard6):not(#llContrastGuard7):not(#llContrastGuard8):not(#llContrastGuard9){color:#ccc!important}
+html[data-ui-theme=dark] body #ledgerPage:not(.ledger-detail-open) .ledger-tabs:not(#llContrastGuard0):not(#llContrastGuard1):not(#llContrastGuard2):not(#llContrastGuard3):not(#llContrastGuard4):not(#llContrastGuard5):not(#llContrastGuard6):not(#llContrastGuard7):not(#llContrastGuard8):not(#llContrastGuard9){background:#0b0b0b!important;border-color:#333!important}
+html[data-ui-theme=dark] body #ledgerPage:not(.ledger-detail-open) .ledger-tabs button:not(#llContrastGuard0):not(#llContrastGuard1):not(#llContrastGuard2):not(#llContrastGuard3):not(#llContrastGuard4):not(#llContrastGuard5):not(#llContrastGuard6):not(#llContrastGuard7):not(#llContrastGuard8):not(#llContrastGuard9){background:transparent!important;color:#bfbfbf!important}
+html[data-ui-theme=dark] body #ledgerPage:not(.ledger-detail-open) .ledger-tabs button.active:not(#llContrastGuard0):not(#llContrastGuard1):not(#llContrastGuard2):not(#llContrastGuard3):not(#llContrastGuard4):not(#llContrastGuard5):not(#llContrastGuard6):not(#llContrastGuard7):not(#llContrastGuard8):not(#llContrastGuard9){background:#303030!important;color:#fff!important;box-shadow:0 2px 6px #0006!important}
+html[data-ui-theme=dark] body #ledgerPage:not(.ledger-detail-open) .ledger-overview-totals>div:not(#llContrastGuard0):not(#llContrastGuard1):not(#llContrastGuard2):not(#llContrastGuard3):not(#llContrastGuard4):not(#llContrastGuard5):not(#llContrastGuard6):not(#llContrastGuard7):not(#llContrastGuard8):not(#llContrastGuard9){background:#1c1c1c!important;border-color:#383838!important}
+html[data-ui-theme=dark] body #ledgerPage:not(.ledger-detail-open) :is(.ledger-open,.ledger-due):not(#llContrastGuard0):not(#llContrastGuard1):not(#llContrastGuard2):not(#llContrastGuard3):not(#llContrastGuard4):not(#llContrastGuard5):not(#llContrastGuard6):not(#llContrastGuard7):not(#llContrastGuard8):not(#llContrastGuard9){background:transparent!important}
+html[data-ui-theme=dark] body #ledgerPage.ledger-detail-open #ledgerStatementView.ledger-reference .statement-balance:not(#llContrastGuard0):not(#llContrastGuard1):not(#llContrastGuard2):not(#llContrastGuard3):not(#llContrastGuard4):not(#llContrastGuard5):not(#llContrastGuard6):not(#llContrastGuard7):not(#llContrastGuard8):not(#llContrastGuard9){background:linear-gradient(110deg,#292c30,#191b1e)!important}
+html[data-ui-theme=dark] body #accountPage:not(#llContrastGuard0):not(#llContrastGuard1):not(#llContrastGuard2):not(#llContrastGuard3):not(#llContrastGuard4):not(#llContrastGuard5):not(#llContrastGuard6):not(#llContrastGuard7):not(#llContrastGuard8):not(#llContrastGuard9){background:transparent!important;border:0!important;box-shadow:none!important}
+html[data-ui-theme=dark] body main :is(input:not([type=hidden]):not([type=checkbox]):not([type=radio]),select,textarea):not(#llContrastGuard0):not(#llContrastGuard1):not(#llContrastGuard2):not(#llContrastGuard3):not(#llContrastGuard4):not(#llContrastGuard5):not(#llContrastGuard6):not(#llContrastGuard7):not(#llContrastGuard8):not(#llContrastGuard9){background:#101010!important;color:#eee!important;border-color:#444!important}
+html[data-ui-theme=dark] body .app-shell-bottom button:not(#llContrastGuard0):not(#llContrastGuard1):not(#llContrastGuard2):not(#llContrastGuard3):not(#llContrastGuard4):not(#llContrastGuard5):not(#llContrastGuard6):not(#llContrastGuard7):not(#llContrastGuard8):not(#llContrastGuard9){background:transparent!important;color:#bebebe!important}
+html[data-ui-theme=dark] body .app-shell-bottom button[aria-current=page]:not(#llContrastGuard0):not(#llContrastGuard1):not(#llContrastGuard2):not(#llContrastGuard3):not(#llContrastGuard4):not(#llContrastGuard5):not(#llContrastGuard6):not(#llContrastGuard7):not(#llContrastGuard8):not(#llContrastGuard9){background:#303030!important;color:#fff!important}
+html[data-ui-theme=dark] body .app-shell-bottom button[aria-current=page] span:not(#llContrastGuard0):not(#llContrastGuard1):not(#llContrastGuard2):not(#llContrastGuard3):not(#llContrastGuard4):not(#llContrastGuard5):not(#llContrastGuard6):not(#llContrastGuard7):not(#llContrastGuard8):not(#llContrastGuard9){color:#fff!important}
+html[data-ui-theme=dark] body .app-shell-bottom button[aria-current=page] svg:not(#llContrastGuard0):not(#llContrastGuard1):not(#llContrastGuard2):not(#llContrastGuard3):not(#llContrastGuard4):not(#llContrastGuard5):not(#llContrastGuard6):not(#llContrastGuard7):not(#llContrastGuard8):not(#llContrastGuard9){stroke:#fff!important}
+}
+@media screen {
+html body .app-shell-top .app-shell-brand-copy strong{color:var(--ll-ink)!important}
+html body #homePage .ll-home-cloud{left:auto!important;bottom:auto!important;width:auto!important;max-width:125px!important;display:block!important;transform:none!important}
+html body #homePage #homeBalanceFreshness{color:#d6e6f6!important;opacity:1!important}
+html body .app-shell-bottom button[aria-current=page] .shell-tab-icon svg,html body .app-shell-bottom button[data-shell-tab=create] .shell-tab-icon svg{stroke:#fff!important}
+html body .app-shell-bottom button>span:last-child{font-size:10px!important}
+}
