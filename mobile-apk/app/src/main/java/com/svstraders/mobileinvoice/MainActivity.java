@@ -323,6 +323,18 @@ public final class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void setAppThemeMode(boolean dark) {
+            runOnUiThread(()->{
+                int color=dark?0xff101923:0xfff4f7fb;
+                getWindow().setStatusBarColor(color);getWindow().setNavigationBarColor(color);
+                View decor=getWindow().getDecorView();int flags=decor.getSystemUiVisibility();
+                int lightFlags=View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                decor.setSystemUiVisibility(dark?(flags&~lightFlags):(flags|lightFlags));
+                if(webView!=null){webView.setBackgroundColor(color);if(webView.getParent() instanceof View)((View)webView.getParent()).setBackgroundColor(color);}
+            });
+        }
+
+        @JavascriptInterface
         public void setAppTextZoom(int percent) {
             if(percent!=90 && percent!=100 && percent!=115)return;
             runOnUiThread(()->{if(webView!=null)webView.getSettings().setTextZoom(percent);});
