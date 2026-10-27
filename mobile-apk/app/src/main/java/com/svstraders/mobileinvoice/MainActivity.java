@@ -325,7 +325,7 @@ public final class MainActivity extends Activity {
         @JavascriptInterface
         public void setAppThemeMode(boolean dark) {
             runOnUiThread(()->{
-                int color=dark?0xff101923:0xfff4f7fb;
+                int color=dark?0xff000000:0xfff4f7fb;
                 getWindow().setStatusBarColor(color);getWindow().setNavigationBarColor(color);
                 View decor=getWindow().getDecorView();int flags=decor.getSystemUiVisibility();
                 int lightFlags=View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
