@@ -72,7 +72,7 @@
      await commit(computed.changes);return computed.result;
    }
    if(!methods.has(method))return remote(method,args);
-   const ledgerSave=['saveLedgerEntry','updateLedgerEntry'].includes(method),guarded=ledgerSave||method==='saveBill';await load(guarded,ledgerSave?['Ledger','Ledger Parties']:names);args=structuredClone(args||[]);if(guarded)warnDuplicate(method,args);
+   const ledgerSave=['saveLedgerEntry','updateLedgerEntry'].includes(method),guarded=ledgerSave||method==='saveBill';await load(guarded||method==='getCustomerReconciliation',ledgerSave?['Ledger','Ledger Parties']:names);args=structuredClone(args||[]);if(guarded)warnDuplicate(method,args);
    if(['saveBill','saveLedgerEntry','updateLedgerEntry'].includes(method)&&args[0]?.pictureData){args[0]._uploadedPictureUrl=await remote('storeFirestorePicture',[args[0]]);}
    const computed=LedgerFirestoreEngine.run(method,args,state);await commit(computed.changes);
    if(ledgerSave){

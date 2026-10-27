@@ -105,3 +105,5 @@ test('An external change invalidates a warm cache and a partial save cannot hide
  const rows=await h.call('listInvoices',{});assert.ok(rows.some(row=>row.clientName==='Synthetic Remote Customer'));
  assert.equal(h.calls.filter(c=>c.method==='read').length,reads+1,'Other tables are refreshed after invalidation');
 });
+
+test('Search and reconciliation run locally with fresh reconciliation reads and no commits',async()=>{const h=harness();const before=h.calls.filter(c=>c.method==='commit').length;const search=await h.call('getWorkspaceSearch',{query:'SYNTH-1'});assert.equal(search.total,2);h.externalUpdate('Ledger',rows=>{rows.push(['read-check','2026-10-01','Synthetic Customer','Read only',1.25,0]);});const report=await h.call('getCustomerReconciliation',{customer:'Synthetic Customer'});assert.equal(report.ledgerClosing,1.25);assert.equal(report.difference,0);assert.equal(h.calls.filter(c=>c.method==='commit').length,before);assert.equal(h.calls.filter(c=>c.kind==='remote'&&['getWorkspaceSearch','getCustomerReconciliation'].includes(c.method)).length,0);});
