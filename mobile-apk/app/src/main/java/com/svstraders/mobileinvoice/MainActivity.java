@@ -1429,7 +1429,7 @@ public final class MainActivity extends Activity {
                 if(error!=null||snapshot==null||!snapshot.exists()||generation!=accountGeneration)return;
                 Long value=snapshot.getLong("revision");if(value==null)return;long old=previous[0];previous[0]=value;
                 if(old<0||old==value||snapshot.getMetadata().hasPendingWrites())return;
-                if(webView!=null)webView.evaluateJavascript("window.__firestoreChanged && window.__firestoreChanged();",null);
+                if(webView!=null)webView.evaluateJavascript("window.__firestoreChanged && window.__firestoreChanged("+JSONObject.quote(table.replace("_"," "))+","+value+");",null);
             }));
         }
     }

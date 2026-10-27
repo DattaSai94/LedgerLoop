@@ -58,24 +58,41 @@ final class FirebaseRecordStore {
             for(int i=0;i<names.length();i++){String name=names.getString(i);checkTable(name);reads.add(reference(uid,name).get(readSource));}
             java.util.List<DocumentSnapshot> documents=Tasks.await(Tasks.<DocumentSnapshot>whenAllSuccess(reads),30,TimeUnit.SECONDS);
             JSONObject known=request.optJSONObject("knownRevisions");
+            // Start all changed-table fragment downloads before waiting for any one.
+            // Roots are verified again only after every fragment download has finished.
+            ArrayList<Integer> fragmented=new ArrayList<>();
+            ArrayList<com.google.android.gms.tasks.Task<QuerySnapshot>> fragmentReads=new ArrayList<>();
             for(int i=0;i<names.length();i++) {
-                String name=names.getString(i);checkTable(name);
                 DocumentSnapshot document=documents.get(i);
                 cached=cached||document.getMetadata().isFromCache();
                 if(!document.exists()&&document.getMetadata().isFromCache())throw new IllegalStateException("Connect once to verify your saved account records. No data was reset.");
+                String name=names.getString(i);
+                long revision=document.exists()&&document.getLong("revision")!=null?document.getLong("revision"):0;
+                if(known!=null&&known.has(name)&&known.optLong(name,-1)==revision)continue;
+                if(document.exists()&&document.contains("chunkCount")) {
+                    long count=document.getLong("chunkCount");
+                    if(count<0||count>400)throw new IllegalStateException("Invalid data fragment count. No data was reset.");
+                    fragmented.add(i);fragmentReads.add(reference(uid,name).collection("chunks").limit(400).get(readSource));
+                }
+            }
+            java.util.List<QuerySnapshot> fragments=fragmentReads.isEmpty()?java.util.Collections.emptyList():Tasks.await(Tasks.<QuerySnapshot>whenAllSuccess(fragmentReads),30,TimeUnit.SECONDS);
+            ArrayList<com.google.android.gms.tasks.Task<DocumentSnapshot>> verificationReads=new ArrayList<>();
+            for(int index:fragmented)verificationReads.add(reference(uid,names.getString(index)).get(readSource));
+            java.util.List<DocumentSnapshot> verified=verificationReads.isEmpty()?java.util.Collections.emptyList():Tasks.await(Tasks.<DocumentSnapshot>whenAllSuccess(verificationReads),30,TimeUnit.SECONDS);
+            for(int i=0;i<names.length();i++) {
+                String name=names.getString(i);DocumentSnapshot document=documents.get(i);
                 long revision=document.exists()&&document.getLong("revision")!=null?document.getLong("revision"):0;
                 if(known!=null&&known.has(name)&&known.optLong(name,-1)==revision){result.put(new JSONObject().put("table",name).put("revision",revision).put("unchanged",true));continue;}
-                JSONArray rows = new JSONArray();
-                if(document.exists() && document.contains("chunkCount")) {
-                    int count=document.getLong("chunkCount").intValue();
-                    QuerySnapshot chunks=Tasks.await(reference(uid,name).collection("chunks").limit(400).get(readSource),30,TimeUnit.SECONDS);
-                    cached=cached||chunks.getMetadata().isFromCache();
+                JSONArray rows=new JSONArray();int partIndex=fragmented.indexOf(i);
+                if(partIndex>=0) {
+                    QuerySnapshot chunks=fragments.get(partIndex);DocumentSnapshot checked=verified.get(partIndex);
+                    cached=cached||chunks.getMetadata().isFromCache()||checked.getMetadata().isFromCache();
+                    if(!checked.exists()||checked.getLong("revision")==null||checked.getLong("revision")!=revision)throw new IllegalStateException("Records changed while loading. Refresh before retrying. No data was reset.");
                     Map<String,DocumentSnapshot> byId=new HashMap<>();for(DocumentSnapshot chunk:chunks.getDocuments())byId.put(chunk.getId(),chunk);
+                    int count=document.getLong("chunkCount").intValue();
                     for(int part=0;part<count;part++){DocumentSnapshot chunk=byId.get("c"+part);if(chunk==null)throw new IllegalStateException("A data fragment is missing. No data was reset.");JSONArray values=new JSONArray(chunk.getString("rowsJson"));for(int index=0;index<values.length();index++)rows.put(values.get(index));}
-                    DocumentSnapshot verified=Tasks.await(reference(uid,name).get(readSource),30,TimeUnit.SECONDS);
-                    if(!verified.exists()||verified.getLong("revision")==null||verified.getLong("revision")!=revision)throw new IllegalStateException("Records changed while loading. Refresh before retrying. No data was reset.");
-                }else if(document.exists()) rows=new JSONArray(document.getString("rowsJson"));
-                result.put(new JSONObject().put("table",name).put("revision",document.exists()?document.getLong("revision"):0).put("rows",rows));
+                }else if(document.exists())rows=new JSONArray(document.getString("rowsJson"));
+                result.put(new JSONObject().put("table",name).put("revision",revision).put("rows",rows));
             }
             ensureSameAccount(uid);return new JSONObject().put("tables",result).put("fromCache",cached);
         }

@@ -5,14 +5,14 @@ function harness(responses={},cacheStore=new Map()){
  let state=Object.fromEntries(Object.entries(template).map(([k,v])=>[k,k==='Settings'?[['businessName','Synthetic business']]:[v[0]]]));
  const invoice=type=>{const row=Array(25).fill('');Object.assign(row,{0:'SYNTH-1',1:'2026-10-14',2:'Synthetic Customer',8:1,9:100,10:100,11:type==='Tax Invoice'?18:0,12:type==='Tax Invoice'?118:100,15:'https://drive.google.com/file/d/synthetic/view',16:type,23:'BOS-ORIGINAL-V6'});return row;};
  state.InvoiceData.push(invoice('Tax Invoice'),invoice('Bill of Supply'));
- const calls=[],revisions=Object.fromEntries(Object.keys(state).map(k=>[k,1]));let failCommit=false,failUpload=false,failCache=false,commitGate=null;
+ const calls=[],revisions=Object.fromEntries(Object.keys(state).map(k=>[k,1]));let failCommit=false,failUpload=false,failCache=false,commitGate=null,readGate=null;
  const c={confirm:()=>true,console,structuredClone,setTimeout,clearTimeout,crypto:require('node:crypto').webcrypto,localStorage:{getItem:()=> '1',setItem(){}},document:{querySelector:()=>null}};c.window=c;
  function remote(ok,fail){return new Proxy({},{get(_,method){if(method==='withSuccessHandler')return fn=>remote(fn,fail);if(method==='withFailureHandler')return fn=>remote(ok,fn);return(...args)=>{calls.push({kind:'remote',method,args});queueMicrotask(()=>{if(method==='storeFirestorePicture'&&failUpload){fail({message:'Upload failed'});return;}const result=responses[method]?responses[method](args):method==='prepareFirestoreInvoicePdf'?{base64:'SYNTHETICPDF',name:'Synthetic.pdf'}:method==='storeFirestorePicture'?'https://drive.google.com/file/d/synthetic-image/view':method==='readFirestoreBackup'?{tables:backup,metadata:{name:'Synthetic backup'}}:method==='getAdminUsers'?[]:{saved:true};if(result?.__error)fail?.({message:result.__error});else Promise.resolve(result).then(value=>ok?.(structuredClone(value)),error=>fail?.({message:error.message}));});};}})}
  let backup;
  c.google={script:{run:remote()}};
- c.AndroidBridge={invokeFirestoreCall(id,method,json){const args=JSON.parse(json);calls.push({kind:'native',method,args});queueMicrotask(async()=>{let response;try{if(method.startsWith('pictureCache')&&failCache)throw Error('Cache unavailable');if(method==='pictureCacheGet')response=cacheStore.has(args.key)?{data:cacheStore.get(args.key)}:{};else if(method==='pictureCachePut'){cacheStore.set(args.key,args.data);response={cached:true};}else if(method==='pictureCacheClear'){cacheStore.clear();response={cleared:true};}else if(method==='read')response={tables:Object.entries(state).filter(([table])=>args.tables.includes(table)).map(([table,rows])=>(args.knownRevisions?.[table]===revisions[table]?{table,unchanged:true,revision:revisions[table]}:{table,rows,revision:revisions[table]}))};else if(method==='commit'){if(commitGate)await commitGate;if(failCommit)throw Error('Revision conflict');for(const change of args.changes){assert.equal(change.revision,revisions[change.table]);state[change.table]=structuredClone(change.rows);revisions[change.table]++;}response={revisions:args.changes.map(x=>({table:x.table,revision:revisions[x.table]}))};}else if(method==='users')throw Error('Administrator access required');c.__firestoreResult(id,{ok:true,result:response});}catch(e){c.__firestoreResult(id,{ok:false,error:e.message});}})}};
+ c.AndroidBridge={invokeFirestoreCall(id,method,json){const args=JSON.parse(json);calls.push({kind:'native',method,args});queueMicrotask(async()=>{let response;try{if(method.startsWith('pictureCache')&&failCache)throw Error('Cache unavailable');if(method==='pictureCacheGet')response=cacheStore.has(args.key)?{data:cacheStore.get(args.key)}:{};else if(method==='pictureCachePut'){cacheStore.set(args.key,args.data);response={cached:true};}else if(method==='pictureCacheClear'){cacheStore.clear();response={cleared:true};}else if(method==='read'){response={tables:Object.entries(state).filter(([table])=>args.tables.includes(table)).map(([table,rows])=>(args.knownRevisions?.[table]===revisions[table]?{table,unchanged:true,revision:revisions[table]}:{table,rows,revision:revisions[table]}))};response=structuredClone(response);if(readGate)await readGate;}else if(method==='commit'){if(commitGate)await commitGate;if(failCommit)throw Error('Revision conflict');for(const change of args.changes){assert.equal(change.revision,revisions[change.table]);state[change.table]=structuredClone(change.rows);revisions[change.table]++;}response={revisions:args.changes.map(x=>({table:x.table,revision:revisions[x.table]}))};}else if(method==='users')throw Error('Administrator access required');c.__firestoreResult(id,{ok:true,result:structuredClone(response)});}catch(e){c.__firestoreResult(id,{ok:false,error:e.message});}})}};
  vm.createContext(c);for(const file of ['firestore-engine.js','firestore-rpc.js'])vm.runInContext(fs.readFileSync(path.join(assets,file),'utf8'),c,{filename:file});
- return {c,calls,get state(){return state},call:(method,...args)=>new Promise((resolve,reject)=>c.google.script.run.withSuccessHandler(resolve).withFailureHandler(e=>reject(Error(e.message)))[method](...args)),externalUpdate(table,change){change(state[table]);revisions[table]++;},snapshot(){backup=structuredClone(state);},failCommit(value){failCommit=value},failUpload(value){failUpload=value},failCache(value){failCache=value},holdCommit(){let release;commitGate=new Promise(resolve=>release=resolve);return ()=>{commitGate=null;release();};}};
+ return {c,calls,get state(){return state},call:(method,...args)=>new Promise((resolve,reject)=>c.google.script.run.withSuccessHandler(resolve).withFailureHandler(e=>reject(Error(e.message)))[method](...args)),externalUpdate(table,change){change(state[table]);revisions[table]++;},snapshot(){backup=structuredClone(state);},failCommit(value){failCommit=value},failUpload(value){failUpload=value},failCache(value){failCache=value},holdRead(){let release;readGate=new Promise(resolve=>release=resolve);return ()=>{readGate=null;release();};},holdCommit(){let release;commitGate=new Promise(resolve=>release=resolve);return ()=>{commitGate=null;release();};}};
 }
 test('PDF cache separates Tax and Supply and rejects recycled records',async()=>{const h=harness();await h.call('getInvoicePdfBase64','SYNTH-1','Tax Invoice');await h.call('getInvoicePdfBase64','SYNTH-1','Tax Invoice');assert.equal(h.calls.filter(c=>c.method==='prepareFirestoreInvoicePdf').length,1);await h.call('getInvoicePdfBase64','SYNTH-1','Bill of Supply');assert.equal(h.calls.filter(c=>c.method==='prepareFirestoreInvoicePdf').length,2);await h.call('deleteInvoice','SYNTH-1','Bill of Supply');await assert.rejects(h.call('getInvoicePdfBase64','SYNTH-1','Bill of Supply'),/not found/);assert.equal((await h.call('listInvoices',{documentType:'Tax Invoice'})).length,1);await h.call('restoreInvoice','SYNTH-1','Bill of Supply');await h.call('getInvoicePdfBase64','SYNTH-1','Bill of Supply');assert.equal(h.calls.filter(c=>c.method==='prepareFirestoreInvoicePdf').length,3);});
 test('Image upload precedes atomic linked bill and ledger commit',async()=>{const h=harness();await h.call('saveLedgerCustomer',{name:'Synthetic Customer',partyType:'Customer'});const saved=await h.call('saveBill',{billNumber:'SYNTH-BILL',party:'Synthetic Customer',date:'2026-10-14',items:[{itemName:'Item',itemQuantity:2,itemPcs:1,itemPrice:5}],pictureData:'synthetic'});const upload=h.calls.findIndex(c=>c.method==='storeFirestorePicture');const commit=h.calls.findIndex((c,i)=>i>upload&&c.method==='commit');assert.ok(commit>upload);assert.deepEqual(h.calls[commit].args.changes.map(c=>c.table).sort(),['Bills','Ledger']);assert.equal((await h.call('getLedger',{customer:'Synthetic Customer'})).summary.closingBalance,10);await h.call('deleteBill',saved.billId);assert.equal((await h.call('getLedger',{customer:'Synthetic Customer'})).summary.closingBalance,0);});
@@ -107,3 +107,79 @@ test('An external change invalidates a warm cache and a partial save cannot hide
 });
 
 test('Search and reconciliation run locally with fresh reconciliation reads and no commits',async()=>{const h=harness();const before=h.calls.filter(c=>c.method==='commit').length;const search=await h.call('getWorkspaceSearch',{query:'SYNTH-1'});assert.equal(search.total,2);h.externalUpdate('Ledger',rows=>{rows.push(['read-check','2026-10-01','Synthetic Customer','Read only',1.25,0]);});const report=await h.call('getCustomerReconciliation',{customer:'Synthetic Customer'});assert.equal(report.ledgerClosing,1.25);assert.equal(report.difference,0);assert.equal(h.calls.filter(c=>c.method==='commit').length,before);assert.equal(h.calls.filter(c=>c.kind==='remote'&&['getWorkspaceSearch','getCustomerReconciliation'].includes(c.method)).length,0);});
+
+function seedParty(h){h.state['Ledger Parties'].push(['Synthetic Customer','','','2026-10-27','Customer']);}
+const tick=()=>new Promise(resolve=>setImmediate(resolve));
+const waitRefresh=()=>new Promise(resolve=>setTimeout(resolve,170));
+async function untilCall(h,method){for(let i=0;i<40&&!h.calls.some(c=>c.method===method);i++)await tick();assert.ok(h.calls.some(c=>c.method===method),method+' must start');}
+async function responsive(promise){let timer;try{return await Promise.race([promise,new Promise((_,reject)=>timer=setTimeout(()=>reject(Error('Independent download blocked records')),500))]);}finally{clearTimeout(timer);}}
+
+test('Slow photo opening leaves ledger reads and acknowledged saves responsive',async()=>{
+ let finish;const slow=new Promise(resolve=>finish=resolve),h=harness({getFirestorePicture:()=>slow});seedParty(h);cacheFixture(h);
+ const picture=h.call('getLedgerPictureData','CACHE-1',0);await untilCall(h,'getFirestorePicture');
+ try{assert.equal((await responsive(h.call('getLedger',{customer:'Synthetic Customer'}))).rows.length,1);const save=await responsive(h.call('saveLedgerEntry',{customer:'Synthetic Customer',kind:'got',amount:3,date:'2026-10-27'}));assert.equal(save.currentBalance,7);assert.equal(h.c.ledgerSyncState.status,'saved');}finally{finish('data:image/jpeg;base64,PHOTO');}
+ assert.equal(await picture,'data:image/jpeg;base64,PHOTO');assert.equal((await h.call('getLedger',{customer:'Synthetic Customer'})).summary.closingBalance,7);
+});
+
+test('Prepared backups and exports do not block saves and retain their captured snapshot',async()=>{
+ for(const method of ['backupSpreadsheet','exportLedger','exportInvoices']){
+  let finish;const slow=new Promise(resolve=>finish=resolve),remote=method==='backupSpreadsheet'?'backupFirestoreTables':'exportFirestoreRows',h=harness({[remote]:()=>slow});
+  seedParty(h);const work=h.call(method,{});await untilCall(h,remote);const payload=h.calls.find(c=>c.method===remote).args.at(-1);
+  try{await responsive(h.call('saveLedgerEntry',{customer:'Synthetic Customer',kind:'gave',amount:8,date:'2026-10-27'}));assert.equal(payload.Ledger.length,1,'Captured records precede later save');assert.equal(h.state.Ledger.length,2);}finally{finish({url:'synthetic-output'});}
+  assert.equal((await work).url,'synthetic-output');
+ }
+});
+
+test('Detached download failure reaches caller and does not hide or replay financial actions',async()=>{
+ let fail;const slow=new Promise((_,reject)=>fail=reject),h=harness({getFirestorePicture:()=>slow});seedParty(h);cacheFixture(h);
+ const picture=assert.rejects(h.call('getLedgerPictureData','CACHE-1',0),/Synthetic download failed/);await untilCall(h,'getFirestorePicture');
+ await h.call('saveLedgerEntry',{customer:'Synthetic Customer',kind:'got',amount:2,date:'2026-10-27'});
+ const writes=h.calls.filter(c=>c.method==='commit').length;fail(Error('Synthetic download failed'));await picture;
+ assert.equal(h.c.ledgerSyncState.status,'error');assert.equal(h.c.ledgerSyncState.operation,'getLedgerPictureData');
+ await h.call('getLedger',{customer:'Synthetic Customer'});assert.equal(h.c.ledgerSyncState.status,'error');assert.equal(h.calls.filter(c=>c.method==='commit').length,writes);
+});
+
+test('Own-write notifications before acknowledgement do not redraw or reread the saved screen',async()=>{
+ const h=harness();seedParty(h);await h.call('getLedger',{});let refreshes=0;h.c.refreshAppData=()=>refreshes++;
+ const release=h.holdCommit(),save=h.call('saveLedgerEntry',{customer:'Synthetic Customer',kind:'gave',amount:4,date:'2026-10-27'});await untilCall(h,'commit');
+ h.c.__firestoreChanged('Ledger',2);await waitRefresh();assert.equal(refreshes,0,'Wait until pending write settles');release();await save;await tick();
+ assert.equal(refreshes,0);const reads=h.calls.filter(c=>c.method==='read').length;
+ await h.call('getLedger',{});assert.equal(h.calls.filter(c=>c.method==='read').length,reads);
+ h.c.__firestoreChanged('Ledger',1);h.c.__firestoreChanged('Ledger',2);await waitRefresh();assert.equal(refreshes,0,'Old and duplicate notifications do not redraw');
+});
+
+test('External changes coalesce and cannot be hidden by a partial ledger save',async()=>{
+ const h=harness();seedParty(h);await h.call('getLedger',{});let refreshes=0;h.c.refreshAppData=()=>refreshes++;
+ h.externalUpdate('InvoiceData',rows=>{rows[1][2]='New external name';});h.c.__firestoreChanged('InvoiceData',2);h.c.__firestoreChanged('InvoiceData',2);
+ await waitRefresh();assert.equal(refreshes,1);
+ await h.call('saveLedgerEntry',{customer:'Synthetic Customer',kind:'gave',amount:5,date:'2026-10-27'});
+ const reads=h.calls.filter(c=>c.method==='read').length;assert.ok((await h.call('listInvoices',{})).some(r=>r.clientName==='New external name'));assert.equal(h.calls.filter(c=>c.method==='read').length,reads+1);
+ h.c.__firestoreChanged('InvoiceData',2);await waitRefresh();assert.equal(refreshes,1,'Acknowledged external revision is not redrawn again');
+});
+
+test('A newer external revision during a queued save still triggers a refresh',async()=>{
+ const h=harness();seedParty(h);await h.call('getLedger',{});let refreshes=0;h.c.refreshAppData=()=>refreshes++;
+ const release=h.holdCommit(),save=h.call('saveLedgerEntry',{customer:'Synthetic Customer',kind:'gave',amount:4,date:'2026-10-27'});await untilCall(h,'commit');
+ h.c.__firestoreChanged('Ledger',3);await waitRefresh();release();await save;await tick();assert.equal(refreshes,1,'Revision 3 must survive own revision 2 acknowledgement');
+});
+
+test('Repeated notifications while a write is pending produce only one later refresh',async()=>{
+ const h=harness();seedParty(h);await h.call('getLedger',{});let refreshes=0;h.c.refreshAppData=()=>refreshes++;
+ const release=h.holdCommit(),save=h.call('saveLedgerEntry',{customer:'Synthetic Customer',kind:'gave',amount:4,date:'2026-10-27'});await untilCall(h,'commit');
+ h.c.__firestoreChanged('InvoiceData',2);await waitRefresh();h.c.__firestoreChanged('Customers',2);await waitRefresh();assert.equal(refreshes,0);
+ release();await save;await tick();assert.equal(refreshes,1);
+});
+
+test('Invalidation during an in-flight full read is retained for the following read',async()=>{
+ const h=harness();await h.call('listInvoices',{});h.c.refreshFirestoreData();const reads=h.calls.filter(c=>c.method==='read').length,release=h.holdRead();
+ const old=h.call('listInvoices',{});for(let i=0;i<40&&h.calls.filter(c=>c.method==='read').length===reads;i++)await tick();
+ h.externalUpdate('InvoiceData',rows=>{rows[1][2]='Changed during read';});h.c.__firestoreChanged();release();await old;
+ const before=h.calls.filter(c=>c.method==='read').length;assert.ok((await h.call('listInvoices',{})).some(r=>r.clientName==='Changed during read'));assert.equal(h.calls.filter(c=>c.method==='read').length,before+1);
+});
+
+test('Financial writes remain ordered and a queued save cannot run ahead of acknowledgement',async()=>{
+ const h=harness();seedParty(h);await h.call('getLedger',{});const release=h.holdCommit();
+ const first=h.call('saveLedgerEntry',{customer:'Synthetic Customer',kind:'gave',amount:4,date:'2026-10-27'});await untilCall(h,'commit');
+ const second=h.call('saveLedgerEntry',{customer:'Synthetic Customer',kind:'got',amount:1,date:'2026-10-27'});await tick();assert.equal(h.calls.filter(c=>c.method==='commit').length,1);assert.equal(h.state.Ledger.length,1);
+ release();assert.equal((await first).currentBalance,4);assert.equal((await second).currentBalance,3);assert.equal(h.state.Ledger.length,3);
+});

@@ -53,4 +53,39 @@ public class FirebaseRecordStoreTest {
   try(Fixture f=new Fixture(rows(0))){when(f.parent.contains("chunkCount")).thenReturn(false);f.commit(rows(21));assertEquals(4,f.writes.size());assertTrue(f.writes.containsKey(f.root.getPath()+"/chunks/c0"));assertTrue(f.writes.containsKey(f.root.getPath()+"/chunks/c1"));assertEquals("synthetic-uid",f.writes.get(f.root.getPath()+"/chunks/c0").get("ownerUid"));}
  }
 
+ static void prepareRead(Fixture f,List<String> order)throws Exception{
+  DocumentReference profile=f.db.collection("users").document("synthetic-uid");DocumentSnapshot person=mock(DocumentSnapshot.class);when(person.exists()).thenReturn(true);when(person.getBoolean("enabled")).thenReturn(true);Task<DocumentSnapshot> personTask=done(person);when(profile.get(Source.DEFAULT)).thenReturn(personTask);
+  SnapshotMetadata metadata=mock(SnapshotMetadata.class);when(f.parent.getMetadata()).thenReturn(metadata);when(f.chunks.getMetadata()).thenReturn(metadata);
+  Task<DocumentSnapshot> rootTask=done(f.parent);Task<QuerySnapshot> chunkTask=done(f.chunks);
+  when(f.root.get(Source.SERVER)).thenAnswer(inv->{order.add("root Ledger");return rootTask;});when(f.root.collection("chunks").limit(400).get(Source.SERVER)).thenAnswer(inv->{order.add("chunks Ledger");return chunkTask;});
+  DocumentReference bills=f.db.collection("users").document("synthetic-uid").collection("tables").document("Bills");
+  when(bills.get(Source.SERVER)).thenAnswer(inv->{order.add("root Bills");return rootTask;});when(bills.collection("chunks").limit(400).get(Source.SERVER)).thenAnswer(inv->{order.add("chunks Bills");return chunkTask;});
+ }
+ static JSONObject read(Fixture f,JSONObject known)throws Exception{return new FirebaseRecordStore(f.auth,f.db).execute("read",new JSONObject().put("tables",new JSONArray().put("Ledger").put("Bills")).put("server",true).put("knownRevisions",known).toString());}
+ @Test public void changedTableReadsStartTogetherAndVerifyBothRoots()throws Exception{
+  try(Fixture f=new Fixture(rows(41))){List<String> order=new ArrayList<>();prepareRead(f,order);JSONObject result=read(f,new JSONObject());assertEquals(Arrays.asList("root Ledger","root Bills","chunks Ledger","chunks Bills","root Ledger","root Bills"),order);assertEquals(41,result.getJSONArray("tables").getJSONObject(0).getJSONArray("rows").length());assertEquals(41,result.getJSONArray("tables").getJSONObject(1).getJSONArray("rows").length());assertTrue(f.writes.isEmpty());assertFalse(result.getBoolean("fromCache"));}
+ }
+ @Test public void unchangedRootsSkipAllFragmentAndVerificationReads()throws Exception{
+  try(Fixture f=new Fixture(rows(41))){List<String> order=new ArrayList<>();prepareRead(f,order);JSONObject result=read(f,new JSONObject().put("Ledger",7).put("Bills",7));assertEquals(Arrays.asList("root Ledger","root Bills"),order);assertTrue(result.getJSONArray("tables").getJSONObject(0).getBoolean("unchanged"));assertTrue(result.getJSONArray("tables").getJSONObject(1).getBoolean("unchanged"));}
+ }
+ @Test public void changedRootOrMissingFragmentRejectsWholeRead()throws Exception{
+  try(Fixture f=new Fixture(rows(41))){prepareRead(f,new ArrayList<>());DocumentSnapshot changed=mock(DocumentSnapshot.class);when(changed.exists()).thenReturn(true);when(changed.getLong("revision")).thenReturn(8L);SnapshotMetadata meta=mock(SnapshotMetadata.class);when(changed.getMetadata()).thenReturn(meta);Task<DocumentSnapshot> originalTask=done(f.parent),changedTask=done(changed);when(f.root.get(Source.SERVER)).thenReturn(originalTask,changedTask);try{read(f,new JSONObject());fail("Expected changed-root failure");}catch(IllegalStateException e){assertTrue(e.getMessage().contains("changed while loading"));}assertTrue(f.writes.isEmpty());}
+  try(Fixture f=new Fixture(rows(41))){prepareRead(f,new ArrayList<>());when(f.chunks.getDocuments()).thenReturn(Collections.emptyList());try{read(f,new JSONObject());fail("Expected missing fragment");}catch(IllegalStateException e){assertTrue(e.getMessage().contains("fragment is missing"));}assertTrue(f.writes.isEmpty());}
+ }
+ @Test public void accountChangeAndBlockedProfileStillRejectReads()throws Exception{
+  try(Fixture f=new Fixture(rows(21))){prepareRead(f,new ArrayList<>());when(f.auth.getCurrentUser()).thenReturn(f.user,null);try{read(f,new JSONObject());fail("Expected account rejection");}catch(IllegalStateException e){assertTrue(e.getMessage().contains("account changed"));}}
+  try(Fixture f=new Fixture(rows(21))){prepareRead(f,new ArrayList<>());DocumentSnapshot person=mock(DocumentSnapshot.class);when(person.exists()).thenReturn(true);when(person.getBoolean("enabled")).thenReturn(false);Task<DocumentSnapshot> personTask=done(person);when(f.db.collection("users").document("synthetic-uid").get(Source.DEFAULT)).thenReturn(personTask);try{read(f,new JSONObject());fail("Expected blocked profile");}catch(IllegalStateException e){assertTrue(e.getMessage().contains("blocked"));}}
+ }
+
+ @Test public void mixedChangedAndUnchangedTablesOnlyFetchChangedFragments()throws Exception{
+  try(Fixture f=new Fixture(rows(21))){List<String> order=new ArrayList<>();prepareRead(f,order);JSONObject result=read(f,new JSONObject().put("Bills",7));assertEquals(Arrays.asList("root Ledger","root Bills","chunks Ledger","root Ledger"),order);assertEquals(21,result.getJSONArray("tables").getJSONObject(0).getJSONArray("rows").length());assertTrue(result.getJSONArray("tables").getJSONObject(1).getBoolean("unchanged"));}
+ }
+ @Test public void networkFailureAndInvalidFragmentCountRejectWithoutWrites()throws Exception{
+  try(Fixture f=new Fixture(rows(21))){prepareRead(f,new ArrayList<>());when(f.root.collection("chunks").limit(400).get(Source.SERVER)).thenThrow(new IllegalStateException("Synthetic network failure"));try{read(f,new JSONObject());fail("Expected failed download");}catch(IllegalStateException e){assertTrue(e.getMessage().contains("network"));}assertTrue(f.writes.isEmpty());}
+  try(Fixture f=new Fixture(rows(21))){prepareRead(f,new ArrayList<>());when(f.parent.getLong("chunkCount")).thenReturn(401L);try{read(f,new JSONObject());fail("Expected bounded fragments");}catch(IllegalStateException e){assertTrue(e.getMessage().contains("fragment count"));}assertTrue(f.writes.isEmpty());}
+ }
+ @Test public void cachedVerificationIsReportedAsCachedData()throws Exception{
+  try(Fixture f=new Fixture(rows(21))){prepareRead(f,new ArrayList<>());SnapshotMetadata meta=mock(SnapshotMetadata.class);when(meta.isFromCache()).thenReturn(true);when(f.chunks.getMetadata()).thenReturn(meta);assertTrue(read(f,new JSONObject()).getBoolean("fromCache"));}
+ }
+
 }
