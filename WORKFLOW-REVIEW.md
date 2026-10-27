@@ -30,4 +30,4 @@ Automated coverage does not prove every possible real-device case. Actual biomet
 
 Logs: ignored `tmp/ledger-filter/final-regression/`, `native-tests.log`, `image-cache-tests.log` and `activity-rules-emulator.log` in `tmp/ledger-filter/`.
 
-The filter fix is source-only after 4.81; no new APK build, signing, upload, installation, release, API deployment or live data change occurred. The installed 4.81 retains the bug until a newly authorized APK includes this fix.
+At review completion the filter correction was source-only after 4.81. The user subsequently authorized 4.82/build111; it has now been built, signed, verified and uploaded. The filter regression also passed against HTML extracted from the signed APK. See RELEASE-4.82.md. Installation is still required on the phone; no app installation, production API/rules deployment or live data change was performed here.
