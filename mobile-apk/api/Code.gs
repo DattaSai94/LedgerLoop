@@ -16,7 +16,8 @@ const T = { invoiceNumber: 'D4', invoiceDate: 'F4', clientName: 'A10:C10',
 function doGet() {
   return ContentService.createTextOutput(JSON.stringify({
     ok: true,
-    service: 'LedgerLoop Mobile API'
+    service: 'LedgerLoop Mobile API',
+    statementPhotoLinksVersion: 1
   })).setMimeType(ContentService.MimeType.JSON);
 }
 

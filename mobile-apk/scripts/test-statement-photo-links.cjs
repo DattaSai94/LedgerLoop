@@ -1,5 +1,5 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict'),test=require('node:test');
-const source=fs.readFileSync(require('node:path').resolve(__dirname,'../api/Code.gs'),'utf8');
+const source=fs.readFileSync(process.env.LEDGERLOOP_API_SOURCE||require('node:path').resolve(__dirname,'../api/Code.gs'),'utf8');
 function fixture(){
  const iterator=values=>{const pending=[...values];return {hasNext:()=>pending.length>0,next:()=>pending.shift()};};
  let created=0,failShare=false,version=1;const copies=[];const root={getId:()=> 'TENANT'};const shared={getFilesByName:name=>iterator(copies.filter(file=>file.name===name))};

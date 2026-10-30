@@ -4,7 +4,7 @@ This is the API-only Apps Script source for the Android app. Its GET handler ret
 
 The dedicated Google Cloud project is Account Management Mobile API, project ID singular-server-510919-j6. It was created without enabling a billing account or starting the free trial.
 
-The separate Apps Script project has Script ID 1DbumftbEOnjxlJITRoxRHc2eOEQI-A7tA7gcb2WjQYVXnByxS0QjdrYd. Its active API deployment is Version 40 and repairs prior Bill of Supply PDFs as they are viewed or downloaded, while drawing a continuous vertical item grid. The script properties are MOBILE_WEB_CLIENT_ID and MOBILE_ALLOWED_EMAIL.
+The separate Apps Script project has Script ID 1DbumftbEOnjxlJITRoxRHc2eOEQI-A7tA7gcb2WjQYVXnByxS0QjdrYd. Its active API deployment is Version 48 (30 October 2026). It adds verified, separately shared statement-photo copies to the preserved version47 base. Backup rotation and other newer source-only API changes remain undeployed; see deployment-records/apps-script-v48/README.md. Prior Bill of Supply PDF repair and layout behavior is retained. The script properties are MOBILE_WEB_CLIENT_ID and MOBILE_ALLOWED_EMAIL.
 
 OAuth is configured in testing mode for dattusamudrala@gmail.com. The Web client ID used as the ID-token audience is 674609073282-tk3smdgl6cei2m9l2kkbo2guvute0bda.apps.googleusercontent.com. The Android client ID is 674609073282-deqm6p91pri2sogt6h3nkglkvtqosuui.apps.googleusercontent.com, registered for package com.svstraders.mobileinvoice and the workspace debug SHA-1 below. No OAuth client secret is used by or included in the Android app.
 

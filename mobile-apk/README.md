@@ -9,7 +9,7 @@ The launcher name is LedgerLoop. The package is com.svstraders.mobileinvoice. OA
 - The Android and Web OAuth clients have been created in Cloud project singular-server-510919-j6.
 - The Web client ID is configured in app/src/main/res/values/strings.xml.
 - The token-verified API source is in api/Code.gs.
-- The standalone Apps Script API is deployed as Version 42, including backup listing, restore preview, and non-destructive restore.
+- The standalone Apps Script API is deployed as Version48 (30 October2026), preserving backup listing/restore behavior and adding statement-photo sharing. Other newer API source changes remain undeployed; see deployment-records/apps-script-v48/README.md.
 Private operational/business details omitted from source recovery notes.
 
 ## Current build

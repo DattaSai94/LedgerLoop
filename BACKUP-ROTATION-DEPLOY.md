@@ -1,6 +1,6 @@
 # Activate verified complete-backup rotation
 
-The APK stores account records in Firestore, while complete Drive spreadsheet backups run through the existing Apps Script API. The new rotation code is in `mobile-apk/api/Code.gs`, mirrored to `outputs/Code.gs`. It is not live until that API is updated. There is no authenticated Apps Script deployment session in this cloud workspace.
+The APK stores account records in Firestore, while complete Drive spreadsheet backups run through the existing Apps Script API. The new rotation code is in `mobile-apk/api/Code.gs`, mirrored to `outputs/Code.gs`. It is not live until that API is updated. The original owner signed in for the30October2026 statement-photo update (server version48). Backup rotation remains undeployed. Check the current session before a separately authorized update; see deployment-records/apps-script-v48/README.md.
 
 Use the original deployment account and existing script ID `1DbumftbEOnjxlJITRoxRHc2eOEQI-A7tA7gcb2WjQYVXnByxS0QjdrYd`. Preserve the existing deployment ID/URL in `mobile-apk/gradle.properties`, script properties, authentication allowlist and sharing settings.
 

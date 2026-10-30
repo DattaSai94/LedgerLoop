@@ -1,0 +1,12 @@
+{
+  "scriptId": "1DbumftbEOnjxlJITRoxRHc2eOEQI-A7tA7gcb2WjQYVXnByxS0QjdrYd",
+  "existingDeploymentId": "AKfycbwkzwqFLNMCPcwVLlDhYxNcoPVgZhTKLkWfiICHRpbHnVdlHT3sgoWimByv2mKeTsy-_w",
+  "previousVersion": 47,
+  "backupCodeSha256": "2d2f52866e288c3f8a788213ba133f5f8ccac123f21a2abdbee71a476e9c0a8c",
+  "deployCodeSha256": "38c303e572e0a6fdd8ee408f19406eb9a321c46d615142a5bf2e7d31d85be9bd",
+  "manifestUnchanged": true,
+  "version": 48,
+  "healthVerifiedAt": "2026-10-30T05:57:56.854208+00:00",
+  "healthMarker": 1,
+  "unauthenticatedSharingRejected": true
+}

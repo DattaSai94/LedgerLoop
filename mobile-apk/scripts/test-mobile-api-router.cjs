@@ -105,7 +105,7 @@ test('API GET health check returns JSON without requiring an Index.html file', (
   const api = createApi();
   const response = api.doGet();
   assert.equal(response.mimeType, 'application/json');
-  assert.deepEqual(JSON.parse(response.text), { ok: true, service: 'LedgerLoop Mobile API' });
+  assert.deepEqual(JSON.parse(response.text), { ok: true, service: 'LedgerLoop Mobile API', statementPhotoLinksVersion: 1 });
 });
 
 test('deleting a ledger party with history hides it and preserves all entries', () => {
