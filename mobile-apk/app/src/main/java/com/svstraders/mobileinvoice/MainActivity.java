@@ -220,7 +220,13 @@ public final class MainActivity extends Activity {
                 String path = uri.getPath() == null ? "" : uri.getPath();
                 if ("https".equalsIgnoreCase(uri.getScheme()) && ASSET_HOST.equals(host)
                         && path.startsWith("/assets/")) return false;
-                if ("https".equalsIgnoreCase(uri.getScheme()) && !host.isEmpty()) openExternal(uri);
+                if ("sms".equalsIgnoreCase(uri.getScheme()) || "smsto".equalsIgnoreCase(uri.getScheme())) {
+                    try { startActivity(new Intent(Intent.ACTION_SENDTO, uri)); }
+                    catch (Exception noHandler) { Toast.makeText(MainActivity.this, "No SMS app is available.", Toast.LENGTH_LONG).show(); }
+                } else if ("tel".equalsIgnoreCase(uri.getScheme())) {
+                    try { startActivity(new Intent(Intent.ACTION_DIAL, uri)); }
+                    catch (Exception noHandler) { Toast.makeText(MainActivity.this, "No phone app is available.", Toast.LENGTH_LONG).show(); }
+                } else if ("https".equalsIgnoreCase(uri.getScheme()) && !host.isEmpty()) openExternal(uri);
                 return true;
             }
 
@@ -526,6 +532,18 @@ public final class MainActivity extends Activity {
         @JavascriptInterface
         public void sharePdfBase64(String base64, String name) {
             runOnUiThread(() -> sharePdf(base64, name));
+        }
+
+        @JavascriptInterface
+        public void composeSms(String phone, String message) {
+            if (phone == null || !phone.matches("[0-9]{7,15}") || message == null || message.length() > 12000) return;
+            runOnUiThread(() -> {
+                try {
+                    Intent intent = new Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:+" + phone));
+                    intent.putExtra("sms_body", message);
+                    startActivity(intent);
+                } catch (Exception noHandler) { Toast.makeText(MainActivity.this, "No SMS app is available.", Toast.LENGTH_LONG).show(); }
+            });
         }
 
         @JavascriptInterface
@@ -865,6 +883,13 @@ public final class MainActivity extends Activity {
         android.graphics.pdf.PdfDocument document = new android.graphics.pdf.PdfDocument();
         try {
             JSONObject request = new JSONObject(payload);
+            if(request.optJSONArray("rows")!=null && request.optJSONObject("summary")!=null) {
+                byte[] pdf=LedgerStatementPdf.render(request);
+                String encoded=android.util.Base64.encodeToString(pdf,android.util.Base64.NO_WRAP);
+                String name=request.optString("fileName","Ledger_Statement.pdf");
+                runOnUiThread(()->{if("open".equals(request.optString("action")))openPdf(encoded,name);else sharePdf(encoded,name);});
+                return;
+            }
             JSONArray statements=request.optJSONArray("statements");
             if(statements==null)statements=new JSONArray().put(request);
             if(statements.length()<1||statements.length()>50)throw new IllegalArgumentException("Select between 1 and 50 customers.");
@@ -898,7 +923,7 @@ public final class MainActivity extends Activity {
             String name=request.optString("fileName","Ledger_Statements.pdf");
             runOnUiThread(()->sharePdf(base64,name));
         } catch(Exception error) {
-            runOnUiThread(()->Toast.makeText(this,"Could not prepare complete history: "+error.getMessage(),Toast.LENGTH_LONG).show());
+            runOnUiThread(()->Toast.makeText(this,"Could not prepare statement: "+error.getMessage(),Toast.LENGTH_LONG).show());
         } finally { document.close(); }
     }
 

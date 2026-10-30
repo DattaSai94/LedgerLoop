@@ -69,3 +69,12 @@ html[data-ui-theme=dark] body #documentTypeBanner:not(#llContrastGuard0):not(#ll
 html[data-ui-theme=dark] body :is(#generatePage,#customerPage):not(#llContrastGuard0):not(#llContrastGuard1):not(#llContrastGuard2):not(#llContrastGuard3):not(#llContrastGuard4):not(#llContrastGuard5):not(#llContrastGuard6):not(#llContrastGuard7):not(#llContrastGuard8):not(#llContrastGuard9){background:transparent!important;border:0!important}
 }
 @media screen {html body :is(.settings-section-icon,.document-type-mark) svg{width:20px;height:20px;display:block}}
+
+/* Keep the selected report period visible beside the export actions. */
+html body #ledgerPage.ledger-detail-open #ledgerStatementView .statement-control-row>.statement-period{grid-column:1/-1!important;border-bottom:1px solid var(--ll-line)!important}
+html body #ledgerPage.ledger-detail-open #ledgerStatementView.ledger-reference .statement-control-row>.statement-period>summary{white-space:normal!important;font-size:12px!important}
+html body #ledgerPage.ledger-detail-open #ledgerStatementView .statement-period #statementPeriodLabel{display:inline!important;font-size:12px!important;margin-left:6px}
+html body #ledgerPage.ledger-detail-open #ledgerStatementView #statementPeriodStatus,html body #ledgerPage.ledger-detail-open #ledgerStatementView #statementShareStatus{font-size:12px!important;line-height:1.5!important;margin:6px 14px!important;color:var(--ll-blue-ink)!important;overflow-wrap:anywhere}
+html body #ledgerPage.ledger-detail-open #ledgerStatementView #statementPeriodStatus:empty,html body #ledgerPage.ledger-detail-open #ledgerStatementView #statementShareStatus:empty{display:none!important}
+html body #ledgerPage.ledger-detail-open #ledgerStatementView #statementPeriodTotals{margin:5px 14px!important;font-size:12px!important;line-height:1.5!important;color:var(--ll-blue-ink)!important}
+html body #ledgerPage.ledger-detail-open #ledgerStatementView #statementPeriodTotals[hidden]{display:none!important}
