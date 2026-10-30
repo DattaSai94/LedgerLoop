@@ -14,8 +14,10 @@ public class LedgerStatementPdfTest {
  private void check(int count,double closing)throws Exception {
   List<String> drawn=new ArrayList<>();Canvas canvas=mock(Canvas.class);
   doAnswer(call->{drawn.add(call.getArgument(0));return null;}).when(canvas).drawText(anyString(),anyFloat(),anyFloat(),any(Paint.class));
+  Bitmap bitmap=mock(Bitmap.class);when(bitmap.getWidth()).thenReturn(300);when(bitmap.getHeight()).thenReturn(600);
   PdfDocument.Page page=mock(PdfDocument.Page.class);when(page.getCanvas()).thenReturn(canvas);
-  try(MockedStatic<Color> colors=mockStatic(Color.class);MockedStatic<Typeface> fonts=mockStatic(Typeface.class);
+  try(MockedStatic<BitmapFactory> factories=mockStatic(BitmapFactory.class);MockedStatic<android.util.Base64> base64=mockStatic(android.util.Base64.class);MockedConstruction<RectF> rectangles=mockConstruction(RectF.class);
+   MockedStatic<Color> colors=mockStatic(Color.class);MockedStatic<Typeface> fonts=mockStatic(Typeface.class);
    MockedConstruction<Paint> paints=mockConstruction(Paint.class,(paint,context)->{
     when(paint.breakText(anyString(),eq(true),anyFloat(),isNull())).thenAnswer(call->Math.min(((String)call.getArgument(0)).length(),(int)((float)call.getArgument(2)/6)));
     when(paint.measureText(anyString())).thenAnswer(call->((String)call.getArgument(0)).length()*5f);
@@ -23,11 +25,14 @@ public class LedgerStatementPdfTest {
    MockedConstruction<PdfDocument.PageInfo.Builder> builders=mockConstruction(PdfDocument.PageInfo.Builder.class,(builder,context)->when(builder.create()).thenReturn(mock(PdfDocument.PageInfo.class)));
    MockedConstruction<PdfDocument> documents=mockConstruction(PdfDocument.class,(doc,context)->when(doc.startPage(any())).thenReturn(page))) {
    JSONArray rows=new JSONArray();for(int i=0;i<count;i++)rows.put(new JSONObject().put("dateInput","2026-10-01").put("debit",50).put("credit",20).put("balance",100+i*30).put("reference","REF-"+i).put("description","PRIVATE-LONG-ITEM-DESCRIPTION"));
+   factories.when(()->BitmapFactory.decodeByteArray(any(byte[].class),eq(0),anyInt())).thenReturn(bitmap);
+   base64.when(()->android.util.Base64.decode(anyString(),anyInt())).thenReturn(new byte[]{1});
+   if(count>30)rows.getJSONObject(0).put("photos",new JSONArray().put("data:image/jpeg;base64,AQ==").put("data:image/jpeg;base64,AQ=="));
    JSONObject request=new JSONObject().put("customer","Synthetic Customer").put("period","2026-10-01 to 2026-10-31").put("rows",rows).put("summary",new JSONObject().put("openingBalance",100).put("gave",count*50).put("got",count*20).put("closingBalance",closing));
    LedgerStatementPdf.render(request);
    assertTrue(drawn.contains("Period: 01/10/2026 to 31/10/2026"));assertTrue(drawn.contains("Opening balance"));assertTrue(drawn.contains("Total you gave"));assertTrue(drawn.contains("Total you got"));assertFalse(drawn.stream().anyMatch(s->s.contains("PRIVATE-LONG")));
-   for(int i=0;i<count;i++)assertEquals(1,Collections.frequency(drawn,"Ref: REF-"+i));
-   if(count>30)assertTrue(Collections.frequency(drawn,"Date")>1);
+   for(int i=0;i<count;i++)assertEquals(1,Collections.frequency(drawn,"Invoice / Ref.: REF-"+i));
+   if(count>30){assertTrue(Collections.frequency(drawn,"Date")>1);assertTrue(drawn.contains("Bill photo 1 | Transaction 1"));assertTrue(drawn.contains("Bill photo 2 | Transaction 1"));verify(canvas,times(2)).drawBitmap(eq(bitmap),isNull(),any(RectF.class),isNull());verify(bitmap,times(2)).recycle();}
    if(count==0)assertTrue(drawn.contains("No transactions in this period."));
    assertTrue(drawn.contains(closing>0?"Closing balance — You will get":closing<0?"Closing balance — You will give":"Closing balance — Settled"));
    if(closing==336287)assertTrue(drawn.contains("3,36,287.00 Dr"));

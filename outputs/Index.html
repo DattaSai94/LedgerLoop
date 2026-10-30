@@ -926,7 +926,7 @@ if(demoLedger){const idx=entries.findIndex(x=>x.entryId===data.entryId);const ob
   document.querySelector('#overviewPeriodApply').onclick=()=>{const from=document.querySelector('#overviewFrom').value,to=document.querySelector('#overviewTo').value;if(from&&to&&from>to){document.querySelector('#overviewPeriodStatus').textContent='From date must be before or equal to To date.';return;}overviewDates={fromDate:from,toDate:to};ledgerPartiesRequest++;document.querySelector('#overviewPeriodStatus').textContent='';document.querySelector('#overviewPeriodLabel').textContent=from||to?(from||'Start')+' → '+(to||'Today'):'All dates';drawPartyList();};
   document.querySelector('#overviewPeriodClear').onclick=()=>{overviewDates={fromDate:'',toDate:''};ledgerPartiesRequest++;document.querySelector('#overviewFrom').value='';document.querySelector('#overviewTo').value='';document.querySelector('#overviewPeriodLabel').textContent='All dates';document.querySelector('#overviewPeriodStatus').textContent='';drawPartyList();};
   const overviewStyle=document.createElement('style');overviewStyle.textContent='#ledgerPage.ledger-detail-open>.ledger-overview-period{display:none!important}';document.head.appendChild(overviewStyle);
-  const periodPanel=document.createElement('details');periodPanel.className='statement-period';periodPanel.style='padding:12px 16px;background:white;border-top:1px solid #eee';periodPanel.innerHTML='<summary style="color:#0d53a7;font-weight:600;cursor:pointer">Filter by period <span id="statementPeriodLabel" style="font-size:12px;font-weight:400">All dates</span></summary><div class="grid" id="statementPeriodFields"></div><button type="button" id="statementPeriodApply">Apply dates</button><button type="button" id="statementPeriodClear">Show all dates</button><p id="statementPeriodStatus" role="status"></p>';
+  const periodPanel=document.createElement('details');periodPanel.className='statement-period';periodPanel.style='padding:12px 16px;background:white;border-top:1px solid #eee';periodPanel.innerHTML='<summary style="color:#0d53a7;font-weight:600;cursor:pointer">Filter by period <span id="statementPeriodLabel" style="font-size:12px;font-weight:400">All dates</span></summary><div class="grid" id="statementPeriodFields"></div><button type="button" id="statementPeriodApply">Apply dates</button><button type="button" id="statementPeriodClear">Show all dates</button><label class="statement-photo-option"><input id="statementIncludePhotos" type="checkbox" checked> Include bill photos in PDF</label><p id="statementPeriodStatus" role="status"></p>';
   document.querySelector('#ledgerStatementView .statement-tools').after(periodPanel);
   ['statementFrom','statementTo'].forEach(id=>document.querySelector('#statementPeriodFields').appendChild(document.querySelector('#'+id).closest('label')));
   function updatePeriodLabel(){const from=document.querySelector('#ledgerFrom').value,to=document.querySelector('#ledgerTo').value;document.querySelector('#statementPeriodLabel').textContent=from||to?(from||'Start')+' → '+(to||'Today'):'All dates';}
@@ -962,7 +962,7 @@ if(demoLedger){const idx=entries.findIndex(x=>x.entryId===data.entryId);const ob
       else result=await new Promise((resolve,reject)=>google.script.run.withSuccessHandler(resolve).withFailureHandler(reject).getLedger({customer,fromDate:from,toDate:to}));
       if(customer!==selectedParty||from!==document.querySelector('#statementFrom').value||to!==document.querySelector('#statementTo').value){say('Selection changed. Tap the action again for the current period.');return;}
       const period=(!from&&!to)?'All dates':(from||'Beginning')+' to '+(to||'No end date'),lines=fullLedgerShareLines(result,period);
-      const payload={customer,title:'Customer statement',period,action,fileName:'Ledger_Statement_'+customer+'_'+(from||'all')+'_'+(to||'all')+'.pdf',lines,rows:result.rows.map(({date,dateInput,debit,credit,balance,reference})=>({date,dateInput,debit,credit,balance,reference})),summary:result.summary,entryCount:result.rows.length};
+      const payload={customer,title:'Customer statement',period,action,fileName:'Ledger_Statement_'+customer+'_'+(from||'all')+'_'+(to||'all')+'.pdf',lines,rows:result.rows.map(({date,dateInput,debit,credit,balance,reference,paymentMode})=>({date,dateInput,debit,credit,balance,reference,paymentMode})),summary:result.summary,entryCount:result.rows.length};
       if(action==='sms'){
         const summary=result.summary,money=value=>'₹'+Number(value||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
         const text=['Hello '+customer, 'Statement: '+period,'Opening balance: '+balanceText(summary.openingBalance),'Total you gave: '+money(summary.gave),'Total you got: '+money(summary.got),'Closing balance: '+balanceText(summary.closingBalance),'LedgerLoop'].join('\n');
@@ -970,6 +970,24 @@ if(demoLedger){const idx=entries.findIndex(x=>x.entryId===data.entryId);const ob
         else window.location.href='sms:+'+statementPhone()+'?body='+encodeURIComponent(text);
         say('Opening SMS with the selected-period summary. Review it and tap Send in your SMS app.');
       }else if(window.AndroidBridge&&typeof window.AndroidBridge.shareLedgerHistoryPdf==='function'){
+        if(document.querySelector('#statementIncludePhotos')?.checked!==false){
+          for(let index=0;index<result.rows.length;index++){
+            const row=result.rows[index],urls=[...new Set([row.pictureUrl,...(row.pictureUrls||[])].filter(Boolean))];
+            payload.rows[index].photos=[];
+            for(let photoIndex=0;photoIndex<urls.length;photoIndex++){
+              say('Preparing bill photo '+(photoIndex+1)+' for transaction '+(index+1)+'…');
+              try{
+                const data=/^data:image\//.test(urls[photoIndex])?urls[photoIndex]:await new Promise((resolve,reject)=>google.script.run.withSuccessHandler(resolve).withFailureHandler(reject).getLedgerPictureData(row.entryId,photoIndex));
+                if(!/^data:image\/(jpeg|png|webp);base64,/.test(data))throw Error('Unsupported picture.');
+                const photo=new Image();photo.src=data;await photo.decode();
+                const canvas=document.createElement('canvas'),scale=Math.min(1,1400/Math.max(photo.naturalWidth,photo.naturalHeight));canvas.width=Math.max(1,Math.round(photo.naturalWidth*scale));canvas.height=Math.max(1,Math.round(photo.naturalHeight*scale));
+                const context=canvas.getContext('2d');context.fillStyle='#fff';context.fillRect(0,0,canvas.width,canvas.height);context.drawImage(photo,0,0,canvas.width,canvas.height);
+                payload.rows[index].photos.push(canvas.toDataURL('image/jpeg',0.88));
+              }catch(error){throw Error('Could not include a bill photo. Retry, or uncheck Include bill photos in PDF to send the statement without photos. '+(error.message||''));}
+            }
+          }
+        }
+        if(customer!==selectedParty||from!==document.querySelector('#statementFrom').value||to!==document.querySelector('#statementTo').value){say('Selection changed. Tap the action again for the current period.');return;}
         window.AndroidBridge.shareLedgerHistoryPdf(JSON.stringify(payload));say(action==='open'?'Opening statement PDF for '+period+'.':'Opening share options. Choose WhatsApp, then the contact and Send. PDF: '+period+' · '+result.rows.length+' transactions.');
       }else throw Error('PDF sharing is available in the Android app. Use Export Excel here.');
     }catch(error){if(error.name!=='AbortError')say('Could not prepare statement: '+(error.message||error));}
@@ -4913,6 +4931,8 @@ html body #ledgerPage.ledger-detail-open #ledgerStatementView #statementPeriodSt
 html body #ledgerPage.ledger-detail-open #ledgerStatementView #statementPeriodStatus:empty,html body #ledgerPage.ledger-detail-open #ledgerStatementView #statementShareStatus:empty{display:none!important}
 html body #ledgerPage.ledger-detail-open #ledgerStatementView #statementPeriodTotals{margin:5px 14px!important;font-size:12px!important;line-height:1.5!important;color:var(--ll-blue-ink)!important}
 html body #ledgerPage.ledger-detail-open #ledgerStatementView #statementPeriodTotals[hidden]{display:none!important}
+html body #ledgerPage.ledger-detail-open #ledgerStatementView .statement-photo-option{display:flex!important;align-items:center!important;gap:8px!important;margin:8px 0!important;font-size:12px!important}
+html body #ledgerPage.ledger-detail-open #ledgerStatementView .statement-photo-option input{width:18px!important;min-height:18px!important;height:18px!important;margin:0!important;padding:0!important;flex:none!important}
 </style>
 </body>
 </html>
