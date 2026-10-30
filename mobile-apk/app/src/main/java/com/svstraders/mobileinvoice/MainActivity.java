@@ -147,6 +147,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(getApplicationContext());
         WindowCompat.setDecorFitsSystemWindows(getWindow(), true);
         getWindow().setStatusBarColor(0xFFF4F7FB);
         getWindow().setNavigationBarColor(0xFFF4F7FB);
@@ -887,7 +888,7 @@ public final class MainActivity extends Activity {
                 byte[] pdf=LedgerStatementPdf.render(request);
                 String encoded=android.util.Base64.encodeToString(pdf,android.util.Base64.NO_WRAP);
                 String name=request.optString("fileName","Ledger_Statement.pdf");
-                runOnUiThread(()->{if("open".equals(request.optString("action")))openPdf(encoded,name);else sharePdf(encoded,name);});
+                runOnUiThread(()->{if("save".equals(request.optString("action")))savePdf(encoded,name);else if("open".equals(request.optString("action")))openPdf(encoded,name);else sharePdf(encoded,name);});
                 return;
             }
             JSONArray statements=request.optJSONArray("statements");

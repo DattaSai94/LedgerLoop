@@ -1,10 +1,6 @@
 package com.svstraders.mobileinvoice;
 
 import android.graphics.Canvas;
-import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
-import android.graphics.RectF;
-import android.util.Base64;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Typeface;
@@ -13,6 +9,8 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
 import java.util.Locale;
+import java.util.ArrayList;
+import java.util.List;
 
 /** Fixed export typography: independent of app font, size and theme preferences. */
 final class LedgerStatementPdf {
@@ -23,6 +21,7 @@ final class LedgerStatementPdf {
     private PdfDocument.Page page;
     private int pageNumber;
     private float y;
+    private final List<PdfPhotoLinks.Link> photoLinks = new ArrayList<>();
     private static final int BLUE=Color.rgb(23,57,87), RED=Color.rgb(176,38,62), GREEN=Color.rgb(0,116,83);
 
     private LedgerStatementPdf(JSONObject statement) { this.statement=statement; }
@@ -51,8 +50,7 @@ final class LedgerStatementPdf {
     private String displayPeriod() {
         return statement.optString("period","All dates").replaceAll("(\\d{4})-(\\d{2})-(\\d{2})","$3/$2/$1");
     }
-    private void newPage() { newPage(true); }
-    private void newPage(boolean table) {
+    private void newPage() {
         if(page!=null)document.finishPage(page);
         page=document.startPage(new PdfDocument.PageInfo.Builder(595,842,++pageNumber).create());canvas=page.getCanvas();
         text("LedgerLoop | Customer statement",36,38,BLUE,15,true,false);
@@ -62,11 +60,9 @@ final class LedgerStatementPdf {
         if(count<customer.length())text(customer.substring(count),36,76,BLUE,12,true,false);
         text("Period: "+displayPeriod(),36,94,Color.DKGRAY,10,false,false);
         text("Amounts in INR | Dr: customer owes you | Cr: you owe customer",36,111,Color.DKGRAY,8,false,false);
-        if(table){
         ink.setColor(Color.rgb(235,241,248));canvas.drawRect(36,124,559,148,ink);
-        text("Date",42,140,BLUE,10,true,false);text("You gave",265,140,RED,10,true,true);
-        text("You got",387,140,GREEN,10,true,true);text("Balance",553,140,BLUE,10,true,true);
-        }
+        text("Date",42,140,BLUE,10,true,false);text("Details",112,140,BLUE,10,true,false);text("You gave",325,140,RED,10,true,true);
+        text("You got",430,140,GREEN,10,true,true);text("Balance",553,140,BLUE,10,true,true);
         text("LedgerLoop | "+displayPeriod(),36,817,Color.DKGRAY,8,false,false);
         text("Page "+pageNumber,559,817,Color.DKGRAY,8,false,true);y=170;
     }
@@ -77,16 +73,25 @@ final class LedgerStatementPdf {
         text("Opening balance",42,y,BLUE,10,true,false);text(balance(summary.optDouble("openingBalance",0)),553,y,BLUE,10,true,true);y+=17;rule(y);y+=19;
         if(rows.length()==0){text("No transactions in this period.",42,y,Color.DKGRAY,10,false,false);y+=26;}
         for(int i=0;i<rows.length();i++) {
-            JSONObject row=rows.getJSONObject(i);String reference=row.optString("reference","");float height=reference.isEmpty()?30:43;JSONArray attachments=row.optJSONArray("photos");ensure(height+(attachments!=null&&attachments.length()>0?14:0));
-            text(date(row.optString("dateInput",row.optString("date",""))),42,y,Color.DKGRAY,10,false,false);
+            JSONObject row=rows.getJSONObject(i);String reference=row.optString("reference","");
+            JSONArray originals=row.optJSONArray("photoLinks");int photoCount=originals==null?0:originals.length();
+            float height=photoCount>0?32+photoCount*13:30;ensure(height);
+            ink.setColor(Color.rgb(253,245,247));canvas.drawRect(218,y-15,332,y+height-11,ink);
+            ink.setColor(Color.rgb(241,249,245));canvas.drawRect(332,y-15,437,y+height-11,ink);
+            text(date(row.optString("dateInput",row.optString("date",""))),42,y,Color.DKGRAY,9,false,false);
             double gave=row.optDouble("debit",0),got=row.optDouble("credit",0),bal=row.optDouble("balance",0);
-            text(gave==0?"—":money(gave),265,y,RED,10,true,true);text(got==0?"—":money(got),387,y,GREEN,10,true,true);
+            text(gave==0?"—":money(gave),325,y,RED,10,true,true);text(got==0?"—":money(got),430,y,GREEN,10,true,true);
             text(balance(bal),553,y,bal<0?GREEN:bal>0?RED:BLUE,10,false,true);
-            if(!reference.isEmpty()) {
-                ink.setTextSize(8);String label=("Bill".equalsIgnoreCase(row.optString("paymentMode"))?"Invoice / Bill No.: ":"Invoice / Ref.: ")+reference;int count=ink.breakText(label,true,510,null);
-                text(label.substring(0,count)+(count<label.length()?"…":""),42,y+14,Color.DKGRAY,8,false,false);
+            if(!reference.isEmpty()){
+                ink.setTextSize(8);String label=("Bill".equalsIgnoreCase(row.optString("paymentMode"))?"Bill No. ":"Ref. ")+reference;
+                int count=ink.breakText(label,true,100,null);text(label.substring(0,count)+(count<label.length()?"…":""),112,y,Color.DKGRAY,8,false,false);
             }
-            JSONArray photos=row.optJSONArray("photos");if(photos!=null&&photos.length()>0){text("Bill photos: "+photos.length()+" (attached after totals)",42,y+(reference.isEmpty()?14:27),Color.DKGRAY,8,false,false);height+=14;}
+            for(int photoIndex=0;photoIndex<photoCount;photoIndex++){
+                String original=originals.optString(photoIndex,"");if(!PdfPhotoLinks.allowed(original))continue;
+                float baseline=y+14+photoIndex*13;
+                text("View photo"+(photoCount>1?" "+(photoIndex+1):""),112,baseline,BLUE,8,true,false);
+                photoLinks.add(new PdfPhotoLinks.Link(pageNumber-1,109,842-baseline-3,100,13,original));
+            }
             y+=height;rule(y-11);
         }
         ensure(135);y+=7;
@@ -97,21 +102,6 @@ final class LedgerStatementPdf {
         text(closing>0?"Closing balance — You will get":closing<0?"Closing balance — You will give":"Closing balance — Settled",42,y+8,BLUE,11,true,false);
         text(balance(closing),553,y+8,closing<0?GREEN:closing>0?RED:BLUE,12,true,true);y+=46;
         text(rows.length()+" transactions | Opening + You gave − You got = Closing balance",42,y,Color.DKGRAY,8,false,false);
-        for(int index=0;index<rows.length();index++){
-            JSONObject row=rows.getJSONObject(index);JSONArray photos=row.optJSONArray("photos");if(photos==null)continue;
-            for(int photoIndex=0;photoIndex<photos.length();photoIndex++){
-                String data=photos.getString(photoIndex);if(!data.startsWith("data:image/jpeg;base64,"))throw new IllegalArgumentException("Unsupported statement picture.");
-                byte[] bytes=Base64.decode(data.substring(data.indexOf(',')+1),Base64.DEFAULT);
-                Bitmap bitmap=BitmapFactory.decodeByteArray(bytes,0,bytes.length);if(bitmap==null)throw new IllegalArgumentException("Could not read bill photo.");
-                try{
-                    newPage(false);text("Bill photo "+(photoIndex+1)+" | Transaction "+(index+1),36,139,BLUE,11,true,false);
-                    String caption=date(row.optString("dateInput",row.optString("date","")))+" | Invoice / Ref.: "+row.optString("reference","—");
-                    ink.setTextSize(9);int count=ink.breakText(caption,true,523,null);text(caption.substring(0,count),36,157,Color.DKGRAY,9,false,false);
-                    float scale=Math.min(523f/bitmap.getWidth(),610f/bitmap.getHeight());float width=bitmap.getWidth()*scale,height=bitmap.getHeight()*scale;
-                    canvas.drawBitmap(bitmap,null,new RectF(36+(523-width)/2,174,36+(523+width)/2,174+height),null);
-                }finally{bitmap.recycle();}
-            }
-        }
-        document.finishPage(page);page=null;ByteArrayOutputStream output=new ByteArrayOutputStream();document.writeTo(output);return output.toByteArray();
+        document.finishPage(page);page=null;ByteArrayOutputStream output=new ByteArrayOutputStream();document.writeTo(output);return PdfPhotoLinks.add(output.toByteArray(),photoLinks);
     }
 }

@@ -183,3 +183,12 @@ test('Financial writes remain ordered and a queued save cannot run ahead of ackn
  const second=h.call('saveLedgerEntry',{customer:'Synthetic Customer',kind:'got',amount:1,date:'2026-10-27'});await tick();assert.equal(h.calls.filter(c=>c.method==='commit').length,1);assert.equal(h.state.Ledger.length,1);
  release();assert.equal((await first).currentBalance,4);assert.equal((await second).currentBalance,3);assert.equal(h.state.Ledger.length,3);
 });
+
+test('Statement photo sharing resolves only the requested active account transaction pictures',async()=>{
+ const h=harness({prepareStatementPhotoLinks:args=>({urls:args[0].map(()=> 'https://drive.google.com/file/d/SHARED_COPY/view')})});seedParty(h);
+ const saved=await h.call('saveLedgerEntry',{customer:'Synthetic Customer',kind:'gave',amount:4,date:'2026-10-27'});
+ h.externalUpdate('Ledger',rows=>{rows[1][9]='https://drive.google.com/file/d/OWN_ORIGINAL/view';});const row=h.state.Ledger[1];
+ h.c.refreshFirestoreData();const shared=await h.call('prepareLedgerPhotoLinks',row[0]);assert.equal(shared.urls[0],'https://drive.google.com/file/d/SHARED_COPY/view');
+ assert.equal(JSON.stringify(h.calls.find(c=>c.method==='prepareStatementPhotoLinks').args),JSON.stringify([[row[9]]]));
+ await assert.rejects(h.call('prepareLedgerPhotoLinks','FOREIGN-ID'),/Transaction not found/);
+});

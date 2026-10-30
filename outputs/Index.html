@@ -926,7 +926,7 @@ if(demoLedger){const idx=entries.findIndex(x=>x.entryId===data.entryId);const ob
   document.querySelector('#overviewPeriodApply').onclick=()=>{const from=document.querySelector('#overviewFrom').value,to=document.querySelector('#overviewTo').value;if(from&&to&&from>to){document.querySelector('#overviewPeriodStatus').textContent='From date must be before or equal to To date.';return;}overviewDates={fromDate:from,toDate:to};ledgerPartiesRequest++;document.querySelector('#overviewPeriodStatus').textContent='';document.querySelector('#overviewPeriodLabel').textContent=from||to?(from||'Start')+' → '+(to||'Today'):'All dates';drawPartyList();};
   document.querySelector('#overviewPeriodClear').onclick=()=>{overviewDates={fromDate:'',toDate:''};ledgerPartiesRequest++;document.querySelector('#overviewFrom').value='';document.querySelector('#overviewTo').value='';document.querySelector('#overviewPeriodLabel').textContent='All dates';document.querySelector('#overviewPeriodStatus').textContent='';drawPartyList();};
   const overviewStyle=document.createElement('style');overviewStyle.textContent='#ledgerPage.ledger-detail-open>.ledger-overview-period{display:none!important}';document.head.appendChild(overviewStyle);
-  const periodPanel=document.createElement('details');periodPanel.className='statement-period';periodPanel.style='padding:12px 16px;background:white;border-top:1px solid #eee';periodPanel.innerHTML='<summary style="color:#0d53a7;font-weight:600;cursor:pointer">Filter by period <span id="statementPeriodLabel" style="font-size:12px;font-weight:400">All dates</span></summary><div class="grid" id="statementPeriodFields"></div><button type="button" id="statementPeriodApply">Apply dates</button><button type="button" id="statementPeriodClear">Show all dates</button><label class="statement-photo-option"><input id="statementIncludePhotos" type="checkbox" checked> Include bill photos in PDF</label><p id="statementPeriodStatus" role="status"></p>';
+  const periodPanel=document.createElement('details');periodPanel.className='statement-period';periodPanel.style='padding:12px 16px;background:white;border-top:1px solid #eee';periodPanel.innerHTML='<summary style="color:#0d53a7;font-weight:600;cursor:pointer">Filter by period <span id="statementPeriodLabel" style="font-size:12px;font-weight:400">All dates</span></summary><div class="grid" id="statementPeriodFields"></div><button type="button" id="statementPeriodApply">Apply dates</button><button type="button" id="statementPeriodClear">Show all dates</button><label class="statement-photo-option"><input id="statementIncludePhotos" type="checkbox" checked> Include photo links in PDF</label><small>Anyone with a shared photo link can view its copy. Originals stay private.</small><p id="statementPeriodStatus" role="status"></p>';
   document.querySelector('#ledgerStatementView .statement-tools').after(periodPanel);
   ['statementFrom','statementTo'].forEach(id=>document.querySelector('#statementPeriodFields').appendChild(document.querySelector('#'+id).closest('label')));
   function updatePeriodLabel(){const from=document.querySelector('#ledgerFrom').value,to=document.querySelector('#ledgerTo').value;document.querySelector('#statementPeriodLabel').textContent=from||to?(from||'Start')+' → '+(to||'Today'):'All dates';}
@@ -951,16 +951,17 @@ if(demoLedger){const idx=entries.findIndex(x=>x.entryId===data.entryId);const ob
   async function shareFilteredStatementPdf(action='share'){
     if(typeof action!=='string')action='share';
     const customer=selectedParty,from=document.querySelector('#statementFrom').value,to=document.querySelector('#statementTo').value;
+    const exportingFromReport=!!document.querySelector('#ledgerReportDialog')?.open;const selectionCurrent=()=>customer===selectedParty&&from===document.querySelector('#statementFrom').value&&to===document.querySelector('#statementTo').value&&(!exportingFromReport||(document.querySelector('#ledgerReportDialog')?.open&&from===document.querySelector('#ledgerReportFrom').value&&to===document.querySelector('#ledgerReportTo').value));
     let status=document.querySelector('#statementShareStatus');if(!status){status=document.createElement('p');status.id='statementShareStatus';status.setAttribute('role','status');document.querySelector('.statement-tools').after(status);}
-    const legacyStatus=document.querySelector('#ledgerStatus');const say=text=>{status.textContent=text;legacyStatus.textContent=text;};
+    const legacyStatus=document.querySelector('#ledgerStatus');const say=text=>{status.textContent=text;legacyStatus.textContent=text;const reportStatus=document.querySelector('#ledgerReportStatus');if(document.querySelector('#ledgerReportDialog')?.open&&reportStatus)reportStatus.textContent=text;};
     if(!customer)return;if(from&&to&&from>to){say('From date must be before or equal to To date.');return;}
-    const buttons=['statementReport','statementShareWhatsApp','statementShare','statementSms'].map(id=>document.querySelector('#'+id)).filter(Boolean);
+    const buttons=['statementReport','statementShareWhatsApp','statementShare','statementSms','ledgerReportDownload','ledgerReportShare'].map(id=>document.querySelector('#'+id)).filter(Boolean);
     if(buttons.some(button=>button.getAttribute('aria-busy')==='true'))return;
     buttons.forEach(button=>{button.disabled=true;button.setAttribute('aria-busy','true');});say('Preparing selected-period statement…');
     try{
       let result;if(demoLedger){loadBook();result=currentLedgerResult;if(!result)throw Error('Load the statement first.');}
       else result=await new Promise((resolve,reject)=>google.script.run.withSuccessHandler(resolve).withFailureHandler(reject).getLedger({customer,fromDate:from,toDate:to}));
-      if(customer!==selectedParty||from!==document.querySelector('#statementFrom').value||to!==document.querySelector('#statementTo').value){say('Selection changed. Tap the action again for the current period.');return;}
+      if(!selectionCurrent()){say('Selection changed. Tap the action again for the current period.');return;}
       const period=(!from&&!to)?'All dates':(from||'Beginning')+' to '+(to||'No end date'),lines=fullLedgerShareLines(result,period);
       const payload={customer,title:'Customer statement',period,action,fileName:'Ledger_Statement_'+customer+'_'+(from||'all')+'_'+(to||'all')+'.pdf',lines,rows:result.rows.map(({date,dateInput,debit,credit,balance,reference,paymentMode})=>({date,dateInput,debit,credit,balance,reference,paymentMode})),summary:result.summary,entryCount:result.rows.length};
       if(action==='sms'){
@@ -972,28 +973,59 @@ if(demoLedger){const idx=entries.findIndex(x=>x.entryId===data.entryId);const ob
       }else if(window.AndroidBridge&&typeof window.AndroidBridge.shareLedgerHistoryPdf==='function'){
         if(document.querySelector('#statementIncludePhotos')?.checked!==false){
           for(let index=0;index<result.rows.length;index++){
-            const row=result.rows[index],urls=[...new Set([row.pictureUrl,...(row.pictureUrls||[])].filter(Boolean))];
-            payload.rows[index].photos=[];
-            for(let photoIndex=0;photoIndex<urls.length;photoIndex++){
-              say('Preparing bill photo '+(photoIndex+1)+' for transaction '+(index+1)+'…');
-              try{
-                const data=/^data:image\//.test(urls[photoIndex])?urls[photoIndex]:await new Promise((resolve,reject)=>google.script.run.withSuccessHandler(resolve).withFailureHandler(reject).getLedgerPictureData(row.entryId,photoIndex));
-                if(!/^data:image\/(jpeg|png|webp);base64,/.test(data))throw Error('Unsupported picture.');
-                const photo=new Image();photo.src=data;await photo.decode();
-                const canvas=document.createElement('canvas'),scale=Math.min(1,1400/Math.max(photo.naturalWidth,photo.naturalHeight));canvas.width=Math.max(1,Math.round(photo.naturalWidth*scale));canvas.height=Math.max(1,Math.round(photo.naturalHeight*scale));
-                const context=canvas.getContext('2d');context.fillStyle='#fff';context.fillRect(0,0,canvas.width,canvas.height);context.drawImage(photo,0,0,canvas.width,canvas.height);
-                payload.rows[index].photos.push(canvas.toDataURL('image/jpeg',0.88));
-              }catch(error){throw Error('Could not include a bill photo. Retry, or uncheck Include bill photos in PDF to send the statement without photos. '+(error.message||''));}
-            }
+            const row=result.rows[index];if(!row.pictureUrl&&!row.pictureUrls?.length)continue;
+            say('Preparing viewable photo links for transaction '+(index+1)+'…');
+            try{const shared=await new Promise((resolve,reject)=>google.script.run.withSuccessHandler(resolve).withFailureHandler(reject).prepareLedgerPhotoLinks(row.entryId));if(!shared?.urls?.length)throw Error('Photo link not returned.');payload.rows[index].photoLinks=shared.urls;}
+            catch(error){throw Error('Could not prepare photo links. Retry, or turn off Include photo links in PDF. '+(error.message||error));}
           }
         }
-        if(customer!==selectedParty||from!==document.querySelector('#statementFrom').value||to!==document.querySelector('#statementTo').value){say('Selection changed. Tap the action again for the current period.');return;}
-        window.AndroidBridge.shareLedgerHistoryPdf(JSON.stringify(payload));say(action==='open'?'Opening statement PDF for '+period+'.':'Opening share options. Choose WhatsApp, then the contact and Send. PDF: '+period+' · '+result.rows.length+' transactions.');
+        if(!selectionCurrent()){say('Selection changed. Tap the action again for the current period.');return;}
+        window.AndroidBridge.shareLedgerHistoryPdf(JSON.stringify(payload));say(action==='save'?'Saving statement PDF to Downloads…':action==='open'?'Opening statement PDF for '+period+'.':'Opening share options. Choose WhatsApp, then the contact and Send. PDF: '+period+' · '+result.rows.length+' transactions.');
       }else throw Error('PDF sharing is available in the Android app. Use Export Excel here.');
     }catch(error){if(error.name!=='AbortError')say('Could not prepare statement: '+(error.message||error));}
-    finally{buttons.forEach(button=>{button.disabled=false;button.removeAttribute('aria-busy');});}
+    finally{buttons.forEach(button=>{button.disabled=button.id.startsWith('ledgerReport')&&!selectionCurrent();button.removeAttribute('aria-busy');});}
   }
-  window.openLedgerStatementReport=()=>{if(!window.AndroidBridge||typeof window.AndroidBridge.shareLedgerHistoryPdf!=='function')return false;shareFilteredStatementPdf('open');return true;};
+  let reportDialog=null,reportResult=null,reportRequest=0;
+  function renderStatementReport(){
+    if(!reportResult||!reportDialog?.open)return;
+    const money=value=>'₹'+Number(value||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
+    const query=window.normalizeStatementSearch(document.querySelector('#ledgerReportSearch').value),type=document.querySelector('#ledgerReportType').value;
+    const rows=reportResult.rows.filter(row=>(type==='all'||(type==='gave'?Number(row.debit)>0:Number(row.credit)>0))&&(!query||window.normalizeStatementSearch([row.date,row.dateInput,row.reference,row.description,row.debit,row.credit].join(' ')).includes(query)));
+    const summary=reportResult.summary,balance=Number(summary.closingBalance)||0;
+    document.querySelector('#ledgerReportNet').textContent=(balance<0?'You will give ':balance>0?'You will get ':'Settled ')+money(Math.abs(balance));
+    document.querySelector('#ledgerReportNet').dataset.kind=balance<0?'got':'gave';
+    document.querySelector('#ledgerReportTotals').innerHTML='<small>'+rows.length+' of '+reportResult.rows.length+' entries · Selected-period totals</small><span class="report-gave">Total you gave<br><b>'+esc(money(summary.gave))+'</b></span><span class="report-got">Total you got<br><b>'+esc(money(summary.got))+'</b></span>';
+    document.querySelector('#ledgerReportEntries').innerHTML=rows.slice().reverse().map((row,index)=>'<article class="report-row"><div><strong>'+esc(displayLedgerDate(row.dateInput||row.date))+'</strong><small>Bal. '+esc(formatStatementBalance(row.balance))+'</small>'+(row.reference?'<small>Invoice / Ref.: '+esc(row.reference)+'</small>':'')+(row.pictureUrl||row.pictureUrls?.length?'<button type="button" data-report-photo="'+index+'">View photo</button>':'')+'</div><strong class="report-gave">'+(Number(row.debit)?money(row.debit):'')+'</strong><strong class="report-got">'+(Number(row.credit)?money(row.credit):'')+'</strong></article>').join('')||'<p>No matching entries.</p>';
+    const newest=rows.slice().reverse();reportDialog.querySelectorAll('[data-report-photo]').forEach(button=>button.onclick=()=>openTransactionPhoto({...newest[Number(button.dataset.reportPhoto)],mobile:(parties.find(p=>p.name===selectedParty)||{}).mobile}));
+  }
+  async function loadStatementReport(){
+    const request=++reportRequest,customer=selectedParty,from=document.querySelector('#ledgerReportFrom').value,to=document.querySelector('#ledgerReportTo').value,status=document.querySelector('#ledgerReportStatus');
+    const buttons=['ledgerReportDownload','ledgerReportShare'].map(id=>document.querySelector('#'+id));buttons.forEach(button=>button.disabled=true);
+    if(from&&to&&from>to){status.textContent='From date must be before or equal to To date.';return;}
+    status.textContent='Loading report…';
+    try{
+      const result=await new Promise((resolve,reject)=>google.script.run.withSuccessHandler(resolve).withFailureHandler(reject).getLedger({customer,fromDate:from,toDate:to}));
+      if(request!==reportRequest||!reportDialog.open||customer!==selectedParty)return;
+      reportResult=result;['From','To'].forEach(suffix=>{document.querySelector('#statement'+suffix).value=document.querySelector('#ledgerReport'+suffix).value;document.querySelector('#ledger'+suffix).value=document.querySelector('#ledgerReport'+suffix).value;});
+      ++statementLoadRequest;showBook(result);updatePeriodLabel();renderStatementReport();status.textContent='PDF includes the entire selected period. Search only filters this preview.';buttons.forEach(button=>button.disabled=false);
+    }catch(error){if(request===reportRequest)status.textContent='Could not load report. '+(error.message||error);}
+  }
+  window.openLedgerStatementReport=()=>{
+    if(!window.AndroidBridge||typeof window.AndroidBridge.shareLedgerHistoryPdf!=='function')return false;
+    if(!reportDialog){
+      reportDialog=document.createElement('dialog');reportDialog.id='ledgerReportDialog';reportDialog.setAttribute('aria-labelledby','ledgerReportTitle');
+      reportDialog.innerHTML='<header><button type="button" id="ledgerReportBack" aria-label="Close report">←</button><h2 id="ledgerReportTitle">Customer report</h2></header><div class="report-filter"><div class="grid"><label>From<input id="ledgerReportFrom" type="date"></label><label>To<input id="ledgerReportTo" type="date"></label></div><div class="report-date-actions"><button type="button" id="ledgerReportApply">Apply dates</button><button type="button" id="ledgerReportAll">All dates</button></div><div class="grid"><input id="ledgerReportSearch" aria-label="Search report entries" placeholder="Search entries or invoice number"><select id="ledgerReportType" aria-label="Entry type"><option value="all">All entries</option><option value="gave">You gave</option><option value="got">You got</option></select></div></div><section class="report-summary"><strong id="ledgerReportNet"></strong><p id="ledgerReportTotals"></p></section><p id="ledgerReportStatus" role="status"></p><div class="report-head"><span>Date / Details</span><span>You gave</span><span>You got</span></div><section id="ledgerReportEntries"></section><footer><button type="button" id="ledgerReportDownload">Download PDF</button><button type="button" id="ledgerReportShare">Share PDF</button></footer>';
+      document.body.append(reportDialog);document.querySelector('#ledgerReportBack').onclick=()=>reportDialog.close();reportDialog.addEventListener('close',()=>{++reportRequest;});
+      document.querySelector('#ledgerReportApply').onclick=loadStatementReport;
+      document.querySelector('#ledgerReportAll').onclick=()=>{document.querySelector('#ledgerReportFrom').value='';document.querySelector('#ledgerReportTo').value='';loadStatementReport();};
+      ['ledgerReportFrom','ledgerReportTo'].forEach(id=>document.querySelector('#'+id).oninput=()=>{++reportRequest;document.querySelector('#ledgerReportDownload').disabled=true;document.querySelector('#ledgerReportShare').disabled=true;document.querySelector('#ledgerReportStatus').textContent='Tap Apply dates to update this report.';});
+      ['ledgerReportSearch','ledgerReportType'].forEach(id=>document.querySelector('#'+id).oninput=renderStatementReport);
+      document.querySelector('#ledgerReportDownload').onclick=()=>shareFilteredStatementPdf('save');document.querySelector('#ledgerReportShare').onclick=()=>shareFilteredStatementPdf('share');
+    }
+    document.querySelector('#ledgerReportTitle').textContent='Report · '+selectedParty;document.querySelector('#ledgerReportSearch').value='';document.querySelector('#ledgerReportType').value='all';
+    ['From','To'].forEach(suffix=>document.querySelector('#ledgerReport'+suffix).value=document.querySelector('#statement'+suffix).value);
+    if(!reportDialog.open)reportDialog.showModal();loadStatementReport();return true;
+  };
   document.querySelector('#statementShare').onclick=shareFilteredStatementPdf;
   const liveExport=document.querySelector('#exportLedger').onclick;document.querySelector('#exportLedger').onclick=function(){if(!demoLedger){liveExport();return;}if(!currentLedgerResult)return;function cell(value){let text=String(value??'');if(/^[=+@-]/.test(text))text="'"+text;return '"'+text.replaceAll('"','""')+'"';}const rows=[['Date','Customer','You Gave','You Got','Balance','Reference','Invoice No.'],...currentLedgerResult.rows.map(r=>[r.date,selectedParty,r.debit,r.credit,r.balance,r.paymentMode||'Cash',r.reference||''])];downloadLedgerFile('Ledger-statement.csv','\ufeff'+rows.map(row=>row.map(cell).join(',')).join('\r\n'),'text/csv;charset=utf-8');};
   if(demoLedger)document.querySelector('#statementExcel').textContent='Export for Excel (CSV)';
@@ -4933,6 +4965,39 @@ html body #ledgerPage.ledger-detail-open #ledgerStatementView #statementPeriodTo
 html body #ledgerPage.ledger-detail-open #ledgerStatementView #statementPeriodTotals[hidden]{display:none!important}
 html body #ledgerPage.ledger-detail-open #ledgerStatementView .statement-photo-option{display:flex!important;align-items:center!important;gap:8px!important;margin:8px 0!important;font-size:12px!important}
 html body #ledgerPage.ledger-detail-open #ledgerStatementView .statement-photo-option input{width:18px!important;min-height:18px!important;height:18px!important;margin:0!important;padding:0!important;flex:none!important}
+/* Readable full-screen statement report; uses the applied app appearance. */
+html body #ledgerReportDialog{box-sizing:border-box!important;width:100%!important;max-width:780px!important;height:100dvh!important;max-height:100dvh!important;margin:auto!important;padding:0 0 80px!important;border:0!important;border-radius:0!important;background:var(--surface,#fff)!important;color:var(--text,#173957)!important;overflow:auto!important}
+html body #ledgerReportDialog header{display:flex;align-items:center;gap:10px;padding:12px;background:var(--ll-blue,#155a9b);color:white}
+html body #ledgerReportDialog h2{margin:0!important;color:inherit!important;font-size:18px!important}
+html body #ledgerReportDialog header button{background:transparent!important;color:inherit!important;border:0!important;font-size:22px!important;min-width:40px!important}
+html body #ledgerReportDialog .report-filter,html body #ledgerReportDialog .report-summary{padding:12px;border-bottom:1px solid var(--ll-line,#ddd)}
+html body #ledgerReportDialog .report-filter .grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;gap:8px}
+html body #ledgerReportDialog input,html body #ledgerReportDialog select{box-sizing:border-box;max-width:100%;width:100%;font-size:13px!important}
+html body #ledgerReportDialog .report-head,html body #ledgerReportDialog .report-row{display:grid;grid-template-columns:minmax(0,1fr) 90px 90px;gap:6px;padding:10px 12px;border-bottom:1px solid var(--ll-line,#ddd);font-size:12px}
+html body #ledgerReportDialog .report-head{font-weight:700}
+html body #ledgerReportDialog .report-row>strong,html body #ledgerReportDialog .report-head span:not(:first-child){text-align:right}
+html body #ledgerReportDialog small{display:block;margin-top:5px;overflow-wrap:anywhere}
+html body #ledgerReportDialog .report-row button{background:transparent!important;color:var(--ll-blue)!important;padding:6px 0!important;min-height:32px!important;font-size:12px!important;border:0!important;box-shadow:none!important}
+html body #ledgerReportDialog .report-gave,html body #ledgerReportDialog [data-kind=gave]{color:#b0263e!important}
+html body #ledgerReportDialog .report-got,html body #ledgerReportDialog [data-kind=got]{color:#007453!important}
+html body #ledgerReportDialog footer{position:fixed;bottom:0;left:50%;transform:translateX(-50%);box-sizing:border-box;width:100%;max-width:780px;display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:12px;background:var(--surface,#fff);border-top:1px solid var(--ll-line,#ddd)}
+html body #ledgerReportDialog footer button{margin:0!important;font-size:14px!important}
+html body #ledgerReportDialog #ledgerReportStatus{font-size:12px!important;padding:0 12px;line-height:1.5}
+html[data-ui-theme=dark] body #ledgerReportDialog{--surface:#141414;--text:#ececec;--ll-line:#444;--ll-blue:#8ac2ff;background:#141414!important;color:#ececec!important}
+html[data-ui-theme=dark] body #ledgerReportDialog header{background:#222!important}
+html[data-ui-theme=dark] body #ledgerReportDialog .report-gave,html[data-ui-theme=dark] body #ledgerReportDialog [data-kind=gave]{color:#ff8c9c!important}
+html[data-ui-theme=dark] body #ledgerReportDialog .report-got,html[data-ui-theme=dark] body #ledgerReportDialog [data-kind=got]{color:#70dcb2!important}
+html body #ledgerReportDialog:not(#llReportGuard1):not(#llReportGuard2):not(#llReportGuard3):not(#llReportGuard4) header{display:flex!important;align-items:center!important;gap:10px!important}
+html body #ledgerReportDialog:not(#llReportGuard1):not(#llReportGuard2):not(#llReportGuard3):not(#llReportGuard4) #ledgerReportBack{width:40px!important;min-width:40px!important;max-width:40px!important;flex:0 0 40px!important;height:40px!important;padding:4px!important;margin:0!important}
+html body #ledgerReportDialog header h2{flex:1!important;min-width:0!important;overflow-wrap:anywhere}
+html body #ledgerReportDialog .report-date-actions{display:grid!important;grid-template-columns:1fr 1fr!important;gap:8px!important}
+html body #ledgerReportDialog .report-date-actions button{min-height:36px!important;padding:8px!important;font-size:12px!important;margin:8px 0!important}
+html body #ledgerReportDialog #ledgerReportTotals{display:grid!important;grid-template-columns:1fr 1fr!important;gap:10px!important;margin-bottom:0!important;font-size:12px!important}
+html body #ledgerReportDialog #ledgerReportTotals>small{grid-column:1/-1!important;margin:0!important}
+html body #ledgerReportDialog #ledgerReportTotals b{font-size:15px!important;display:inline-block;margin-top:4px}
+html body #ledgerReportDialog:not(#llReportGuard1):not(#llReportGuard2):not(#llReportGuard3):not(#llReportGuard4) [data-report-photo]{width:auto!important;min-width:0!important;padding:6px 0!important;margin:0!important;text-align:left!important}
+html[data-ui-theme=dark] body #ledgerReportDialog :is(.report-gave,.report-gave *,[data-kind=gave]):not(#rd1):not(#rd2):not(#rd3):not(#rd4):not(#rd5):not(#rd6):not(#rd7):not(#rd8):not(#rd9):not(#rd10):not(#rd11):not(#rd12):not(#rd13):not(#rd14):not(#rd15):not(#rd16){color:#ff8c9c!important}
+html[data-ui-theme=dark] body #ledgerReportDialog :is(.report-got,.report-got *,[data-kind=got]):not(#rd1):not(#rd2):not(#rd3):not(#rd4):not(#rd5):not(#rd6):not(#rd7):not(#rd8):not(#rd9):not(#rd10):not(#rd11):not(#rd12):not(#rd13):not(#rd14):not(#rd15):not(#rd16){color:#70dcb2!important}
 </style>
 </body>
 </html>

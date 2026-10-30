@@ -1444,7 +1444,7 @@ function doPost(e) {
       setLedgerCustomerHidden, deleteLedgerCustomer, importLedgerCustomers,
       saveLedgerEntry, deleteLedgerEntry, updateLedgerEntry, exportLedger,
       getSettings, saveSettings, getAdminUsers, setAppUserAccess, backupSpreadsheet, listSpreadsheetBackups, previewSpreadsheetBackup, restoreSpreadsheetBackup, getAccountInfo, saveInvoice,
-      getInvoice, getInvoicePdfBase64, deleteInvoice, getLedgerBackup, listBills, saveBill, deleteBill, getBillPayments, saveBillPayment, getUnallocatedBillPayments, setBillPaymentAllocation, getLedgerPictureData, storeFirestorePicture, getFirestorePicture, getFirestoreMigrationTables, backupFirestoreTables, exportFirestoreRows, readFirestoreBackup, enableFirestoreWorkspace, prepareFirestoreInvoicePdf
+      getInvoice, getInvoicePdfBase64, deleteInvoice, getLedgerBackup, listBills, saveBill, deleteBill, getBillPayments, saveBillPayment, getUnallocatedBillPayments, setBillPaymentAllocation, getLedgerPictureData, storeFirestorePicture, getFirestorePicture, prepareStatementPhotoLinks, prepareLedgerPhotoLinks, getFirestoreMigrationTables, backupFirestoreTables, exportFirestoreRows, readFirestoreBackup, enableFirestoreWorkspace, prepareFirestoreInvoicePdf
     };
     const handler = methods[method];
     if (!Object.prototype.hasOwnProperty.call(methods, method) || typeof handler !== 'function') {
@@ -1654,6 +1654,38 @@ function getFirestorePicture(url){
  const id=(String(url||'').match(/^https:\/\/drive\.google\.com\/file\/d\/([A-Za-z0-9_-]+)/)||[])[1];if(!id)throw new Error('Invalid picture URL.');
  const file=DriveApp.getFileById(id),folder=getTargetFolder_().getId();let owned=false,ancestors=[],parents=file.getParents();while(parents.hasNext())ancestors.push(parents.next());for(let depth=0;depth<4&&!owned;depth++){const next=[];for(const parent of ancestors){if(parent.getId()===folder){owned=true;break;}const above=parent.getParents();while(above.hasNext())next.push(above.next());}ancestors=next;}if(!owned)throw new Error('That picture does not belong to this account.');
  const blob=file.getBlob(),mime=blob.getContentType();if(!/^image\/(jpeg|png|webp)$/.test(mime))throw new Error('Unsupported picture type.');return 'data:'+mime+';base64,'+Utilities.base64Encode(blob.getBytes());
+}
+
+function prepareStatementPhotoLinks(urls){
+ if(!Array.isArray(urls)||urls.length<1||urls.length>4)throw new Error('Choose between 1 and 4 bill photos.');
+ const folder=getTargetFolder_(),folderId=folder.getId();
+ const originals=urls.map(url=>{
+  const match=String(url||'').match(/^https:\/\/drive\.google\.com\/file\/d\/([A-Za-z0-9_-]+)(?:\/view)?\/?(?:\?[^#]*)?$/);if(!match)throw new Error('Invalid picture URL.');
+  const file=DriveApp.getFileById(match[1]);let owned=false,ancestors=[],parents=file.getParents();while(parents.hasNext())ancestors.push(parents.next());
+  for(let depth=0;depth<4&&!owned;depth++){const next=[];for(const parent of ancestors){if(parent.getId()===folderId){owned=true;break;}const above=parent.getParents();while(above.hasNext())next.push(above.next());}ancestors=next;}
+  if(!owned||file.isTrashed())throw new Error('That picture does not belong to this account.');
+  if(!/^image\/(jpeg|png|webp)$/.test(file.getMimeType()))throw new Error('Unsupported picture type.');return file;
+ });
+ const lock=LockService.getScriptLock();lock.waitLock(30000);
+ try{
+  const folders=folder.getFoldersByName('Statement photo links'),shared=folders.hasNext()?folders.next():folder.createFolder('Statement photo links');
+  const links=originals.map(original=>{
+   const name='Statement_Photo_'+original.getId()+'_'+original.getLastUpdated().getTime(),marker='LedgerLoop statement photo | '+folderId+' | '+original.getId(),files=shared.getFilesByName(name);let copy=null;
+   while(files.hasNext()){const candidate=files.next();if(!candidate.isTrashed()&&candidate.getDescription()===marker&&candidate.getSize()===original.getSize()&&candidate.getMimeType()===original.getMimeType()){copy=candidate;break;}}
+   const created=!copy;
+   try{
+    if(!copy){copy=original.makeCopy(name,shared);copy.setDescription(marker);}
+    copy.setSharing(DriveApp.Access.ANYONE_WITH_LINK,DriveApp.Permission.VIEW);
+    if(copy.getSharingAccess()!==DriveApp.Access.ANYONE_WITH_LINK||copy.getSharingPermission()!==DriveApp.Permission.VIEW)throw new Error('Photo link access could not be verified.');
+    let url=copy.getUrl();const resourceKey=typeof copy.getResourceKey==='function'?copy.getResourceKey():'';if(resourceKey&&!/[?&]resourcekey=/.test(url))url+=(url.indexOf('?')<0?'?':'&')+'resourcekey='+encodeURIComponent(resourceKey);return url;
+   }catch(error){if(created&&copy)try{copy.setTrashed(true);}catch(cleanup){}throw error;}
+  });
+  return {urls:links};
+ }finally{lock.releaseLock();}
+}
+function prepareLedgerPhotoLinks(entryId){
+ const row=ensureLedgerSheet().getDataRange().getValues().slice(1).find(row=>String(row[0])===String(entryId));if(!row||!row[9])throw new Error('No picture attached.');
+ let extra=[];try{extra=JSON.parse(row[10]||'[]');}catch(error){}return prepareStatementPhotoLinks([...new Set([row[9],...(Array.isArray(extra)?extra:[])].filter(Boolean))]);
 }
 
 function getFirestoreMigrationTables(){

@@ -80,3 +80,36 @@ html body #ledgerPage.ledger-detail-open #ledgerStatementView #statementPeriodTo
 html body #ledgerPage.ledger-detail-open #ledgerStatementView #statementPeriodTotals[hidden]{display:none!important}
 html body #ledgerPage.ledger-detail-open #ledgerStatementView .statement-photo-option{display:flex!important;align-items:center!important;gap:8px!important;margin:8px 0!important;font-size:12px!important}
 html body #ledgerPage.ledger-detail-open #ledgerStatementView .statement-photo-option input{width:18px!important;min-height:18px!important;height:18px!important;margin:0!important;padding:0!important;flex:none!important}
+/* Readable full-screen statement report; uses the applied app appearance. */
+html body #ledgerReportDialog{box-sizing:border-box!important;width:100%!important;max-width:780px!important;height:100dvh!important;max-height:100dvh!important;margin:auto!important;padding:0 0 80px!important;border:0!important;border-radius:0!important;background:var(--surface,#fff)!important;color:var(--text,#173957)!important;overflow:auto!important}
+html body #ledgerReportDialog header{display:flex;align-items:center;gap:10px;padding:12px;background:var(--ll-blue,#155a9b);color:white}
+html body #ledgerReportDialog h2{margin:0!important;color:inherit!important;font-size:18px!important}
+html body #ledgerReportDialog header button{background:transparent!important;color:inherit!important;border:0!important;font-size:22px!important;min-width:40px!important}
+html body #ledgerReportDialog .report-filter,html body #ledgerReportDialog .report-summary{padding:12px;border-bottom:1px solid var(--ll-line,#ddd)}
+html body #ledgerReportDialog .report-filter .grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;gap:8px}
+html body #ledgerReportDialog input,html body #ledgerReportDialog select{box-sizing:border-box;max-width:100%;width:100%;font-size:13px!important}
+html body #ledgerReportDialog .report-head,html body #ledgerReportDialog .report-row{display:grid;grid-template-columns:minmax(0,1fr) 90px 90px;gap:6px;padding:10px 12px;border-bottom:1px solid var(--ll-line,#ddd);font-size:12px}
+html body #ledgerReportDialog .report-head{font-weight:700}
+html body #ledgerReportDialog .report-row>strong,html body #ledgerReportDialog .report-head span:not(:first-child){text-align:right}
+html body #ledgerReportDialog small{display:block;margin-top:5px;overflow-wrap:anywhere}
+html body #ledgerReportDialog .report-row button{background:transparent!important;color:var(--ll-blue)!important;padding:6px 0!important;min-height:32px!important;font-size:12px!important;border:0!important;box-shadow:none!important}
+html body #ledgerReportDialog .report-gave,html body #ledgerReportDialog [data-kind=gave]{color:#b0263e!important}
+html body #ledgerReportDialog .report-got,html body #ledgerReportDialog [data-kind=got]{color:#007453!important}
+html body #ledgerReportDialog footer{position:fixed;bottom:0;left:50%;transform:translateX(-50%);box-sizing:border-box;width:100%;max-width:780px;display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:12px;background:var(--surface,#fff);border-top:1px solid var(--ll-line,#ddd)}
+html body #ledgerReportDialog footer button{margin:0!important;font-size:14px!important}
+html body #ledgerReportDialog #ledgerReportStatus{font-size:12px!important;padding:0 12px;line-height:1.5}
+html[data-ui-theme=dark] body #ledgerReportDialog{--surface:#141414;--text:#ececec;--ll-line:#444;--ll-blue:#8ac2ff;background:#141414!important;color:#ececec!important}
+html[data-ui-theme=dark] body #ledgerReportDialog header{background:#222!important}
+html[data-ui-theme=dark] body #ledgerReportDialog .report-gave,html[data-ui-theme=dark] body #ledgerReportDialog [data-kind=gave]{color:#ff8c9c!important}
+html[data-ui-theme=dark] body #ledgerReportDialog .report-got,html[data-ui-theme=dark] body #ledgerReportDialog [data-kind=got]{color:#70dcb2!important}
+html body #ledgerReportDialog:not(#llReportGuard1):not(#llReportGuard2):not(#llReportGuard3):not(#llReportGuard4) header{display:flex!important;align-items:center!important;gap:10px!important}
+html body #ledgerReportDialog:not(#llReportGuard1):not(#llReportGuard2):not(#llReportGuard3):not(#llReportGuard4) #ledgerReportBack{width:40px!important;min-width:40px!important;max-width:40px!important;flex:0 0 40px!important;height:40px!important;padding:4px!important;margin:0!important}
+html body #ledgerReportDialog header h2{flex:1!important;min-width:0!important;overflow-wrap:anywhere}
+html body #ledgerReportDialog .report-date-actions{display:grid!important;grid-template-columns:1fr 1fr!important;gap:8px!important}
+html body #ledgerReportDialog .report-date-actions button{min-height:36px!important;padding:8px!important;font-size:12px!important;margin:8px 0!important}
+html body #ledgerReportDialog #ledgerReportTotals{display:grid!important;grid-template-columns:1fr 1fr!important;gap:10px!important;margin-bottom:0!important;font-size:12px!important}
+html body #ledgerReportDialog #ledgerReportTotals>small{grid-column:1/-1!important;margin:0!important}
+html body #ledgerReportDialog #ledgerReportTotals b{font-size:15px!important;display:inline-block;margin-top:4px}
+html body #ledgerReportDialog:not(#llReportGuard1):not(#llReportGuard2):not(#llReportGuard3):not(#llReportGuard4) [data-report-photo]{width:auto!important;min-width:0!important;padding:6px 0!important;margin:0!important;text-align:left!important}
+html[data-ui-theme=dark] body #ledgerReportDialog :is(.report-gave,.report-gave *,[data-kind=gave]):not(#rd1):not(#rd2):not(#rd3):not(#rd4):not(#rd5):not(#rd6):not(#rd7):not(#rd8):not(#rd9):not(#rd10):not(#rd11):not(#rd12):not(#rd13):not(#rd14):not(#rd15):not(#rd16){color:#ff8c9c!important}
+html[data-ui-theme=dark] body #ledgerReportDialog :is(.report-got,.report-got *,[data-kind=got]):not(#rd1):not(#rd2):not(#rd3):not(#rd4):not(#rd5):not(#rd6):not(#rd7):not(#rd8):not(#rd9):not(#rd10):not(#rd11):not(#rd12):not(#rd13):not(#rd14):not(#rd15):not(#rd16){color:#70dcb2!important}
