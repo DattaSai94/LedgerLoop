@@ -952,19 +952,20 @@ if(demoLedger){const idx=entries.findIndex(x=>x.entryId===data.entryId);const ob
   document.querySelector('#ledgerBackupDownload').onclick=function(){const status=document.querySelector('#ledgerBackupStatus');if(demoLedger){downloadLedgerFile('Ledger-backup-'+today+'.json',JSON.stringify({version:1,createdAt:new Date().toISOString(),parties,entries},null,2),'application/json');status.textContent='Backup downloaded, including attached demo pictures.';}else{status.textContent='Preparing backup…';google.script.run.withSuccessHandler(result=>{downloadLedgerFile('Ledger-backup-'+today+'.json',JSON.stringify(result,null,2),'application/json');status.textContent='Backup downloaded. Keep the Drive pictures with their original files.';}).withFailureHandler(err=>status.textContent=err.message).getLedgerBackup();}};
   async function shareFilteredStatementPdf(action='share'){
     if(typeof action!=='string')action='share';
-    const customer=selectedParty,from=document.querySelector('#statementFrom').value,to=document.querySelector('#statementTo').value;
-    const exportingFromReport=!!document.querySelector('#ledgerReportDialog')?.open;const selectionCurrent=()=>customer===selectedParty&&from===document.querySelector('#statementFrom').value&&to===document.querySelector('#statementTo').value&&(!exportingFromReport||(document.querySelector('#ledgerReportDialog')?.open&&from===document.querySelector('#ledgerReportFrom').value&&to===document.querySelector('#ledgerReportTo').value));
+    const exportingFromReport=!!document.querySelector('#ledgerReportDialog')?.open,preparationRequest=reportRequest;
+    const customer=selectedParty,from=document.querySelector(exportingFromReport?'#ledgerReportFrom':'#statementFrom').value,to=document.querySelector(exportingFromReport?'#ledgerReportTo':'#statementTo').value;
+    const selectionCurrent=()=>customer===selectedParty&&(exportingFromReport?(reportDialog?.open&&preparationRequest===reportRequest&&from===document.querySelector('#ledgerReportFrom').value&&to===document.querySelector('#ledgerReportTo').value):(from===document.querySelector('#statementFrom').value&&to===document.querySelector('#statementTo').value));
     let status=document.querySelector('#statementShareStatus');if(!status){status=document.createElement('p');status.id='statementShareStatus';status.setAttribute('role','status');document.querySelector('.statement-tools').after(status);}
-    const legacyStatus=document.querySelector('#ledgerStatus');const say=text=>{status.textContent=text;legacyStatus.textContent=text;const reportStatus=document.querySelector('#ledgerReportStatus');if(document.querySelector('#ledgerReportDialog')?.open&&reportStatus)reportStatus.textContent=text;};
+    const legacyStatus=document.querySelector('#ledgerStatus');const say=text=>{if(exportingFromReport&&!selectionCurrent())return;status.textContent=text;legacyStatus.textContent=text;const reportStatus=document.querySelector('#ledgerReportStatus');if(document.querySelector('#ledgerReportDialog')?.open&&reportStatus)reportStatus.textContent=text;};
     if(!customer)return;if(from&&to&&from>to){say('From date must be before or equal to To date.');return;}
     const includePhotos=document.querySelector('#statementIncludePhotos')?.checked!==false;
     if(action!=='prepare'&&action!=='sms'&&reportPrepared&&reportPrepared.customer===customer&&reportPrepared.from===from&&reportPrepared.to===to&&reportPrepared.includePhotos===includePhotos&&typeof window.AndroidBridge?.openPreparedPhonePdf==='function'){window.AndroidBridge.openPreparedPhonePdf(reportPrepared.key,reportPrepared.name,action);say(action==='save'?'Opening your saved PDF…':action==='open'?'Opening PDF…':'Opening share options…');return;}
 
     const buttons=['statementReport','statementShareWhatsApp','statementShare','statementSms','ledgerReportDownload','ledgerReportShare'].map(id=>document.querySelector('#'+id)).filter(Boolean);
-    if(buttons.some(button=>button.getAttribute('aria-busy')==='true'))return;
-    buttons.forEach(button=>{button.disabled=true;button.setAttribute('aria-busy','true');});say('Preparing selected-period statement…');
+    if(action!=='prepare'&&buttons.some(button=>button.getAttribute('aria-busy')==='true'))return;
+    if(action!=='prepare')buttons.forEach(button=>{button.disabled=true;button.setAttribute('aria-busy','true');});say('Preparing selected-period statement…');
     try{
-      let result;if(action==='prepare'&&reportDialog?.open&&reportResult)result=reportResult;else if(demoLedger){loadBook();result=currentLedgerResult;if(!result)throw Error('Load the statement first.');}
+      let result;if(exportingFromReport&&reportResult)result=reportResult;else if(demoLedger){loadBook();result=currentLedgerResult;if(!result)throw Error('Load the statement first.');}
       else result=await new Promise((resolve,reject)=>google.script.run.withSuccessHandler(resolve).withFailureHandler(reject).getLedger({customer,fromDate:from,toDate:to}));
       if(!selectionCurrent()){say('Selection changed. Tap the action again for the current period.');return;}
       const period=(!from&&!to)?'All dates':(from||'Beginning')+' to '+(to||'No end date'),lines=fullLedgerShareLines(result,period);
@@ -991,7 +992,7 @@ if(demoLedger){const idx=entries.findIndex(x=>x.entryId===data.entryId);const ob
         window.AndroidBridge.shareLedgerHistoryPdf(JSON.stringify(payload));say(action==='save'?'Saving statement PDF to Downloads…':action==='open'?'Opening statement PDF for '+period+'.':'Opening share options. Choose WhatsApp, then the contact and Send. PDF: '+period+' · '+result.rows.length+' transactions.');
       }else throw Error('PDF sharing is available in the Android app. Use Export Excel here.');
     }catch(error){if(error.name!=='AbortError')say('Could not prepare statement: '+(error.message||error));}
-    finally{buttons.forEach(button=>{button.disabled=button.id.startsWith('ledgerReport')&&(action==='prepare'||!selectionCurrent());button.removeAttribute('aria-busy');});}
+    finally{if(action!=='prepare')buttons.forEach(button=>{button.disabled=button.id.startsWith('ledgerReport')&&!selectionCurrent();button.removeAttribute('aria-busy');});}
   }
   let reportDialog=null,reportResult=null,reportRequest=0,reportPrepared=null;
   function renderStatementReport(){
@@ -1007,7 +1008,7 @@ if(demoLedger){const idx=entries.findIndex(x=>x.entryId===data.entryId);const ob
     const newest=rows.slice().reverse();reportDialog.querySelectorAll('[data-report-photo]').forEach(button=>button.onclick=()=>openTransactionPhoto({...newest[Number(button.dataset.reportPhoto)],mobile:(parties.find(p=>p.name===selectedParty)||{}).mobile}));
   }
   async function loadStatementReport(){
-    reportPrepared=null;const request=++reportRequest,customer=selectedParty,from=document.querySelector('#ledgerReportFrom').value,to=document.querySelector('#ledgerReportTo').value,status=document.querySelector('#ledgerReportStatus');
+    reportPrepared=null;reportResult=null;const request=++reportRequest,customer=selectedParty,from=document.querySelector('#ledgerReportFrom').value,to=document.querySelector('#ledgerReportTo').value,status=document.querySelector('#ledgerReportStatus');
     const buttons=['ledgerReportDownload','ledgerReportShare'].map(id=>document.querySelector('#'+id));buttons.forEach(button=>button.disabled=true);
     if(from&&to&&from>to){status.textContent='From date must be before or equal to To date.';return;}
     status.textContent='Loading report…';
@@ -1022,7 +1023,7 @@ if(demoLedger){const idx=entries.findIndex(x=>x.entryId===data.entryId);const ob
         if(!prepared)throw Error('PDF could not be prepared. Check the photo-link option and retry.');reportPrepared=prepared;
       }
       status.textContent='Report ready. PDF includes the selected dates; search only filters this preview.';buttons.forEach(button=>button.disabled=false);
-    }catch(error){if(request===reportRequest)status.textContent='Could not load report. '+(error.message||error);}
+    }catch(error){if(request===reportRequest){status.textContent='Could not load report. '+(error.message||error);buttons.forEach(button=>button.disabled=!reportResult);}}
   }
   window.addEventListener('phone-records-updated',()=>{if(reportDialog?.open)loadStatementReport();});
   window.openLedgerStatementReport=()=>{
@@ -1036,7 +1037,7 @@ if(demoLedger){const idx=entries.findIndex(x=>x.entryId===data.entryId);const ob
       document.querySelector('#ledgerReportAll').onclick=()=>{document.querySelector('#ledgerReportFrom').value='';document.querySelector('#ledgerReportTo').value='';loadStatementReport();};
       ['ledgerReportFrom','ledgerReportTo'].forEach(id=>document.querySelector('#'+id).oninput=()=>{++reportRequest;reportPrepared=null;document.querySelector('#ledgerReportDownload').disabled=true;document.querySelector('#ledgerReportShare').disabled=true;document.querySelector('#ledgerReportStatus').textContent='Tap Apply dates to update this report.';});
       ['ledgerReportSearch','ledgerReportType'].forEach(id=>document.querySelector('#'+id).oninput=renderStatementReport);
-      document.querySelector('#ledgerReportDownload').onclick=()=>shareFilteredStatementPdf('save');document.querySelector('#ledgerReportShare').onclick=()=>shareFilteredStatementPdf('share');
+      const reportAction=async action=>{if(!reportPrepared&&typeof window.AndroidBridge?.prepareLedgerHistoryPdf==='function'){await loadStatementReport();if(!reportPrepared)return;}return shareFilteredStatementPdf(action);};document.querySelector('#ledgerReportDownload').onclick=()=>reportAction('save');document.querySelector('#ledgerReportShare').onclick=()=>reportAction('share');
     }
     document.querySelector('#ledgerReportPhotos').checked=document.querySelector('#statementIncludePhotos').checked;
     document.querySelector('#ledgerReportTitle').textContent='Report · '+selectedParty;document.querySelector('#ledgerReportSearch').value='';document.querySelector('#ledgerReportType').value='all';
