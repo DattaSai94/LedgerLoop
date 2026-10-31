@@ -44,4 +44,9 @@ public class LocalRecordStoreTest {
    assertEquals(before,store.journal("account_A").toString());
   }
  }
+
+ @Test public void notificationsAreInProcessAndListenerFailureCannotLoseAnUpdate()throws Exception{
+  java.util.concurrent.atomic.AtomicInteger calls=new java.util.concurrent.atomic.AtomicInteger();Runnable broken=()->{throw new IllegalStateException("Synthetic closed screen");},listener=calls::incrementAndGet;
+  try(LocalRecordStore store=new LocalRecordStore(RuntimeEnvironment.getApplication())){LocalRecordStore.addListener(broken);LocalRecordStore.addListener(listener);try{store.notifyChanged();assertEquals(1,calls.get());}finally{LocalRecordStore.removeListener(broken);LocalRecordStore.removeListener(listener);}store.notifyChanged();assertEquals(1,calls.get());}
+ }
 }

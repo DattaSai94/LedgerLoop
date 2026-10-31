@@ -10,7 +10,9 @@ import java.util.*;
 /** Account-isolated durable phone records; SQLite commit precedes the UI acknowledgement. */
 final class LocalRecordStore extends SQLiteOpenHelper {
     static final Object LOCK=new Object();
-    static final String EVENT="com.svstraders.mobileinvoice.LOCAL_RECORDS_CHANGED";
+    private static final java.util.Set<Runnable> LISTENERS=new java.util.concurrent.CopyOnWriteArraySet<>();
+    static void addListener(Runnable listener){LISTENERS.add(listener);}
+    static void removeListener(Runnable listener){LISTENERS.remove(listener);}
     private final Context context;
     LocalRecordStore(Context context){super(context.getApplicationContext(),"ledgerloop-records.db",null,1);this.context=context.getApplicationContext();setWriteAheadLoggingEnabled(true);}
     @Override public void onConfigure(SQLiteDatabase db){db.execSQL("PRAGMA synchronous=FULL");}
@@ -49,5 +51,5 @@ final class LocalRecordStore extends SQLiteOpenHelper {
     void rememberPicture(String uid,String url,String data)throws Exception{if(data==null||data.length()>2_900_000||!data.matches("(?i)data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+"))throw new IllegalArgumentException("Invalid saved photo.");ContentValues row=new ContentValues();row.put("uid",uid);row.put("id",url);row.put("uploaded_url",url);row.put("form",new JSONObject().put("pictureData",data).toString());getWritableDatabase().insertWithOnConflict("pictures",null,row,SQLiteDatabase.CONFLICT_REPLACE);}
     JSONArray sharedLinks(String uid,JSONArray originals)throws Exception{check(uid);JSONArray result=new JSONArray();synchronized(LOCK){for(int i=0;i<originals.length();i++){try(Cursor c=getReadableDatabase().rawQuery("SELECT url FROM shared_links WHERE uid=? AND source=?",new String[]{uid,originals.getString(i)})){if(!c.moveToFirst())return new JSONArray();result.put(c.getString(0));}}}return result;}
     void rememberLinks(String uid,JSONArray originals,JSONArray urls)throws Exception{check(uid);if(originals.length()!=urls.length()||urls.length()>4)throw new IllegalArgumentException("Invalid photo links.");synchronized(LOCK){SQLiteDatabase db=getWritableDatabase();db.beginTransaction();try{for(int i=0;i<urls.length();i++){if(!PdfPhotoLinks.allowed(urls.getString(i)))throw new IllegalArgumentException("Invalid photo link.");ContentValues row=new ContentValues();row.put("uid",uid);row.put("source",originals.getString(i));row.put("url",urls.getString(i));db.insertWithOnConflict("shared_links",null,row,SQLiteDatabase.CONFLICT_REPLACE);}db.setTransactionSuccessful();}finally{db.endTransaction();}}}
-    void notifyChanged(){context.sendBroadcast(new Intent(EVENT).setPackage(context.getPackageName()));}
+    void notifyChanged(){for(Runnable listener:LISTENERS)try{listener.run();}catch(RuntimeException error){android.util.Log.w("LedgerLoopSync","A closed screen could not receive the sync update.",error);}}
 }

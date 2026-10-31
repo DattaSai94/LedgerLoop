@@ -10,10 +10,16 @@ import java.util.concurrent.TimeUnit;
 /** Network-constrained, durable background sync. It also runs after the app closes. */
 public final class LocalSyncWorker extends Worker {
  public LocalSyncWorker(@NonNull Context context,@NonNull WorkerParameters parameters){super(context,parameters);}
+ private static synchronized WorkManager manager(Context context){
+  try{return WorkManager.getInstance(context);}catch(IllegalStateException notInitialized){
+   WorkManager.initialize(context.getApplicationContext(),new Configuration.Builder().setInitializationExceptionHandler(error->android.util.Log.e("LedgerLoopSync","Background sync initialization failed; phone records are retained.",error)).build());
+   return WorkManager.getInstance(context);
+  }
+ }
  static void schedule(Context context,String uid,boolean appended){
   if(uid==null||uid.isEmpty())return;
   OneTimeWorkRequest request=new OneTimeWorkRequest.Builder(LocalSyncWorker.class).setInputData(new Data.Builder().putString("uid",uid).putBoolean("refresh",!appended).build()).setConstraints(new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).setBackoffCriteria(BackoffPolicy.EXPONENTIAL,10,TimeUnit.SECONDS).build();
-  WorkManager.getInstance(context).enqueueUniqueWork("ledgerloop-sync-"+uid,appended?ExistingWorkPolicy.APPEND_OR_REPLACE:ExistingWorkPolicy.KEEP,request);
+  manager(context).enqueueUniqueWork("ledgerloop-sync-"+uid,appended?ExistingWorkPolicy.APPEND_OR_REPLACE:ExistingWorkPolicy.KEEP,request);
  }
  static Set<String> localPhotoReferences(Object value)throws Exception{
   Set<String> references=new LinkedHashSet<>();collectLocalPhotos(value,references);return references;

@@ -144,9 +144,21 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private boolean appReady;
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        try{createApp();appReady=true;}catch(RuntimeException|LinkageError error){showStartupProblem(error);}
+    }
+
+    private void showStartupProblem(Throwable error){
+        android.util.Log.e("LedgerLoopStartup","App initialization failed. Saved records are retained.",error);
+        android.widget.LinearLayout layout=new android.widget.LinearLayout(this);layout.setOrientation(android.widget.LinearLayout.VERTICAL);layout.setPadding(dp(24),dp(40),dp(24),dp(24));layout.setBackgroundColor(0xFFF4F7FB);
+        android.widget.TextView message=new android.widget.TextView(this);message.setText("LedgerLoop could not start.\n\nYour saved records are kept. Copy the error details to help identify the problem.");message.setTextColor(0xFF17202A);message.setTextSize(18);layout.addView(message);
+        android.widget.Button copy=new android.widget.Button(this);copy.setText("Copy error details");copy.setOnClickListener(view->{java.io.StringWriter trace=new java.io.StringWriter();error.printStackTrace(new java.io.PrintWriter(trace));String details="LedgerLoop "+BuildConfig.VERSION_NAME+" | Android "+Build.VERSION.RELEASE+" | API "+Build.VERSION.SDK_INT+"\n"+trace;android.content.ClipboardManager clipboard=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);if(clipboard!=null){clipboard.setPrimaryClip(android.content.ClipData.newPlainText("LedgerLoop startup error",details));Toast.makeText(this,"Error details copied",Toast.LENGTH_SHORT).show();}});layout.addView(copy);setContentView(layout);
+    }
+
+    private void createApp() {
         com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(getApplicationContext());
         WindowCompat.setDecorFitsSystemWindows(getWindow(), true);
         getWindow().setStatusBarColor(0xFFF4F7FB);
@@ -159,8 +171,8 @@ public final class MainActivity extends Activity {
         credentialManager = CredentialManager.create(this);
         firebaseAuth = FirebaseAuth.getInstance();
         phoneRecords=new LocalRecordStore(this);
-        localSyncReceiver=new android.content.BroadcastReceiver(){@Override public void onReceive(android.content.Context context,Intent intent){publishPhoneSync();}};
-        androidx.core.content.ContextCompat.registerReceiver(this,localSyncReceiver,new android.content.IntentFilter(LocalRecordStore.EVENT),androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED);
+        localSyncListener=this::publishPhoneSync;
+        LocalRecordStore.addListener(localSyncListener);
         verifiedFirestoreUid=authPreferences().getString("verifiedFirestoreUid","");
         idToken = loadAuthToken();
         assetLoader = new WebViewAssetLoader.Builder()
@@ -298,7 +310,8 @@ public final class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        if(firebaseAuth!=null&&firebaseAuth.getCurrentUser()!=null){LocalSyncWorker.schedule(getApplicationContext(),firebaseAuth.getCurrentUser().getUid(),false);publishPhoneSync();}
+        if(!appReady)return;
+        if(firebaseAuth!=null&&firebaseAuth.getCurrentUser()!=null){schedulePhoneSync(firebaseAuth.getCurrentUser().getUid(),false);publishPhoneSync();}
         if(appLock!=null&&appLock.locked()){appLock.resume();return;}
         if (webView != null) {
             webView.post(() -> webView.evaluateJavascript(
@@ -349,7 +362,7 @@ public final class MainActivity extends Activity {
         String name="LedgerLoop-Phone-Backup-"+new java.text.SimpleDateFormat("yyyyMMdd-HHmmss",Locale.ROOT).format(new java.util.Date())+".json";
         runOnUiThread(()->{if(generation!=accountGeneration){pendingPhoneBackupBytes=null;return;}try{Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json").putExtra(Intent.EXTRA_TITLE,name);startActivityForResult(intent,PHONE_BACKUP_SAVE_REQUEST);}catch(Exception error){pendingPhoneBackupBytes=null;try{phoneBackupResult(new JSONObject().put("error","No file picker is available. Backup was not saved."),generation);}catch(Exception ignored){}}});
     }
-    private android.content.BroadcastReceiver localSyncReceiver;
+    private Runnable localSyncListener;
     private JSONObject executePhoneRecords(String operation,String input)throws Exception{
         FirebaseUser user=firebaseAuth.getCurrentUser();if(user==null||!user.isEmailVerified()||!user.getUid().equals(verifiedFirestoreUid))throw new IllegalStateException("Sign in to this account first.");
         String uid=user.getUid();JSONObject request=new JSONObject(input==null?"{}":input);
@@ -358,7 +371,7 @@ public final class MainActivity extends Activity {
         if(operation.equals("phoneBackupSave")){requestPhoneBackupSave(uid);return new JSONObject().put("saveRequested",true);}
         if(operation.equals("phoneBackupRead")){selectedPhoneBackup=PhoneBackup.validate(uid,request.getJSONObject("backup"));selectedPhoneBackupUid=uid;selectedPhoneBackupGeneration=accountGeneration;selectedPhoneBackupKey=java.util.UUID.randomUUID().toString();return new JSONObject().put("tables",selectedPhoneBackup.getJSONObject("tables")).put("createdAt",selectedPhoneBackup.getLong("createdAt")).put("pictureCount",selectedPhoneBackup.getJSONArray("pictures").length()).put("key",selectedPhoneBackupKey);}
         if(operation.equals("phoneBackupMedia")){if(selectedPhoneBackup==null||!uid.equals(selectedPhoneBackupUid)||selectedPhoneBackupGeneration!=accountGeneration||!request.getString("key").equals(selectedPhoneBackupKey))throw new IllegalStateException("Choose this account's phone backup again.");phoneRecords.restoreBackupPictures(uid,selectedPhoneBackup);selectedPhoneBackup=null;return new JSONObject().put("restored",true);}
-        if(operation.equals("syncNow")){LocalSyncWorker.schedule(getApplicationContext(),uid,true);return phoneRecords.status(uid);}
+        if(operation.equals("syncNow")){schedulePhoneSync(uid,true);return phoneRecords.status(uid);}
         if(operation.equals("stagePicture"))return new JSONObject().put("url",phoneRecords.stagePicture(uid,request));
         if(operation.equals("localPictureGet")){JSONObject value=phoneRecords.picture(uid,request.getString("url"));return value==null?new JSONObject():new JSONObject().put("data",value.getJSONObject("form").getString("pictureData"));}
         if(operation.equals("localPicturePut")){phoneRecords.rememberPicture(uid,request.getString("url"),request.getString("data"));return new JSONObject().put("saved",true);}
@@ -370,8 +383,16 @@ public final class MainActivity extends Activity {
             try{read=new FirebaseRecordStore(firebaseAuth).execute("read",bootstrap.toString());}catch(Exception unavailable){bootstrap.remove("cacheOnly");read=new FirebaseRecordStore(firebaseAuth).execute("read",bootstrap.toString());}
             if(firebaseAuth.getCurrentUser()==null||!uid.equals(firebaseAuth.getCurrentUser().getUid()))throw new IllegalStateException("Account changed; phone data was kept.");phoneRecords.initialize(uid,read);
         }
-        if(operation.equals("commit")){request.put("actorEmail",user.getEmail()==null?"":user.getEmail());JSONObject result=phoneRecords.commit(uid,request);try{LocalSyncWorker.schedule(getApplicationContext(),uid,true);}catch(Exception delayed){result.put("error","Saved on phone. Background sync will resume when the app can schedule it.");}return result;}
-        JSONObject result=phoneRecords.read(uid,request);if(request.optBoolean("server")||result.optInt("pendingCount")>0||System.currentTimeMillis()-result.optLong("lastSync")>30000)LocalSyncWorker.schedule(getApplicationContext(),uid,false);return result;
+        if(operation.equals("commit")){request.put("actorEmail",user.getEmail()==null?"":user.getEmail());JSONObject result=phoneRecords.commit(uid,request);try{schedulePhoneSync(uid,true);}catch(Exception delayed){result.put("error","Saved on phone. Background sync will resume when the app can schedule it.");}return result;}
+        JSONObject result=phoneRecords.read(uid,request);if(request.optBoolean("server")||result.optInt("pendingCount")>0||System.currentTimeMillis()-result.optLong("lastSync")>30000)schedulePhoneSync(uid,false);return result;
+    }
+    private void schedulePhoneSync(String uid,boolean appended){
+        if(networkExecutor==null||networkExecutor.isShutdown())return;
+        try{networkExecutor.execute(()->{
+            if(firebaseAuth==null||firebaseAuth.getCurrentUser()==null||!uid.equals(firebaseAuth.getCurrentUser().getUid()))return;
+            try{LocalSyncWorker.schedule(getApplicationContext(),uid,appended);}
+            catch(RuntimeException|LinkageError error){android.util.Log.e("LedgerLoopSync","Could not schedule sync; phone records are retained.",error);try{phoneRecords.error(uid,"Saved on phone. Background sync could not start; retry sync when available.");publishPhoneSync();}catch(Exception ignored){}}
+        });}catch(java.util.concurrent.RejectedExecutionException closing){/* Activity is closing. Durable pending records remain. */}
     }
     private void publishPhoneSync(){
         if(firebaseAuth==null||phoneRecords==null||webView==null)return;FirebaseUser user=firebaseAuth.getCurrentUser();if(user==null||!user.getUid().equals(verifiedFirestoreUid))return;final String uid=user.getUid();final int generation=accountGeneration;
@@ -1534,7 +1555,7 @@ public final class MainActivity extends Activity {
                 if(error!=null||snapshot==null||!snapshot.exists()||generation!=accountGeneration)return;
                 Long value=snapshot.getLong("revision");if(value==null)return;long old=previous[0];previous[0]=value;
                 if(old<0||old==value||snapshot.getMetadata().hasPendingWrites())return;
-                LocalSyncWorker.schedule(getApplicationContext(),uid,false);
+                schedulePhoneSync(uid,false);
             }));
         }
     }
@@ -1699,7 +1720,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        if(localSyncReceiver!=null)unregisterReceiver(localSyncReceiver);
+        if(localSyncListener!=null)LocalRecordStore.removeListener(localSyncListener);
         if(appLock!=null)appLock.destroy();
         if (networkExecutor != null) networkExecutor.shutdownNow();
         if (webView != null) {
