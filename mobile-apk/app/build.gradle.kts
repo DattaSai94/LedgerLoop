@@ -11,8 +11,8 @@ android {
         applicationId = "com.svstraders.mobileinvoice"
         minSdk = 26
         targetSdk = 35
-        versionCode = 117
-        versionName = "4.88"
+        versionCode = 118
+        versionName = "4.89"
         val mobileApiUrl = providers.gradleProperty("mobileApiUrl").orElse("").get()
         buildConfigField("String", "API_URL", "\"$mobileApiUrl\"")
     }
@@ -28,8 +28,6 @@ android {
         }
     }
 
-    testOptions { unitTests.isIncludeAndroidResources = true }
-
     buildFeatures {
         buildConfig = true
     }
@@ -41,7 +39,6 @@ android {
 }
 
 dependencies {
-    testImplementation("org.robolectric:robolectric:4.16")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.mockito:mockito-core:5.20.0")
     testImplementation("org.json:json:20240303")
@@ -49,7 +46,6 @@ dependencies {
     implementation("com.google.firebase:firebase-auth")
     implementation("com.google.firebase:firebase-firestore")
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
-    implementation("androidx.work:work-runtime:2.10.0")
     implementation("androidx.core:core:1.13.1")
     implementation("androidx.webkit:webkit:1.12.1")
     implementation("androidx.credentials:credentials:1.6.0")

@@ -30,11 +30,7 @@ final class FirebaseRecordStore {
         if(user==null || !user.isEmailVerified())throw new IllegalStateException("Sign in with a verified account first.");
         final String uid=user.getUid();
         JSONObject request=new JSONObject(input==null?"{}":input);
-        if(request.has("expectedUid")&&!uid.equals(request.getString("expectedUid")))throw new IllegalStateException("The signed-in account changed. Saved phone data was kept.");
-        if("read".equals(operation)&&request.optBoolean("cacheOnly")){
-            DocumentSnapshot profile=Tasks.await(db.collection("users").document(uid).get(Source.CACHE),3,TimeUnit.SECONDS);
-            if(!profile.exists()||Boolean.FALSE.equals(profile.getBoolean("enabled")))throw new IllegalStateException("Connect once to verify this account.");
-        }else if("read".equals(operation)||"profile".equals(operation))ensureProfile(user,"profile".equals(operation));
+        if("read".equals(operation)||"profile".equals(operation))ensureProfile(user,"profile".equals(operation));
         if("profile".equals(operation))return new JSONObject().put("registered",true);
         if("activity".equals(operation)) {
             QuerySnapshot history=Tasks.await(db.collection("users").document(uid).collection("activity").orderBy("createdAt",com.google.firebase.firestore.Query.Direction.DESCENDING).limit(100).get(Source.SERVER),30,TimeUnit.SECONDS);
@@ -56,7 +52,7 @@ final class FirebaseRecordStore {
             Tasks.await(db.runTransaction(transaction->{DocumentSnapshot current=transaction.get(targetProfile);if(current.exists())transaction.update(targetProfile,access);else{if(request.optBoolean("enabled"))throw new IllegalStateException("The user must sign in before being allowed.");Map<String,Object> record=new HashMap<>();record.put("uid",target);record.put("email",request.optString("email",""));record.put("displayName","");record.put("enabled",false);record.put("createdAt",FieldValue.serverTimestamp());record.put("lastSignInAt",new com.google.firebase.Timestamp(new java.util.Date(0)));record.put("updatedAt",FieldValue.serverTimestamp());transaction.set(targetProfile,record);}return null;}),30,TimeUnit.SECONDS);ensureSameAccount(uid);return new JSONObject().put("saved",true);
         }
         if("read".equals(operation)) {
-            JSONArray names=request.getJSONArray("tables"),result=new JSONArray();boolean cached=false;Source readSource=request.optBoolean("cacheOnly")?Source.CACHE:request.optBoolean("server",false)?Source.SERVER:Source.DEFAULT;
+            JSONArray names=request.getJSONArray("tables"),result=new JSONArray();boolean cached=false;Source readSource=request.optBoolean("server",false)?Source.SERVER:Source.DEFAULT;
             if(names.length()>TABLES.size())throw new IllegalArgumentException("Too many tables requested.");
             ArrayList<com.google.android.gms.tasks.Task<DocumentSnapshot>> reads=new ArrayList<>();
             for(int i=0;i<names.length();i++){String name=names.getString(i);checkTable(name);reads.add(reference(uid,name).get(readSource));}

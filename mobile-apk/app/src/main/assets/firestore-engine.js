@@ -1,6 +1,6 @@
 (function(root){
 'use strict';
-let tables={},dirty=new Set(),settings={},invoiceArchiveUrl="";
+let tables={},dirty=new Set(),settings={};
 const DATE_COLUMNS={InvoiceData:[1,20],Ledger:[1,7],Bills:[2,5],'Ledger Parties':[3]};
 function dateValue(value){if(value instanceof Date)return value;if(typeof value==='number'&&value>20000)return new Date(Math.round((value-25569)*86400000)-19800000);if(typeof value==='string'&&/^\d{4}-\d{2}-\d{2}/.test(value))return new Date(value);return value;}
 function rowsFor(name){if(!tables[name])tables[name]=[];return tables[name];}
@@ -12,7 +12,7 @@ const Session={getScriptTimeZone:()=> 'Asia/Kolkata',getActiveUser:()=>({getEmai
 const PropertiesService={getScriptProperties:()=>({getProperties:()=>({...settings}),getProperty:key=>settings[key]||null,setProperties(values){Object.assign(settings,values);dirty.add('Settings');}})};
 const Utilities={getUuid:()=>root.crypto?.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2),formatDate(value,zone,format){const date=dateValue(value);if(!(date instanceof Date)||isNaN(date.getTime()))return '';const iso=new Date(date.getTime()+19800000).toISOString();if(format==='yyyy-MM-dd')return iso.slice(0,10);if(format==='yyyy-MM')return iso.slice(0,7);return iso.replace(/[-:TZ.]/g,'').slice(0,14);}};
 const DriveApp={getFileById:()=>({setTrashed(){}})};
-const MASTER_TEMPLATE_ID="local-firestore", INVOICE_DATA_SHEET_NAME="InvoiceData"; const C={invoiceNumber:1,invoiceDate:2,clientName:3,clientAddress1:4,cellNo:5,gstNumber:6,city:7,state:8,quantity:9,rate:10,amount:11,tax18:12,totalValue:13,fileName:15,fileUrl:16,documentType:17,nonTaxableAmount:19,itemName:22,hsnSac:23,itemsJson:25};let mobileTenant_=null;function tenantSpreadsheetId_(){return MASTER_TEMPLATE_ID;}function tenantProperties_(){return PropertiesService.getScriptProperties();}function createInvoiceFile(data){return {name:invoicePdfFileName_(data.invoiceNumber,data.clientName,data.documentType),url:invoiceArchiveUrl,previewUrl:"",downloadUrl:"",pdf:null};}function saveLedgerPicture_(form){return form._uploadedPictureUrl||"";}const RESTORABLE_DATA_SHEETS_=[{name:"InvoiceData",key:r=>[String(r[16]||"Tax Invoice").toLowerCase(),String(r[0]||"").toLowerCase()]},...[["Customers",0],["Ledger Parties",0],["Ledger",0],["Bills",0]].map(([name,col])=>({name,key:r=>[String(r[col]||"").toLowerCase()]}))];function getNextInvoiceNumber(invoiceDate) {
+const MASTER_TEMPLATE_ID="local-firestore", INVOICE_DATA_SHEET_NAME="InvoiceData"; const C={invoiceNumber:1,invoiceDate:2,clientName:3,clientAddress1:4,cellNo:5,gstNumber:6,city:7,state:8,quantity:9,rate:10,amount:11,tax18:12,totalValue:13,fileName:15,fileUrl:16,documentType:17,nonTaxableAmount:19,itemName:22,hsnSac:23,itemsJson:25};let mobileTenant_=null;function tenantSpreadsheetId_(){return MASTER_TEMPLATE_ID;}function tenantProperties_(){return PropertiesService.getScriptProperties();}function saveLedgerPicture_(form){return form._uploadedPictureUrl||"";}const RESTORABLE_DATA_SHEETS_=[{name:"InvoiceData",key:r=>[String(r[16]||"Tax Invoice").toLowerCase(),String(r[0]||"").toLowerCase()]},...[["Customers",0],["Ledger Parties",0],["Ledger",0],["Bills",0]].map(([name,col])=>({name,key:r=>[String(r[col]||"").toLowerCase()]}))];function getNextInvoiceNumber(invoiceDate) {
   const text = /^\d{4}-\d{2}-\d{2}$/.test(String(invoiceDate || '')) ? String(invoiceDate) : Utilities.formatDate(new Date(), 'Asia/Kolkata', 'yyyy-MM-dd');
   const year = Number(text.slice(0, 4)), month = Number(text.slice(5, 7));
   const first = month >= 4 ? year : year - 1;
@@ -612,80 +612,6 @@ function restoreSheetPlan_(destination, source, keyFn) {
   return { rows: missing, missing: missing.length, updates, enriched: Object.keys(enrichedRows).length, width };
 }
 
-function saveInvoice(form) {
-  const lock = LockService.getScriptLock();
-  lock.waitLock(30000);
-  try {
-    const ss = SpreadsheetApp.openById(tenantSpreadsheetId_());
-    const dataSheet = ss.getSheetByName(INVOICE_DATA_SHEET_NAME);
-    if (!dataSheet) throw new Error('InvoiceData sheet was not found.');
-    if (!dataSheet.getRange(1, C.documentType).getValue()) dataSheet.getRange(1, C.documentType).setValue('Document Type');
-    if (!dataSheet.getRange(1, C.nonTaxableAmount).getValue()) dataSheet.getRange(1, C.nonTaxableAmount).setValue('Non-taxable Amount');
-    if (!dataSheet.getRange(1, C.itemName).getValue()) dataSheet.getRange(1, C.itemName).setValue('Item Description');
-    if (!dataSheet.getRange(1, C.hsnSac).getValue()) dataSheet.getRange(1, C.hsnSac).setValue('HSN/SAC');
-    if (!dataSheet.getRange(1, C.itemsJson).getValue()) dataSheet.getRange(1, C.itemsJson).setValue('Bill of Supply Items JSON');
-    const documentType = String(form.documentType || 'Tax Invoice') === 'Bill of Supply' ? 'Bill of Supply' : 'Tax Invoice';
-    const n = documentType === 'Bill of Supply'
-      ? (String(form.invoiceNumber || '').trim() || getNextBillOfSupplyNumber())
-      : (/^\d{4}-\d{2}\/[1-9]\d*$/.test(String(form.invoiceNumber || '').trim()) ? String(form.invoiceNumber).trim() : (Number(form.invoiceNumber) || getNextInvoiceNumber(form.invoiceDate)));
-    const date = form.invoiceDate ? new Date(form.invoiceDate + 'T00:00:00+05:30') : new Date();
-    const billItems = documentType === 'Bill of Supply' && Array.isArray(form.items)
-      ? form.items.map(item => ({
-          itemName: String(item.itemName || item.description || '').trim(),
-          quantity: Number(item.quantity) || 0,
-          rate: Number(item.rate) || 0
-        })).filter(item => item.itemName && item.quantity > 0)
-      : [];
-    if (documentType === 'Bill of Supply' && billItems.length > 9) throw new Error('A Bill of Supply can contain up to 9 items.');
-    const quantity = documentType === 'Bill of Supply' && billItems.length
-      ? billItems.reduce((sum, item) => sum + item.quantity, 0)
-      : Number(form.quantity) || 0;
-    const amount = documentType === 'Bill of Supply' && billItems.length
-      ? Math.round(billItems.reduce((sum, item) => sum + item.quantity * item.rate, 0) * 100) / 100
-      : Math.round((Number(form.quantity) || 0) * (Number(form.rate) || 0) * 100) / 100;
-    const rate = quantity ? Math.round(amount / quantity * 100) / 100 : Number(form.rate) || 0;
-    const tax18 = documentType === 'Bill of Supply' ? 0 : Math.round(amount * 0.18 * 100) / 100;
-    const nonTaxableAmount = documentType === 'Bill of Supply' ? 0 : Math.round((Number(form.nonTaxableAmount) || 0) * 100) / 100;
-    if (!Number.isFinite(nonTaxableAmount) || nonTaxableAmount < 0) throw new Error('Non-taxable amount cannot be negative.');
-    const totalValue = Math.round((amount + nonTaxableAmount + tax18) * 100) / 100;
-    const localTax = String(form.gstNumber || '').trim().startsWith('37');
-    const row = [];
-    row[C.invoiceNumber - 1] = n; row[C.invoiceDate - 1] = date;
-    row[C.clientName - 1] = form.clientName || ''; row[C.clientAddress1 - 1] = form.clientAddress1 || '';
-    row[C.cellNo - 1] = form.cellNo || ''; row[C.gstNumber - 1] = form.gstNumber || '';
-    row[C.city - 1] = form.city || ''; row[C.state - 1] = form.state || '';
-    row[C.quantity - 1] = quantity; row[C.rate - 1] = rate; row[C.amount - 1] = amount;
-    row[C.tax18 - 1] = tax18; row[C.totalValue - 1] = totalValue;
-    row[C.itemName - 1] = billItems.length ? billItems[0].itemName : String(form.itemName || '').trim();
-    row[C.hsnSac - 1] = documentType === 'Bill of Supply' ? '' : String(form.hsnSac || '').trim();
-    row[C.itemsJson - 1] = billItems.length ? JSON.stringify(billItems) : '';
-    while (row.length < C.itemsJson) row.push('');
-    row[C.documentType - 1] = documentType;
-    row[C.nonTaxableAmount - 1] = nonTaxableAmount;
-    // Keep the mobile save id with its exact document type so a slow PDF export
-    // can be reconciled to the Bill of Supply instead of another invoice that
-    // happens to use the same number.
-    row[17] = String(form._mobileRequestId || '');
-    const editNumber = String(form.editingInvoiceNumber || '').trim();
-    let targetRow = 0;
-    if (editNumber) {
-      const existing = dataSheet.getRange(2, 1, Math.max(dataSheet.getLastRow() - 1, 1), C.documentType).getValues();
-      const index = existing.findIndex(r => String(r[C.invoiceNumber - 1]).trim() === editNumber && String(r[C.documentType - 1] || 'Tax Invoice') === documentType);
-      if (index >= 0) { targetRow = index + 2; row[17] = String(form._mobileRequestId || dataSheet.getRange(targetRow, 18).getValue() || ''); dataSheet.getRange(targetRow, 1, 1, 19).setValues([row.slice(0, 19)]); dataSheet.getRange(targetRow, C.itemName, 1, 2).setValues([[row[C.itemName - 1], row[C.hsnSac - 1]]]); dataSheet.getRange(targetRow, C.itemsJson).setValue(row[C.itemsJson - 1]); }
-    }
-    if (!targetRow) { dataSheet.appendRow(row); targetRow = dataSheet.getLastRow(); }
-    const file = createInvoiceFile({ invoiceNumber: n, invoiceDate: date, clientName: form.clientName,
-      clientAddress1: form.clientAddress1, cellNo: form.cellNo, gstNumber: form.gstNumber,
-      city: form.city, state: form.state, itemName: row[C.itemName - 1], hsnSac: documentType === 'Bill of Supply' ? '' : form.hsnSac,
-      items: billItems, quantity, rate, amount, nonTaxableAmount, tax18, totalValue, localTax, documentType, includePdf: true });
-    dataSheet.getRange(targetRow, 15, 1, 2).setValues([[file.name, file.url]]);
-    if (!dataSheet.getRange(1, 24).getValue()) dataSheet.getRange(1, 24).setValue('PDF Layout Version');
-    dataSheet.getRange(targetRow, 24).setValue(documentType === 'Bill of Supply' ? 'BOS-ORIGINAL-V6' : 'TAX-NUMBERONLY-V2');
-    return { invoiceNumber: n, amount, nonTaxableAmount, tax18, totalValue, documentType, name: file.name, url: file.url, previewUrl: file.previewUrl, downloadUrl: file.downloadUrl, pdf: file.pdf || null,
-      invoice: { invoiceNumber: n, invoiceDate: form.invoiceDate || Utilities.formatDate(date, Session.getScriptTimeZone(), 'yyyy-MM-dd'), clientName: row[2], clientAddress1: row[3], cellNo: row[4], gstNumber: row[5], city: row[6], state: row[7], quantity, rate, amount, nonTaxableAmount, tax18, totalValue, documentType, fileUrl: file.url, itemName: row[C.itemName - 1], hsnSac: row[C.hsnSac - 1], items: billItems, pdfLayoutVersion: documentType === 'Bill of Supply' ? 'BOS-ORIGINAL-V6' : 'TAX-NUMBERONLY-V2' } };
-  } finally { lock.releaseLock(); }
-}
-
 function deleteInvoice(invoiceNumber, documentType) {
   const sheet = ensureInvoiceRecycleColumns_();
   const type = documentType === 'Bill of Supply' ? 'Bill of Supply' : 'Tax Invoice';
@@ -710,16 +636,6 @@ function deleteInvoice(invoiceNumber, documentType) {
 }
 
 /** Return the saved PDF through the authenticated API for local app preview/print. */
-function invoiceDisplayNumber_(value) { return String(value == null ? '' : value).replace(/^\d{4}-\d{2}\/([1-9]\d*)$/, '$1'); }
-
-function invoicePdfFileName_(invoiceNumber, partyName, documentType) {
-  const prefix = documentType === 'Bill of Supply' ? 'Bill_of_Supply' : 'Invoice';
-  const safeNumber = invoiceDisplayNumber_(invoiceNumber).trim().replace(/[\\/?%*:|"<>]/g, '_') || '0';
-  const safeParty = String(partyName || 'Customer').trim().replace(/[\\/?%*:|"<>]/g, '_').replace(/\s+/g, ' ') || 'Customer';
-  return prefix + '_' + safeNumber + '_' + safeParty + '.pdf';
-}
-
-/** Export a spreadsheet PDF only after Google returns a real, non-empty PDF page. */
 function getLedgerBackup() {
   const parties = listLedgerCustomers();
   const sheet = ensureLedgerSheet();
@@ -871,6 +787,6 @@ function safeFirestoreCell_(value){return typeof value==='string'&&/^[=+\-@]/.te
 
 saveLedgerPicture_=form=>form._uploadedPictureUrl||'';
 function mergeFirebaseBackup(snapshot,apply){const report=[];for(const definition of RESTORABLE_DATA_SHEETS_){const name=definition.name,rows=snapshot[name];if(!rows?.length){report.push({sheet:name,missing:0,restored:0,enriched:0});continue;}const sourceSheet={getLastRow:()=>rows.length,getLastColumn:()=>Math.max(...rows.map(r=>r.length)),getRange:(row,col,height,width)=>({getValues:()=>Array.from({length:height},(_,r)=>Array.from({length:width},(_,c)=>rows[row+r-1]?.[col+c-1]??''))})};if(!tables[name])tables[name]=[rows[0]];const plan=restoreSheetPlan_(sheet(name),sourceSheet,definition.key);report.push({sheet:name,missing:plan.missing,restored:plan.missing,enriched:plan.enriched,status:'ready'});if(apply){for(const update of plan.updates||[])sheet(name).getRange(update.row,update.column).setValue(update.value);for(const row of plan.rows||[])sheet(name).appendRow(row);}}let restoredSettings=0;if(apply)for(const [key,value]of snapshot.Settings||[]){if(!settings[key]&&value){settings[key]=value;restoredSettings++;dirty.add('Settings');}}return {sheets:report,restored:report,restoredSettings,mode:'merge'};}
-const methods={previewFirebaseBackup:snapshot=>mergeFirebaseBackup(snapshot,false),restoreFirebaseBackup:snapshot=>mergeFirebaseBackup(snapshot,true),saveInvoice,getNextInvoiceNumber,getNextBillOfSupplyNumber,getCustomers,saveCustomer,deleteCustomer,listInvoices,listRecycleBin,restoreInvoice,permanentlyDeleteInvoice,emptyRecycleBin,getDashboard,getWorkspaceSearch,getCustomerReconciliation,getLedger,listLedgerCustomers,getLedgerOverview,getLedgerSnapshot,saveLedgerCustomer,setLedgerCustomerHidden,deleteLedgerCustomer,importLedgerCustomers,saveLedgerEntry,deleteLedgerEntry,updateLedgerEntry,getSettings,saveSettings,deleteInvoice,getLedgerBackup,listBills,saveBill,deleteBill,getBillPayments,saveBillPayment,getUnallocatedBillPayments,setBillPaymentAllocation};
-root.LedgerFirestoreEngine={names:Object.keys(methods),run(method,args,state){if(!methods[method])throw Error('Unsupported record operation');tables=structuredClone(state);settings=Object.fromEntries(tables.Settings||[]);dirty=new Set();const form=args?.[0];invoiceArchiveUrl=method==='saveInvoice'&&form?.editingInvoiceNumber?String(tables.InvoiceData?.find((row,index)=>index>0&&String(row[0]).trim()===String(form.editingInvoiceNumber).trim()&&String(row[16]||'Tax Invoice')===String(form.documentType||'Tax Invoice'))?.[15]||''):'';const result=methods[method](...(args||[]));tables.Settings=Object.entries(settings);return {result,changes:[...dirty].map(table=>({table,rows:tables[table]}))};}};
+const methods={previewFirebaseBackup:snapshot=>mergeFirebaseBackup(snapshot,false),restoreFirebaseBackup:snapshot=>mergeFirebaseBackup(snapshot,true),getNextInvoiceNumber,getNextBillOfSupplyNumber,getCustomers,saveCustomer,deleteCustomer,listInvoices,listRecycleBin,restoreInvoice,permanentlyDeleteInvoice,emptyRecycleBin,getDashboard,getWorkspaceSearch,getCustomerReconciliation,getLedger,listLedgerCustomers,getLedgerOverview,getLedgerSnapshot,saveLedgerCustomer,setLedgerCustomerHidden,deleteLedgerCustomer,importLedgerCustomers,saveLedgerEntry,deleteLedgerEntry,updateLedgerEntry,getSettings,saveSettings,deleteInvoice,getLedgerBackup,listBills,saveBill,deleteBill,getBillPayments,saveBillPayment,getUnallocatedBillPayments,setBillPaymentAllocation};
+root.LedgerFirestoreEngine={names:Object.keys(methods),run(method,args,state){if(!methods[method])throw Error('Unsupported record operation');tables=structuredClone(state);settings=Object.fromEntries(tables.Settings||[]);dirty=new Set();const result=methods[method](...(args||[]));tables.Settings=Object.entries(settings);return {result,changes:[...dirty].map(table=>({table,rows:tables[table]}))};}};
 })(typeof window==='undefined'?globalThis:window);

@@ -144,41 +144,9 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private boolean appReady;
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        try{createApp();appReady=true;}catch(RuntimeException|LinkageError error){showStartupProblem(error);}
-    }
-
-    private void showStartupProblem(Throwable error){ showStartupProblem(error, "LedgerLoop could not start.\n\nYour saved records are kept. Copy the error details to help identify the problem."); }
-
-    private void showStartupProblem(Throwable error, String explanation){
-        android.util.Log.e("LedgerLoopStartup","App initialization failed. Saved records are retained.",error);
-        android.widget.LinearLayout layout=new android.widget.LinearLayout(this);layout.setOrientation(android.widget.LinearLayout.VERTICAL);layout.setPadding(dp(24),dp(40),dp(24),dp(24));layout.setBackgroundColor(0xFFF4F7FB);
-        android.widget.TextView message=new android.widget.TextView(this);message.setText(explanation);message.setTextColor(0xFF17202A);message.setTextSize(18);layout.addView(message);
-        android.widget.Button copy=new android.widget.Button(this);copy.setText("Copy error details");copy.setOnClickListener(view->{java.io.StringWriter trace=new java.io.StringWriter();error.printStackTrace(new java.io.PrintWriter(trace));String details="LedgerLoop "+BuildConfig.VERSION_NAME+" | Android "+Build.VERSION.RELEASE+" | API "+Build.VERSION.SDK_INT+"\n"+trace;android.content.ClipboardManager clipboard=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);if(clipboard!=null){clipboard.setPrimaryClip(android.content.ClipData.newPlainText("LedgerLoop startup error",details));Toast.makeText(this,"Error details copied",Toast.LENGTH_SHORT).show();}});layout.addView(copy);
-        android.widget.Button reopen=new android.widget.Button(this);reopen.setText("Reopen LedgerLoop");reopen.setOnClickListener(view->recreate());layout.addView(reopen);setContentView(layout);
-    }
-
-    private boolean recoverRenderer(WebView failed, boolean crashed) {
-        // Android requires every affected WebView to be detached and destroyed.
-        // Returning false would deliberately terminate the whole app process.
-        if (failed != webView) return true;
-        appReady = false;
-        webView = null; // Late native callbacks must not address the destroyed view.
-        if (appLock != null) { appLock.destroy(); appLock = null; }
-        if (failed.getParent() instanceof android.view.ViewGroup)
-            ((android.view.ViewGroup) failed.getParent()).removeView(failed);
-        failed.destroy();
-        String explanation = crashed
-                ? "Android WebView stopped unexpectedly. Saved entries remain on this phone. Reopen LedgerLoop; if this repeats, update Android System WebView in Play Store."
-                : "Android closed the screen renderer to free memory. Saved entries remain on this phone. Reopen LedgerLoop to continue.";
-        showStartupProblem(new IllegalStateException(explanation), explanation);
-        return true;
-    }
-
-    private void createApp() {
         com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(getApplicationContext());
         WindowCompat.setDecorFitsSystemWindows(getWindow(), true);
         getWindow().setStatusBarColor(0xFFF4F7FB);
@@ -190,9 +158,6 @@ public final class MainActivity extends Activity {
         networkExecutor = Executors.newFixedThreadPool(4);
         credentialManager = CredentialManager.create(this);
         firebaseAuth = FirebaseAuth.getInstance();
-        phoneRecords=new LocalRecordStore(this);
-        localSyncListener=this::publishPhoneSync;
-        LocalRecordStore.addListener(localSyncListener);
         verifiedFirestoreUid=authPreferences().getString("verifiedFirestoreUid","");
         idToken = loadAuthToken();
         assetLoader = new WebViewAssetLoader.Builder()
@@ -238,11 +203,6 @@ public final class MainActivity extends Activity {
         webView.addJavascriptInterface(new MobileBridge(), "AndroidBridge");
 
         webView.setWebViewClient(new android.webkit.WebViewClient() {
-            @Override
-            public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail detail) {
-                return recoverRenderer(view, detail.didCrash());
-            }
-
             @Override
             public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
@@ -293,7 +253,7 @@ public final class MainActivity extends Activity {
             public boolean onJsConfirm(WebView view, String url, String message, JsResult result) {
                 new AlertDialog.Builder(MainActivity.this)
                         .setMessage(message)
-                        .setPositiveButton(message != null && message.startsWith("Possible duplicate:") ? "Save anyway" : message != null && message.startsWith("Restore phone backup") ? "Restore" : "Delete", (dialog, which) -> result.confirm())
+                        .setPositiveButton(message != null && message.startsWith("Possible duplicate:") ? "Save anyway" : "Delete", (dialog, which) -> result.confirm())
                         .setNegativeButton("Cancel", (dialog, which) -> result.cancel())
                         .setOnCancelListener(dialog -> result.cancel())
                         .show();
@@ -335,103 +295,17 @@ public final class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        if(!appReady)return;
-        if(firebaseAuth!=null&&firebaseAuth.getCurrentUser()!=null){schedulePhoneSync(firebaseAuth.getCurrentUser().getUid(),false);publishPhoneSync();}
         if(appLock!=null&&appLock.locked()){appLock.resume();return;}
         if (webView != null) {
-            WebView resumed = webView;
-            resumed.post(() -> { if (webView == resumed && appReady) resumed.evaluateJavascript(
-                    "if (window.recoverBlankAppPage) window.recoverBlankAppPage(); if (window.refreshAppData) window.refreshAppData('resume');", null); });
+            webView.post(() -> webView.evaluateJavascript(
+                    "if (window.recoverBlankAppPage) window.recoverBlankAppPage(); if (window.refreshAppData) window.refreshAppData('resume');", null));
         }
     }
 
     @Override
     protected void onPause(){if(appLock!=null)appLock.pause();super.onPause();}
 
-    private File phonePdfFile(String key)throws Exception{
-        FirebaseUser user=firebaseAuth.getCurrentUser();if(user==null||!user.getUid().equals(verifiedFirestoreUid)||!key.matches("[a-f0-9]{64}"))throw new IllegalStateException("Sign in to open this account's saved PDF.");
-        File directory=new File(getFilesDir(),"phone-documents/"+phoneDigest(user.getUid()));if(!directory.exists()&&!directory.mkdirs())throw new java.io.IOException("Could not open phone document storage.");return new File(directory,key+".pdf");
-    }
-    private String phoneDigest(String text)throws Exception{byte[] bytes=java.security.MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8));StringBuilder out=new StringBuilder();for(byte value:bytes)out.append(String.format(Locale.ROOT,"%02x",value&255));return out.toString();}
-    private void deliverPhoneDocument(String callbackId,JSONObject response,int generation){runOnUiThread(()->{if(webView!=null&&generation==accountGeneration)webView.evaluateJavascript("window.__phoneDocumentReady&&window.__phoneDocumentReady("+JSONObject.quote(callbackId)+","+response+");",null);});}
-    private void preparePhoneInvoice(String callbackId,String payload){
-        final int generation=accountGeneration;networkExecutor.execute(()->{try{
-            if(generation!=accountGeneration)throw new IllegalStateException("Account changed. Saved documents were kept.");
-            JSONObject request=new JSONObject(payload);String key=phoneDigest("invoice-native-v1|"+payload);File file=phonePdfFile(key);
-            FirebaseUser user=firebaseAuth.getCurrentUser();if(user==null)throw new IllegalStateException("Sign in to this account first.");
-            byte[] bytes;if(file.isFile())bytes=java.nio.file.Files.readAllBytes(file.toPath());else{bytes=PhoneInvoicePdf.render(request,"dattusamudrala@gmail.com".equalsIgnoreCase(user.getEmail()));File temporary=new File(file.getPath()+"."+java.util.UUID.randomUUID()+".tmp");try(FileOutputStream output=new FileOutputStream(temporary)){output.write(bytes);output.getFD().sync();}java.nio.file.Files.move(temporary.toPath(),file.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);}
-            JSONObject pdf=new JSONObject().put("base64",Base64.encodeToString(bytes,Base64.NO_WRAP)).put("name",safePdfName(request.optString("name","Invoice.pdf"))).put("key",key);
-            deliverPhoneDocument(callbackId,new JSONObject().put("ok",true).put("result",pdf),generation);
-        }catch(Exception error){deliverPhoneDocument(callbackId,failure(error.getMessage()),generation);}});
-    }
-    private void preparePhoneStatement(String callbackId,String payload){
-        final int generation=accountGeneration;networkExecutor.execute(()->{try{
-            if(generation!=accountGeneration)throw new IllegalStateException("Account changed. Saved documents were kept.");
-            JSONObject request=new JSONObject(payload);request.remove("action");String key=phoneDigest("statement-direct-photo-v2|"+request);File file=phonePdfFile(key);
-            if(!file.exists()){byte[] bytes=LedgerStatementPdf.render(request);File temporary=new File(file.getPath()+"."+java.util.UUID.randomUUID()+".tmp");try(FileOutputStream output=new FileOutputStream(temporary)){output.write(bytes);output.getFD().sync();}java.nio.file.Files.move(temporary.toPath(),file.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);}
-            deliverPhoneDocument(callbackId,new JSONObject().put("ok",true).put("result",new JSONObject().put("key",key).put("name",safePdfName(request.optString("fileName","Statement.pdf")))),generation);
-        }catch(Exception error){deliverPhoneDocument(callbackId,failure(error.getMessage()),generation);}});
-    }
-    private void openPhoneDocument(String key,String name,String action){
-        final int generation=accountGeneration;networkExecutor.execute(()->{try{if(generation!=accountGeneration)return;File file=phonePdfFile(key);byte[] bytes=java.nio.file.Files.readAllBytes(file.toPath());String data=Base64.encodeToString(bytes,Base64.NO_WRAP);runOnUiThread(()->{if(generation!=accountGeneration)return;if("save".equals(action))savePdfAndOpen(data,name);else if("share".equals(action))sharePdf(data,name);else openPdf(data,name);});}catch(Exception error){runOnUiThread(()->Toast.makeText(this,"Could not open the saved PDF. Prepare the report again.",Toast.LENGTH_LONG).show());}});
-    }
-    private void savePdfAndOpen(String base64,String name){try{saveToDownloads(decodePdf(base64),safePdfName(name),"application/pdf");openPdf(base64,name);}catch(Exception error){Toast.makeText(this,"Could not save PDF: "+error.getMessage(),Toast.LENGTH_LONG).show();}}
-
-    private LocalRecordStore phoneRecords;
-    private static final int PHONE_BACKUP_SAVE_REQUEST=7415;
-    private byte[] pendingPhoneBackupBytes;private String pendingPhoneBackupUid;private int pendingPhoneBackupGeneration;
-    private JSONObject selectedPhoneBackup;private String selectedPhoneBackupKey,selectedPhoneBackupUid;private int selectedPhoneBackupGeneration;
-    private void phoneBackupResult(JSONObject result,int generation){runOnUiThread(()->{if(webView!=null&&generation==accountGeneration)webView.evaluateJavascript("window.dispatchEvent(new CustomEvent('phone-backup-saved',{detail:"+result+"}));",null);});}
-    private void requestPhoneBackupSave(String uid)throws Exception{
-        final int generation=accountGeneration;JSONObject backup=phoneRecords.backup(uid);byte[] bytes=backup.toString().getBytes(StandardCharsets.UTF_8);if(generation!=accountGeneration||firebaseAuth.getCurrentUser()==null||!uid.equals(firebaseAuth.getCurrentUser().getUid()))throw new IllegalStateException("Account changed. Choose this account again before saving a backup.");
-        synchronized(authLock){if(pendingPhoneBackupBytes!=null)throw new IllegalStateException("Finish the current backup save first.");pendingPhoneBackupBytes=bytes;pendingPhoneBackupUid=uid;pendingPhoneBackupGeneration=generation;}
-        String name="LedgerLoop-Phone-Backup-"+new java.text.SimpleDateFormat("yyyyMMdd-HHmmss",Locale.ROOT).format(new java.util.Date())+".json";
-        runOnUiThread(()->{if(generation!=accountGeneration){pendingPhoneBackupBytes=null;return;}try{Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json").putExtra(Intent.EXTRA_TITLE,name);startActivityForResult(intent,PHONE_BACKUP_SAVE_REQUEST);}catch(Exception error){pendingPhoneBackupBytes=null;try{phoneBackupResult(new JSONObject().put("error","No file picker is available. Backup was not saved."),generation);}catch(Exception ignored){}}});
-    }
-    private Runnable localSyncListener;
-    private JSONObject executePhoneRecords(String operation,String input)throws Exception{
-        FirebaseUser user=firebaseAuth.getCurrentUser();if(user==null||!user.isEmailVerified()||!user.getUid().equals(verifiedFirestoreUid))throw new IllegalStateException("Sign in to this account first.");
-        String uid=user.getUid();JSONObject request=new JSONObject(input==null?"{}":input);
-        if(operation.equals("localStatus"))return phoneRecords.status(uid);
-        if(operation.equals("localActivity"))return new JSONObject().put("events",phoneRecords.activity(uid));
-        if(operation.equals("phoneBackupSave")){requestPhoneBackupSave(uid);return new JSONObject().put("saveRequested",true);}
-        if(operation.equals("phoneBackupRead")){selectedPhoneBackup=PhoneBackup.validate(uid,request.getJSONObject("backup"));selectedPhoneBackupUid=uid;selectedPhoneBackupGeneration=accountGeneration;selectedPhoneBackupKey=java.util.UUID.randomUUID().toString();return new JSONObject().put("tables",selectedPhoneBackup.getJSONObject("tables")).put("createdAt",selectedPhoneBackup.getLong("createdAt")).put("pictureCount",selectedPhoneBackup.getJSONArray("pictures").length()).put("key",selectedPhoneBackupKey);}
-        if(operation.equals("phoneBackupMedia")){if(selectedPhoneBackup==null||!uid.equals(selectedPhoneBackupUid)||selectedPhoneBackupGeneration!=accountGeneration||!request.getString("key").equals(selectedPhoneBackupKey))throw new IllegalStateException("Choose this account's phone backup again.");phoneRecords.restoreBackupPictures(uid,selectedPhoneBackup);selectedPhoneBackup=null;return new JSONObject().put("restored",true);}
-        if(operation.equals("syncNow")){schedulePhoneSync(uid,true);return phoneRecords.status(uid);}
-        if(operation.equals("stagePicture"))return new JSONObject().put("url",phoneRecords.stagePicture(uid,request));
-        if(operation.equals("localPictureGet")){JSONObject value=phoneRecords.picture(uid,request.getString("url"));return value==null?new JSONObject():new JSONObject().put("data",value.getJSONObject("form").getString("pictureData"));}
-        if(operation.equals("localPicturePut")){phoneRecords.rememberPicture(uid,request.getString("url"),request.getString("data"));return new JSONObject().put("saved",true);}
-        if(operation.equals("shareLinksGet"))return new JSONObject().put("urls",phoneRecords.sharedLinks(uid,request.getJSONArray("urls")));
-        if(operation.equals("shareLinksPut")){phoneRecords.rememberLinks(uid,request.getJSONArray("originals"),request.getJSONArray("urls"));return new JSONObject().put("saved",true);}
-        if(!operation.equals("read")&&!operation.equals("commit"))return new FirebaseRecordStore(firebaseAuth).execute(operation,input);
-        if(phoneRecords.journal(uid)==null){
-            JSONObject bootstrap=new JSONObject().put("tables",new JSONArray(LocalRecordJournal.TABLES)).put("expectedUid",uid).put("cacheOnly",true);JSONObject read;
-            try{read=new FirebaseRecordStore(firebaseAuth).execute("read",bootstrap.toString());}catch(Exception unavailable){bootstrap.remove("cacheOnly");read=new FirebaseRecordStore(firebaseAuth).execute("read",bootstrap.toString());}
-            if(firebaseAuth.getCurrentUser()==null||!uid.equals(firebaseAuth.getCurrentUser().getUid()))throw new IllegalStateException("Account changed; phone data was kept.");phoneRecords.initialize(uid,read);
-        }
-        if(operation.equals("commit")){request.put("actorEmail",user.getEmail()==null?"":user.getEmail());JSONObject result=phoneRecords.commit(uid,request);try{schedulePhoneSync(uid,true);}catch(Exception delayed){result.put("error","Saved on phone. Background sync will resume when the app can schedule it.");}return result;}
-        JSONObject result=phoneRecords.read(uid,request);if(request.optBoolean("server")||result.optInt("pendingCount")>0||System.currentTimeMillis()-result.optLong("lastSync")>30000)schedulePhoneSync(uid,false);return result;
-    }
-    private void schedulePhoneSync(String uid,boolean appended){
-        if(networkExecutor==null||networkExecutor.isShutdown())return;
-        try{networkExecutor.execute(()->{
-            if(firebaseAuth==null||firebaseAuth.getCurrentUser()==null||!uid.equals(firebaseAuth.getCurrentUser().getUid()))return;
-            try{LocalSyncWorker.schedule(getApplicationContext(),uid,appended);}
-            catch(RuntimeException|LinkageError error){android.util.Log.e("LedgerLoopSync","Could not schedule sync; phone records are retained.",error);try{phoneRecords.error(uid,"Saved on phone. Background sync could not start; retry sync when available.");publishPhoneSync();}catch(Exception ignored){}}
-        });}catch(java.util.concurrent.RejectedExecutionException closing){/* Activity is closing. Durable pending records remain. */}
-    }
-    private void publishPhoneSync(){
-        if(firebaseAuth==null||phoneRecords==null||webView==null)return;FirebaseUser user=firebaseAuth.getCurrentUser();if(user==null||!user.getUid().equals(verifiedFirestoreUid))return;final String uid=user.getUid();final int generation=accountGeneration;
-        networkExecutor.execute(()->{try{JSONObject status=phoneRecords.status(uid);runOnUiThread(()->{if(webView!=null&&generation==accountGeneration)webView.evaluateJavascript("window.__localSyncChanged&&window.__localSyncChanged("+status+");",null);});}catch(Exception ignored){}});
-    }
-
     private final class MobileBridge {
-        @JavascriptInterface public boolean isLocalFirstEnabled(){return true;}
-        @JavascriptInterface public boolean isNetworkAvailable(){android.net.ConnectivityManager manager=(android.net.ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);android.net.NetworkCapabilities capabilities=manager==null?null:manager.getNetworkCapabilities(manager.getActiveNetwork());return capabilities!=null&&capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED);}
-        @JavascriptInterface public String getCurrentAccountEmail(){FirebaseUser user=firebaseAuth.getCurrentUser();return user==null||user.getEmail()==null?"":user.getEmail();}
-        @JavascriptInterface public void prepareInvoicePdf(String callbackId,String payload){preparePhoneInvoice(callbackId,payload);}
-        @JavascriptInterface public void prepareLedgerHistoryPdf(String callbackId,String payload){preparePhoneStatement(callbackId,payload);}
-        @JavascriptInterface public void openPreparedPhonePdf(String key,String name,String action){openPhoneDocument(key,name,action);}
         @JavascriptInterface
         public boolean isAppLockEnabled(){return appLock!=null&&appLock.enabled();}
         @JavascriptInterface
@@ -492,7 +366,7 @@ public final class MainActivity extends Activity {
             final int generation = accountGeneration;
             networkExecutor.execute(() -> {
                 JSONObject response;
-                try { if(generation != accountGeneration)return;response = new JSONObject().put("ok", true).put("result", operation.startsWith("pictureCache") ? executePictureCache(operation,argsJson) : executePhoneRecords(operation, argsJson)); }
+                try { if(generation != accountGeneration)return;response = new JSONObject().put("ok", true).put("result", operation.startsWith("pictureCache") ? executePictureCache(operation,argsJson) : new FirebaseRecordStore(firebaseAuth).execute(operation, argsJson)); }
                 catch (Exception error) { response = failure(error.getMessage() == null ? "Firebase data operation failed." : error.getMessage()); }
                 if (generation != accountGeneration) return;
                 final JSONObject result = response;
@@ -1014,7 +888,7 @@ public final class MainActivity extends Activity {
                 byte[] pdf=LedgerStatementPdf.render(request);
                 String encoded=android.util.Base64.encodeToString(pdf,android.util.Base64.NO_WRAP);
                 String name=request.optString("fileName","Ledger_Statement.pdf");
-                runOnUiThread(()->{if("save".equals(request.optString("action")))savePdfAndOpen(encoded,name);else if("open".equals(request.optString("action")))openPdf(encoded,name);else sharePdf(encoded,name);});
+                runOnUiThread(()->{if("save".equals(request.optString("action")))savePdf(encoded,name);else if("open".equals(request.optString("action")))openPdf(encoded,name);else sharePdf(encoded,name);});
                 return;
             }
             JSONArray statements=request.optJSONArray("statements");
@@ -1581,7 +1455,7 @@ public final class MainActivity extends Activity {
                 if(error!=null||snapshot==null||!snapshot.exists()||generation!=accountGeneration)return;
                 Long value=snapshot.getLong("revision");if(value==null)return;long old=previous[0];previous[0]=value;
                 if(old<0||old==value||snapshot.getMetadata().hasPendingWrites())return;
-                schedulePhoneSync(uid,false);
+                if(webView!=null)webView.evaluateJavascript("window.__firestoreChanged && window.__firestoreChanged("+JSONObject.quote(table.replace("_"," "))+","+value+");",null);
             }));
         }
     }
@@ -1649,12 +1523,6 @@ public final class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if(requestCode==PHONE_BACKUP_SAVE_REQUEST){
-            final byte[] bytes=pendingPhoneBackupBytes;final String uid=pendingPhoneBackupUid;final int generation=pendingPhoneBackupGeneration;pendingPhoneBackupBytes=null;pendingPhoneBackupUid=null;
-            if(generation!=accountGeneration||firebaseAuth.getCurrentUser()==null||!firebaseAuth.getCurrentUser().getUid().equals(uid))return;
-            if(resultCode!=RESULT_OK||data==null||data.getData()==null||bytes==null){try{phoneBackupResult(new JSONObject().put("cancelled",true),generation);}catch(Exception ignored){}return;}
-            final Uri destination=data.getData();networkExecutor.execute(()->{try{if(generation!=accountGeneration)return;try(OutputStream output=getContentResolver().openOutputStream(destination)){if(output==null)throw new java.io.IOException("Could not open the selected location.");output.write(bytes);}phoneBackupResult(new JSONObject().put("saved",true),generation);}catch(Exception error){try{phoneBackupResult(new JSONObject().put("error","Could not save the phone backup. Choose a local folder and retry."),generation);}catch(Exception ignored){}}});return;
-        }
         if(requestCode==AppLockController.CREDENTIAL_REQUEST){if(appLock!=null)appLock.credentialResult(resultCode==RESULT_OK);return;}
         if (requestCode == CONTACT_PICK_REQUEST) {
             if (resultCode == RESULT_OK && data != null && data.getData() != null) {
@@ -1746,7 +1614,6 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        if(localSyncListener!=null)LocalRecordStore.removeListener(localSyncListener);
         if(appLock!=null)appLock.destroy();
         if (networkExecutor != null) networkExecutor.shutdownNow();
         if (webView != null) {
