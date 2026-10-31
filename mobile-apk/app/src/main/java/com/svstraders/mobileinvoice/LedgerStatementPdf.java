@@ -53,7 +53,14 @@ final class LedgerStatementPdf {
     private void newPage() {
         if(page!=null)document.finishPage(page);
         page=document.startPage(new PdfDocument.PageInfo.Builder(595,842,++pageNumber).create());canvas=page.getCanvas();
-        text("LedgerLoop | Customer statement",36,38,BLUE,15,true,false);
+        String company=statement.optString("companyName", "").trim();
+        if(company.isEmpty())company="Customer statement";
+        ink.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));
+        float headingSize=15;
+        ink.setTextSize(headingSize);
+        while(headingSize>9 && ink.measureText(company)>523){headingSize-=.5f;ink.setTextSize(headingSize);}
+        if(ink.measureText(company)>523){int end=ink.breakText(company,true,510,null);company=company.substring(0,end)+"…";}
+        text(company,36,38,BLUE,headingSize,true,false);
         String customer=statement.optString("customer","Customer");ink.setTextSize(12);
         int count=ink.breakText(customer,true,523,null);
         text(customer.substring(0,count),36,60,BLUE,12,true,false);
