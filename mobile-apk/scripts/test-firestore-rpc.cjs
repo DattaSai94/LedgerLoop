@@ -1,18 +1,20 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),test=require('node:test'),path=require('node:path');
 const assets=path.join(__dirname,'../app/src/main/assets');
-function harness(responses={},cacheStore=new Map()){
+function harness(responses={},cacheStore=new Map(),options={}){
  const template=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/records.json'),'utf8'));
  let state=Object.fromEntries(Object.entries(template).map(([k,v])=>[k,k==='Settings'?[['businessName','Synthetic business']]:[v[0]]]));
  const invoice=type=>{const row=Array(25).fill('');Object.assign(row,{0:'SYNTH-1',1:'2026-10-14',2:'Synthetic Customer',8:1,9:100,10:100,11:type==='Tax Invoice'?18:0,12:type==='Tax Invoice'?118:100,15:'https://drive.google.com/file/d/synthetic/view',16:type,23:'BOS-ORIGINAL-V6'});return row;};
  state.InvoiceData.push(invoice('Tax Invoice'),invoice('Bill of Supply'));
+ const staged=new Map(),shared=new Map();let pendingPhone=0;const localFirst=!!options.localFirst;
  const calls=[],revisions=Object.fromEntries(Object.keys(state).map(k=>[k,1]));let failCommit=false,failUpload=false,failCache=false,commitGate=null,readGate=null;
  const c={confirm:()=>true,console,structuredClone,setTimeout,clearTimeout,crypto:require('node:crypto').webcrypto,localStorage:{getItem:()=> '1',setItem(){}},document:{querySelector:()=>null}};c.window=c;
  function remote(ok,fail){return new Proxy({},{get(_,method){if(method==='withSuccessHandler')return fn=>remote(fn,fail);if(method==='withFailureHandler')return fn=>remote(ok,fn);return(...args)=>{calls.push({kind:'remote',method,args});queueMicrotask(()=>{if(method==='storeFirestorePicture'&&failUpload){fail({message:'Upload failed'});return;}const result=responses[method]?responses[method](args):method==='prepareFirestoreInvoicePdf'?{base64:'SYNTHETICPDF',name:'Synthetic.pdf'}:method==='storeFirestorePicture'?'https://drive.google.com/file/d/synthetic-image/view':method==='readFirestoreBackup'?{tables:backup,metadata:{name:'Synthetic backup'}}:method==='getAdminUsers'?[]:{saved:true};if(result?.__error)fail?.({message:result.__error});else Promise.resolve(result).then(value=>ok?.(structuredClone(value)),error=>fail?.({message:error.message}));});};}})}
  let backup;
  c.google={script:{run:remote()}};
- c.AndroidBridge={invokeFirestoreCall(id,method,json){const args=JSON.parse(json);calls.push({kind:'native',method,args});queueMicrotask(async()=>{let response;try{if(method.startsWith('pictureCache')&&failCache)throw Error('Cache unavailable');if(method==='pictureCacheGet')response=cacheStore.has(args.key)?{data:cacheStore.get(args.key)}:{};else if(method==='pictureCachePut'){cacheStore.set(args.key,args.data);response={cached:true};}else if(method==='pictureCacheClear'){cacheStore.clear();response={cleared:true};}else if(method==='read'){response={tables:Object.entries(state).filter(([table])=>args.tables.includes(table)).map(([table,rows])=>(args.knownRevisions?.[table]===revisions[table]?{table,unchanged:true,revision:revisions[table]}:{table,rows,revision:revisions[table]}))};response=structuredClone(response);if(readGate)await readGate;}else if(method==='commit'){if(commitGate)await commitGate;if(failCommit)throw Error('Revision conflict');for(const change of args.changes){assert.equal(change.revision,revisions[change.table]);state[change.table]=structuredClone(change.rows);revisions[change.table]++;}response={revisions:args.changes.map(x=>({table:x.table,revision:revisions[x.table]}))};}else if(method==='users')throw Error('Administrator access required');c.__firestoreResult(id,{ok:true,result:structuredClone(response)});}catch(e){c.__firestoreResult(id,{ok:false,error:e.message});}})}};
+ c.preparePhoneInvoicePdf=async invoice=>{calls.push({kind:'localPdf',method:'invoice',args:[structuredClone(invoice)]});return {base64:'JVBERi0xLjQ=',name:'Synthetic.pdf'};};
+ c.AndroidBridge={isLocalFirstEnabled:()=>localFirst,invokeFirestoreCall(id,method,json){const args=JSON.parse(json);calls.push({kind:'native',method,args});queueMicrotask(async()=>{let response;try{if(method==='stagePicture'){const url='local-photo://00000000-0000-0000-0000-'+String(staged.size+1).padStart(12,'0');staged.set(url,args.pictureData);response={url};}else if(method==='localPictureGet')response={data:staged.get(args.url)};else if(method==='shareLinksGet')response={urls:args.urls.every(url=>shared.has(url))?args.urls.map(url=>shared.get(url)):[]};else if(method==='shareLinksPut'){args.originals.forEach((url,i)=>shared.set(url,args.urls[i]));response={saved:true};}else if(method.startsWith('pictureCache')&&failCache)throw Error('Cache unavailable');if(method==='pictureCacheGet')response=cacheStore.has(args.key)?{data:cacheStore.get(args.key)}:{};else if(method==='pictureCachePut'){cacheStore.set(args.key,args.data);response={cached:true};}else if(method==='pictureCacheClear'){cacheStore.clear();response={cleared:true};}else if(method==='read'){response={tables:Object.entries(state).filter(([table])=>args.tables.includes(table)).map(([table,rows])=>(args.knownRevisions?.[table]===revisions[table]?{table,unchanged:true,revision:revisions[table]}:{table,rows,revision:revisions[table]}))};response=structuredClone(response);if(localFirst)Object.assign(response,{localFirst:true,pendingCount:pendingPhone,fromCache:true});if(readGate&&!localFirst)await readGate;}else if(method==='commit'){if(commitGate&&!localFirst)await commitGate;if(failCommit)throw Error('Revision conflict');for(const change of args.changes){assert.equal(change.revision,revisions[change.table]);state[change.table]=structuredClone(change.rows);revisions[change.table]++;}response={revisions:args.changes.map(x=>({table:x.table,revision:revisions[x.table]}))};if(localFirst)Object.assign(response,{localFirst:true,savedOnPhone:true,pendingCount:++pendingPhone,recordRevisions:{...revisions},tables:Object.entries(state).map(([table,rows])=>({table,rows:structuredClone(rows)}))});}else if(method==='users')throw Error('Administrator access required');c.__firestoreResult(id,{ok:true,result:structuredClone(response)});}catch(e){c.__firestoreResult(id,{ok:false,error:e.message});}})}};
  vm.createContext(c);for(const file of ['firestore-engine.js','firestore-rpc.js'])vm.runInContext(fs.readFileSync(path.join(assets,file),'utf8'),c,{filename:file});
- return {c,calls,get state(){return state},call:(method,...args)=>new Promise((resolve,reject)=>c.google.script.run.withSuccessHandler(resolve).withFailureHandler(e=>reject(Error(e.message)))[method](...args)),externalUpdate(table,change){change(state[table]);revisions[table]++;},snapshot(){backup=structuredClone(state);},failCommit(value){failCommit=value},failUpload(value){failUpload=value},failCache(value){failCache=value},holdRead(){let release;readGate=new Promise(resolve=>release=resolve);return ()=>{readGate=null;release();};},holdCommit(){let release;commitGate=new Promise(resolve=>release=resolve);return ()=>{commitGate=null;release();};}};
+ return {c,calls,reload(){c.google.script.run=remote();vm.runInContext(fs.readFileSync(path.join(assets,'firestore-rpc.js'),'utf8'),c);},get state(){return state},call:(method,...args)=>new Promise((resolve,reject)=>c.google.script.run.withSuccessHandler(resolve).withFailureHandler(e=>reject(Error(e.message)))[method](...args)),externalUpdate(table,change){change(state[table]);revisions[table]++;},snapshot(){backup=structuredClone(state);},failCommit(value){failCommit=value},failUpload(value){failUpload=value},failCache(value){failCache=value},holdRead(){let release;readGate=new Promise(resolve=>release=resolve);return ()=>{readGate=null;release();};},holdCommit(){let release;commitGate=new Promise(resolve=>release=resolve);return ()=>{commitGate=null;release();};}};
 }
 test('PDF cache separates Tax and Supply and rejects recycled records',async()=>{const h=harness();await h.call('getInvoicePdfBase64','SYNTH-1','Tax Invoice');await h.call('getInvoicePdfBase64','SYNTH-1','Tax Invoice');assert.equal(h.calls.filter(c=>c.method==='prepareFirestoreInvoicePdf').length,1);await h.call('getInvoicePdfBase64','SYNTH-1','Bill of Supply');assert.equal(h.calls.filter(c=>c.method==='prepareFirestoreInvoicePdf').length,2);await h.call('deleteInvoice','SYNTH-1','Bill of Supply');await assert.rejects(h.call('getInvoicePdfBase64','SYNTH-1','Bill of Supply'),/not found/);assert.equal((await h.call('listInvoices',{documentType:'Tax Invoice'})).length,1);await h.call('restoreInvoice','SYNTH-1','Bill of Supply');await h.call('getInvoicePdfBase64','SYNTH-1','Bill of Supply');assert.equal(h.calls.filter(c=>c.method==='prepareFirestoreInvoicePdf').length,3);});
 test('Image upload precedes atomic linked bill and ledger commit',async()=>{const h=harness();await h.call('saveLedgerCustomer',{name:'Synthetic Customer',partyType:'Customer'});const saved=await h.call('saveBill',{billNumber:'SYNTH-BILL',party:'Synthetic Customer',date:'2026-10-14',items:[{itemName:'Item',itemQuantity:2,itemPcs:1,itemPrice:5}],pictureData:'synthetic'});const upload=h.calls.findIndex(c=>c.method==='storeFirestorePicture');const commit=h.calls.findIndex((c,i)=>i>upload&&c.method==='commit');assert.ok(commit>upload);assert.deepEqual(h.calls[commit].args.changes.map(c=>c.table).sort(),['Bills','Ledger']);assert.equal((await h.call('getLedger',{customer:'Synthetic Customer'})).summary.closingBalance,10);await h.call('deleteBill',saved.billId);assert.equal((await h.call('getLedger',{customer:'Synthetic Customer'})).summary.closingBalance,0);});
@@ -191,4 +193,54 @@ test('Statement photo sharing resolves only the requested active account transac
  h.c.refreshFirestoreData();const shared=await h.call('prepareLedgerPhotoLinks',row[0]);assert.equal(shared.urls[0],'https://drive.google.com/file/d/SHARED_COPY/view');
  assert.equal(JSON.stringify(h.calls.find(c=>c.method==='prepareStatementPhotoLinks').args),JSON.stringify([[row[9]]]));
  await assert.rejects(h.call('prepareLedgerPhotoLinks','FOREIGN-ID'),/Transaction not found/);
+});
+
+
+test('Phone-first ledger/photo save does not wait for cloud upload or commit acknowledgement',{timeout:3000},async()=>{
+ const h=harness({storeFirestorePicture:()=>new Promise(()=>{})},new Map(),{localFirst:true});seedParty(h);const release=h.holdCommit();
+ const saved=await h.call('saveLedgerEntry',{customer:'Synthetic Customer',kind:'gave',amount:25,date:'2026-10-30',pictureData:'data:image/jpeg;base64,AQ=='});
+ assert.equal(saved.currentBalance,25);assert.equal(h.calls.filter(call=>call.method==='storeFirestorePicture').length,0);assert.match(h.state.Ledger[1][9],/^local-photo:/);assert.equal(h.c.ledgerSyncState.status,'pending');
+ const picture=await h.call('getLedgerPictureData',saved.entryId,0);assert.equal(picture,'data:image/jpeg;base64,AQ==');release();
+});
+test('Phone-first records are visible after client reload without a cloud read',{timeout:3000},async()=>{
+ const h=harness({},new Map(),{localFirst:true});seedParty(h);await h.call('saveLedgerEntry',{customer:'Synthetic Customer',kind:'gave',amount:30,date:'2026-10-30'});h.reload();
+ const release=h.holdRead();const result=await h.call('getLedger',{customer:'Synthetic Customer'});assert.equal(result.summary.closingBalance,30);assert.equal(h.c.ledgerSyncState.status,'pending');release();
+});
+test('Invoices and supply PDFs are generated locally after durable record save',{timeout:3000},async()=>{
+ const h=harness({saveInvoice:()=>new Promise(()=>{}),prepareFirestoreInvoicePdf:()=>new Promise(()=>{})},new Map(),{localFirst:true});
+ const saved=await h.call('saveInvoice',{invoiceNumber:'2026-27/74',invoiceDate:'2026-10-30',clientName:'Synthetic Customer',documentType:'Tax Invoice',quantity:3,rate:100,hsnSac:'4823'});
+ assert.equal(saved.savedOnPhone,true);assert.equal(saved.totalValue,354);assert.equal(saved.pdf.name,'Synthetic.pdf');assert.equal(h.calls.filter(call=>call.kind==='remote'&&['saveInvoice','prepareFirestoreInvoicePdf'].includes(call.method)).length,0);
+ await h.call('getInvoicePdfBase64','2026-27/74','Tax Invoice');assert.equal(h.calls.filter(call=>call.kind==='localPdf').length,2);
+});
+test('Shared photo links are cached on phone across client reloads',async()=>{
+ const h=harness({prepareStatementPhotoLinks:()=>({urls:['https://drive.google.com/file/d/SHARED/view']})},new Map(),{localFirst:true});seedParty(h);const saved=await h.call('saveLedgerEntry',{customer:'Synthetic Customer',kind:'gave',amount:4,date:'2026-10-30'});h.externalUpdate('Ledger',rows=>rows[1][9]='https://drive.google.com/file/d/ORIGINAL/view');h.c.refreshFirestoreData();
+ await h.call('prepareLedgerPhotoLinks',saved.entryId);h.reload();await h.call('prepareLedgerPhotoLinks',saved.entryId);assert.equal(h.calls.filter(call=>call.method==='prepareStatementPhotoLinks').length,1);
+});
+
+test('Phone-created invoice can be recycled and restored without an archive request',async()=>{
+ const h=harness({deleteInvoice:()=>({__error:'Offline archive'}),restoreInvoice:()=>({__error:'Offline archive'})},new Map(),{localFirst:true});
+ await h.call('saveInvoice',{invoiceNumber:'2026-27/75',invoiceDate:'2026-10-30',clientName:'Synthetic Customer',documentType:'Tax Invoice',quantity:1,rate:10});
+ await h.call('deleteInvoice','2026-27/75','Tax Invoice');assert.equal((await h.call('listRecycleBin')).length,1);
+ await assert.rejects(h.call('getInvoicePdfBase64','2026-27/75','Tax Invoice'),/not found/);
+ await h.call('restoreInvoice','2026-27/75','Tax Invoice');assert.equal((await h.call('listRecycleBin')).length,0);
+ assert.equal((await h.call('getInvoice','2026-27/75','','Tax Invoice')).totalValue,11.8);
+ assert.equal(h.calls.filter(call=>call.kind==='remote'&&['deleteInvoice','restoreInvoice'].includes(call.method)).length,0);
+});
+test('Phone-first reads cannot hide a failed archive operation',async()=>{
+ const h=harness({deleteInvoice:()=>({__error:'Archive unavailable'})},new Map(),{localFirst:true});
+ await assert.rejects(h.call('deleteInvoice','SYNTH-1','Tax Invoice'),/Archive unavailable/);
+ await h.call('listInvoices',{});assert.equal(h.c.ledgerSyncState.status,'error');assert.equal(h.c.ledgerSyncState.operation,'deleteInvoice');
+});
+test('Cancelling a duplicate phone save retains pending-sync status',async()=>{
+ const h=harness({},new Map(),{localFirst:true});seedParty(h);
+ await h.call('saveLedgerEntry',{customer:'Synthetic Customer',kind:'gave',amount:25,date:'2026-10-30'});h.c.confirm=()=>false;
+ await assert.rejects(h.call('saveLedgerEntry',{customer:'Synthetic Customer',kind:'gave',amount:25,date:'2026-10-30'}),/cancelled/);
+ assert.equal(h.c.ledgerSyncState.status,'pending');assert.equal(h.state.Ledger.length,2);
+});
+
+test('A phone commit adopts independent background changes from all returned tables',async()=>{
+ const h=harness({},new Map(),{localFirst:true});seedParty(h);await h.call('listInvoices',{});
+ h.externalUpdate('InvoiceData',rows=>{rows[1][2]='Updated while ledger form was open';});
+ await h.call('saveLedgerEntry',{customer:'Synthetic Customer',kind:'gave',amount:7,date:'2026-10-30'});
+ assert.equal((await h.call('getInvoice','SYNTH-1','','Tax Invoice')).clientName,'Updated while ledger form was open');
 });

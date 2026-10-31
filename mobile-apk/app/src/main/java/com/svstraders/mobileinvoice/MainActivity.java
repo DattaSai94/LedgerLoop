@@ -158,6 +158,9 @@ public final class MainActivity extends Activity {
         networkExecutor = Executors.newFixedThreadPool(4);
         credentialManager = CredentialManager.create(this);
         firebaseAuth = FirebaseAuth.getInstance();
+        phoneRecords=new LocalRecordStore(this);
+        localSyncReceiver=new android.content.BroadcastReceiver(){@Override public void onReceive(android.content.Context context,Intent intent){publishPhoneSync();}};
+        androidx.core.content.ContextCompat.registerReceiver(this,localSyncReceiver,new android.content.IntentFilter(LocalRecordStore.EVENT),androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED);
         verifiedFirestoreUid=authPreferences().getString("verifiedFirestoreUid","");
         idToken = loadAuthToken();
         assetLoader = new WebViewAssetLoader.Builder()
@@ -295,6 +298,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        if(firebaseAuth!=null&&firebaseAuth.getCurrentUser()!=null){LocalSyncWorker.schedule(getApplicationContext(),firebaseAuth.getCurrentUser().getUid(),false);publishPhoneSync();}
         if(appLock!=null&&appLock.locked()){appLock.resume();return;}
         if (webView != null) {
             webView.post(() -> webView.evaluateJavascript(
@@ -305,7 +309,67 @@ public final class MainActivity extends Activity {
     @Override
     protected void onPause(){if(appLock!=null)appLock.pause();super.onPause();}
 
+    private File phonePdfFile(String key)throws Exception{
+        FirebaseUser user=firebaseAuth.getCurrentUser();if(user==null||!user.getUid().equals(verifiedFirestoreUid)||!key.matches("[a-f0-9]{64}"))throw new IllegalStateException("Sign in to open this account's saved PDF.");
+        File directory=new File(getFilesDir(),"phone-documents/"+phoneDigest(user.getUid()));if(!directory.exists()&&!directory.mkdirs())throw new java.io.IOException("Could not open phone document storage.");return new File(directory,key+".pdf");
+    }
+    private String phoneDigest(String text)throws Exception{byte[] bytes=java.security.MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8));StringBuilder out=new StringBuilder();for(byte value:bytes)out.append(String.format(Locale.ROOT,"%02x",value&255));return out.toString();}
+    private void deliverPhoneDocument(String callbackId,JSONObject response,int generation){runOnUiThread(()->{if(webView!=null&&generation==accountGeneration)webView.evaluateJavascript("window.__phoneDocumentReady&&window.__phoneDocumentReady("+JSONObject.quote(callbackId)+","+response+");",null);});}
+    private void preparePhoneInvoice(String callbackId,String payload){
+        final int generation=accountGeneration;networkExecutor.execute(()->{try{
+            if(generation!=accountGeneration)throw new IllegalStateException("Account changed. Saved documents were kept.");
+            JSONObject request=new JSONObject(payload);String key=phoneDigest("invoice-native-v1|"+payload);File file=phonePdfFile(key);
+            FirebaseUser user=firebaseAuth.getCurrentUser();if(user==null)throw new IllegalStateException("Sign in to this account first.");
+            byte[] bytes;if(file.isFile())bytes=java.nio.file.Files.readAllBytes(file.toPath());else{bytes=PhoneInvoicePdf.render(request,"dattusamudrala@gmail.com".equalsIgnoreCase(user.getEmail()));File temporary=new File(file.getPath()+"."+java.util.UUID.randomUUID()+".tmp");try(FileOutputStream output=new FileOutputStream(temporary)){output.write(bytes);output.getFD().sync();}java.nio.file.Files.move(temporary.toPath(),file.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);}
+            JSONObject pdf=new JSONObject().put("base64",Base64.encodeToString(bytes,Base64.NO_WRAP)).put("name",safePdfName(request.optString("name","Invoice.pdf"))).put("key",key);
+            deliverPhoneDocument(callbackId,new JSONObject().put("ok",true).put("result",pdf),generation);
+        }catch(Exception error){deliverPhoneDocument(callbackId,failure(error.getMessage()),generation);}});
+    }
+    private void preparePhoneStatement(String callbackId,String payload){
+        final int generation=accountGeneration;networkExecutor.execute(()->{try{
+            if(generation!=accountGeneration)throw new IllegalStateException("Account changed. Saved documents were kept.");
+            JSONObject request=new JSONObject(payload);request.remove("action");String key=phoneDigest("statement-direct-photo-v2|"+request);File file=phonePdfFile(key);
+            if(!file.exists()){byte[] bytes=LedgerStatementPdf.render(request);File temporary=new File(file.getPath()+"."+java.util.UUID.randomUUID()+".tmp");try(FileOutputStream output=new FileOutputStream(temporary)){output.write(bytes);output.getFD().sync();}java.nio.file.Files.move(temporary.toPath(),file.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);}
+            deliverPhoneDocument(callbackId,new JSONObject().put("ok",true).put("result",new JSONObject().put("key",key).put("name",safePdfName(request.optString("fileName","Statement.pdf")))),generation);
+        }catch(Exception error){deliverPhoneDocument(callbackId,failure(error.getMessage()),generation);}});
+    }
+    private void openPhoneDocument(String key,String name,String action){
+        final int generation=accountGeneration;networkExecutor.execute(()->{try{if(generation!=accountGeneration)return;File file=phonePdfFile(key);byte[] bytes=java.nio.file.Files.readAllBytes(file.toPath());String data=Base64.encodeToString(bytes,Base64.NO_WRAP);runOnUiThread(()->{if(generation!=accountGeneration)return;if("save".equals(action))savePdfAndOpen(data,name);else if("share".equals(action))sharePdf(data,name);else openPdf(data,name);});}catch(Exception error){runOnUiThread(()->Toast.makeText(this,"Could not open the saved PDF. Prepare the report again.",Toast.LENGTH_LONG).show());}});
+    }
+    private void savePdfAndOpen(String base64,String name){try{saveToDownloads(decodePdf(base64),safePdfName(name),"application/pdf");openPdf(base64,name);}catch(Exception error){Toast.makeText(this,"Could not save PDF: "+error.getMessage(),Toast.LENGTH_LONG).show();}}
+
+    private LocalRecordStore phoneRecords;
+    private android.content.BroadcastReceiver localSyncReceiver;
+    private JSONObject executePhoneRecords(String operation,String input)throws Exception{
+        FirebaseUser user=firebaseAuth.getCurrentUser();if(user==null||!user.isEmailVerified()||!user.getUid().equals(verifiedFirestoreUid))throw new IllegalStateException("Sign in to this account first.");
+        String uid=user.getUid();JSONObject request=new JSONObject(input==null?"{}":input);
+        if(operation.equals("localStatus"))return phoneRecords.status(uid);
+        if(operation.equals("syncNow")){LocalSyncWorker.schedule(getApplicationContext(),uid,true);return phoneRecords.status(uid);}
+        if(operation.equals("stagePicture"))return new JSONObject().put("url",phoneRecords.stagePicture(uid,request));
+        if(operation.equals("localPictureGet")){JSONObject value=phoneRecords.picture(uid,request.getString("url"));return value==null?new JSONObject():new JSONObject().put("data",value.getJSONObject("form").getString("pictureData"));}
+        if(operation.equals("localPicturePut")){phoneRecords.rememberPicture(uid,request.getString("url"),request.getString("data"));return new JSONObject().put("saved",true);}
+        if(operation.equals("shareLinksGet"))return new JSONObject().put("urls",phoneRecords.sharedLinks(uid,request.getJSONArray("urls")));
+        if(operation.equals("shareLinksPut")){phoneRecords.rememberLinks(uid,request.getJSONArray("originals"),request.getJSONArray("urls"));return new JSONObject().put("saved",true);}
+        if(!operation.equals("read")&&!operation.equals("commit"))return new FirebaseRecordStore(firebaseAuth).execute(operation,input);
+        if(phoneRecords.journal(uid)==null){
+            JSONObject bootstrap=new JSONObject().put("tables",new JSONArray(LocalRecordJournal.TABLES)).put("expectedUid",uid).put("cacheOnly",true);JSONObject read;
+            try{read=new FirebaseRecordStore(firebaseAuth).execute("read",bootstrap.toString());}catch(Exception unavailable){bootstrap.remove("cacheOnly");read=new FirebaseRecordStore(firebaseAuth).execute("read",bootstrap.toString());}
+            if(firebaseAuth.getCurrentUser()==null||!uid.equals(firebaseAuth.getCurrentUser().getUid()))throw new IllegalStateException("Account changed; phone data was kept.");phoneRecords.initialize(uid,read);
+        }
+        if(operation.equals("commit")){JSONObject result=phoneRecords.commit(uid,request);try{LocalSyncWorker.schedule(getApplicationContext(),uid,true);}catch(Exception delayed){result.put("error","Saved on phone. Background sync will resume when the app can schedule it.");}return result;}
+        JSONObject result=phoneRecords.read(uid,request);if(request.optBoolean("server")||result.optInt("pendingCount")>0||System.currentTimeMillis()-result.optLong("lastSync")>30000)LocalSyncWorker.schedule(getApplicationContext(),uid,false);return result;
+    }
+    private void publishPhoneSync(){
+        if(firebaseAuth==null||phoneRecords==null||webView==null)return;FirebaseUser user=firebaseAuth.getCurrentUser();if(user==null||!user.getUid().equals(verifiedFirestoreUid))return;final String uid=user.getUid();final int generation=accountGeneration;
+        networkExecutor.execute(()->{try{JSONObject status=phoneRecords.status(uid);runOnUiThread(()->{if(webView!=null&&generation==accountGeneration)webView.evaluateJavascript("window.__localSyncChanged&&window.__localSyncChanged("+status+");",null);});}catch(Exception ignored){}});
+    }
+
     private final class MobileBridge {
+        @JavascriptInterface public boolean isLocalFirstEnabled(){return true;}
+        @JavascriptInterface public String getCurrentAccountEmail(){FirebaseUser user=firebaseAuth.getCurrentUser();return user==null||user.getEmail()==null?"":user.getEmail();}
+        @JavascriptInterface public void prepareInvoicePdf(String callbackId,String payload){preparePhoneInvoice(callbackId,payload);}
+        @JavascriptInterface public void prepareLedgerHistoryPdf(String callbackId,String payload){preparePhoneStatement(callbackId,payload);}
+        @JavascriptInterface public void openPreparedPhonePdf(String key,String name,String action){openPhoneDocument(key,name,action);}
         @JavascriptInterface
         public boolean isAppLockEnabled(){return appLock!=null&&appLock.enabled();}
         @JavascriptInterface
@@ -366,7 +430,7 @@ public final class MainActivity extends Activity {
             final int generation = accountGeneration;
             networkExecutor.execute(() -> {
                 JSONObject response;
-                try { if(generation != accountGeneration)return;response = new JSONObject().put("ok", true).put("result", operation.startsWith("pictureCache") ? executePictureCache(operation,argsJson) : new FirebaseRecordStore(firebaseAuth).execute(operation, argsJson)); }
+                try { if(generation != accountGeneration)return;response = new JSONObject().put("ok", true).put("result", operation.startsWith("pictureCache") ? executePictureCache(operation,argsJson) : executePhoneRecords(operation, argsJson)); }
                 catch (Exception error) { response = failure(error.getMessage() == null ? "Firebase data operation failed." : error.getMessage()); }
                 if (generation != accountGeneration) return;
                 final JSONObject result = response;
@@ -888,7 +952,7 @@ public final class MainActivity extends Activity {
                 byte[] pdf=LedgerStatementPdf.render(request);
                 String encoded=android.util.Base64.encodeToString(pdf,android.util.Base64.NO_WRAP);
                 String name=request.optString("fileName","Ledger_Statement.pdf");
-                runOnUiThread(()->{if("save".equals(request.optString("action")))savePdf(encoded,name);else if("open".equals(request.optString("action")))openPdf(encoded,name);else sharePdf(encoded,name);});
+                runOnUiThread(()->{if("save".equals(request.optString("action")))savePdfAndOpen(encoded,name);else if("open".equals(request.optString("action")))openPdf(encoded,name);else sharePdf(encoded,name);});
                 return;
             }
             JSONArray statements=request.optJSONArray("statements");
@@ -1455,7 +1519,7 @@ public final class MainActivity extends Activity {
                 if(error!=null||snapshot==null||!snapshot.exists()||generation!=accountGeneration)return;
                 Long value=snapshot.getLong("revision");if(value==null)return;long old=previous[0];previous[0]=value;
                 if(old<0||old==value||snapshot.getMetadata().hasPendingWrites())return;
-                if(webView!=null)webView.evaluateJavascript("window.__firestoreChanged && window.__firestoreChanged("+JSONObject.quote(table.replace("_"," "))+","+value+");",null);
+                LocalSyncWorker.schedule(getApplicationContext(),uid,false);
             }));
         }
     }
@@ -1614,6 +1678,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if(localSyncReceiver!=null)unregisterReceiver(localSyncReceiver);
         if(appLock!=null)appLock.destroy();
         if (networkExecutor != null) networkExecutor.shutdownNow();
         if (webView != null) {

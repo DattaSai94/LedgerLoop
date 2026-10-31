@@ -1,0 +1,57 @@
+package com.svstraders.mobileinvoice;
+import android.content.Context;
+import androidx.annotation.NonNull;
+import androidx.work.*;
+import com.google.firebase.auth.*;
+import org.json.*;
+import java.util.*;
+import java.util.concurrent.TimeUnit;
+
+/** Network-constrained, durable background sync. It also runs after the app closes. */
+public final class LocalSyncWorker extends Worker {
+ public LocalSyncWorker(@NonNull Context context,@NonNull WorkerParameters parameters){super(context,parameters);}
+ static void schedule(Context context,String uid,boolean appended){
+  if(uid==null||uid.isEmpty())return;
+  OneTimeWorkRequest request=new OneTimeWorkRequest.Builder(LocalSyncWorker.class).setInputData(new Data.Builder().putString("uid",uid).putBoolean("refresh",!appended).build()).setConstraints(new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).setBackoffCriteria(BackoffPolicy.EXPONENTIAL,10,TimeUnit.SECONDS).build();
+  WorkManager.getInstance(context).enqueueUniqueWork("ledgerloop-sync-"+uid,appended?ExistingWorkPolicy.APPEND_OR_REPLACE:ExistingWorkPolicy.KEEP,request);
+ }
+ static Set<String> localPhotoReferences(Object value)throws Exception{
+  Set<String> references=new LinkedHashSet<>();collectLocalPhotos(value,references);return references;
+ }
+ private static void collectLocalPhotos(Object value,Set<String> references)throws Exception{
+  if(value instanceof JSONObject){JSONObject object=(JSONObject)value;for(Iterator<String> keys=object.keys();keys.hasNext();)collectLocalPhotos(object.get(keys.next()),references);}
+  else if(value instanceof JSONArray){JSONArray array=(JSONArray)value;for(int i=0;i<array.length();i++)collectLocalPhotos(array.get(i),references);}
+  else if(value instanceof String){java.util.regex.Matcher matcher=java.util.regex.Pattern.compile("local-photo://[a-fA-F0-9-]{36}").matcher(((String)value).replace("\\/","/"));while(matcher.find())references.add(matcher.group());}
+ }
+ private boolean same(FirebaseAuth auth,String uid){return auth.getCurrentUser()!=null&&auth.getCurrentUser().isEmailVerified()&&uid.equals(auth.getCurrentUser().getUid());}
+ @NonNull @Override public Result doWork(){
+  FirebaseAuth auth=FirebaseAuth.getInstance();String uid=getInputData().getString("uid");if(!same(auth,uid))return Result.success();
+  try(LocalRecordStore phone=new LocalRecordStore(getApplicationContext())){
+   if(phone.journal(uid)==null)return Result.success();FirebaseRecordStore remote=new FirebaseRecordStore(auth);
+   for(int count=0;count<100&&!isStopped();count++){
+    if(!same(auth,uid))return Result.success();JSONObject head=phone.head(uid);
+    if(head==null&&(count>0||!getInputData().getBoolean("refresh",true)))return Result.success();
+    JSONObject fresh=remote.execute("read",new JSONObject().put("tables",new JSONArray(LocalRecordJournal.TABLES)).put("server",true).put("expectedUid",uid).toString());
+    if(head!=null){
+     // Upload only media referenced by this operation; the saved financial row is already on phone.
+     Set<String> photos=localPhotoReferences(head);
+     for(String id:photos){JSONObject photo=phone.picture(uid,id);if(photo==null)throw new IllegalStateException("A saved phone photo is missing. Records are kept for review.");String url=photo.optString("url");if(url.isEmpty())url=BackgroundAppsScript.call(auth,uid,"storeFirestorePicture",new JSONArray().put(photo.getJSONObject("form"))).getString("value");phone.uploaded(uid,id,url);
+
+     }
+     head=phone.head(uid);
+    }
+
+    if(!same(auth,uid))return Result.success();
+    if(head==null){phone.acceptCloud(uid,fresh,null);phone.notifyChanged();if(phone.head(uid)==null)return Result.success();continue;}
+    JSONObject cloud=new JSONObject(),revision=new JSONObject();for(int i=0;i<fresh.getJSONArray("tables").length();i++){JSONObject table=fresh.getJSONArray("tables").getJSONObject(i);cloud.put(table.getString("table"),table.getJSONArray("rows"));revision.put(table.getString("table"),table.getLong("revision"));}
+    JSONObject merged;try{merged=LocalRecordJournal.applyAll(cloud,head.getJSONArray("patches"));LocalRecordJournal.validate(merged);}catch(Exception conflict){phone.error(uid,conflict.getMessage());phone.notifyChanged();return Result.failure();}
+    if(!localPhotoReferences(merged).isEmpty())throw new IllegalStateException("A phone photo still needs upload. Saved records were kept.");
+    JSONArray changes=new JSONArray();for(String table:LocalRecordJournal.TABLES)if(!LocalRecordJournal.canonical(cloud.opt(table)).equals(LocalRecordJournal.canonical(merged.opt(table))))changes.put(new JSONObject().put("table",table).put("revision",revision.getLong(table)).put("rows",merged.getJSONArray(table)));
+    if(changes.length()>0){JSONObject saved=remote.execute("commit",new JSONObject().put("changes",changes).put("activity",head.getJSONObject("activity")).put("expectedUid",uid).toString());for(int i=0;i<saved.getJSONArray("revisions").length();i++){JSONObject changed=saved.getJSONArray("revisions").getJSONObject(i);revision.put(changed.getString("table"),changed.getLong("revision"));}}
+    if(!same(auth,uid))return Result.success();JSONArray confirmed=new JSONArray();for(String table:LocalRecordJournal.TABLES)confirmed.put(new JSONObject().put("table",table).put("rows",merged.getJSONArray(table)).put("revision",revision.getLong(table)));
+    phone.acceptCloud(uid,new JSONObject().put("tables",confirmed),head.getString("id"));phone.notifyChanged();
+   }
+   return phone.head(uid)==null?Result.success():Result.retry();
+  }catch(Exception error){try(LocalRecordStore phone=new LocalRecordStore(getApplicationContext())){if(uid!=null){phone.error(uid,"Saved on phone · background sync will retry. "+(error.getMessage()==null?"Connection unavailable.":error.getMessage()));phone.notifyChanged();}}catch(Exception ignored){}return Result.retry();}
+ }
+}
