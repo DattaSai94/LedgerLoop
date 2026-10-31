@@ -359,9 +359,9 @@ public final class MainActivity extends Activity {
     private void preparePhoneInvoice(String callbackId,String payload){
         final int generation=accountGeneration;networkExecutor.execute(()->{try{
             if(generation!=accountGeneration)throw new IllegalStateException("Account changed. Saved documents were kept.");
-            JSONObject request=new JSONObject(payload);String key=phoneDigest("invoice-native-v1|"+payload);File file=phonePdfFile(key);
+            JSONObject request=new JSONObject(payload);String key=phoneDigest("invoice-original-grid-v2|"+payload);File file=phonePdfFile(key);
             FirebaseUser user=firebaseAuth.getCurrentUser();if(user==null)throw new IllegalStateException("Sign in to this account first.");
-            byte[] bytes;if(file.isFile())bytes=java.nio.file.Files.readAllBytes(file.toPath());else{bytes=PhoneInvoicePdf.render(request,"dattusamudrala@gmail.com".equalsIgnoreCase(user.getEmail()));File temporary=new File(file.getPath()+"."+java.util.UUID.randomUUID()+".tmp");try(FileOutputStream output=new FileOutputStream(temporary)){output.write(bytes);output.getFD().sync();}java.nio.file.Files.move(temporary.toPath(),file.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);}
+            byte[] bytes;if(file.isFile())bytes=java.nio.file.Files.readAllBytes(file.toPath());else{bytes=PhoneInvoicePdf.render(request,"dattusamudrala@gmail.com".equalsIgnoreCase(user.getEmail()),getApplicationContext());File temporary=new File(file.getPath()+"."+java.util.UUID.randomUUID()+".tmp");try(FileOutputStream output=new FileOutputStream(temporary)){output.write(bytes);output.getFD().sync();}java.nio.file.Files.move(temporary.toPath(),file.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);}
             JSONObject pdf=new JSONObject().put("base64",Base64.encodeToString(bytes,Base64.NO_WRAP)).put("name",safePdfName(request.optString("name","Invoice.pdf"))).put("key",key);
             deliverPhoneDocument(callbackId,new JSONObject().put("ok",true).put("result",pdf),generation);
         }catch(Exception error){deliverPhoneDocument(callbackId,failure(error.getMessage()),generation);}});

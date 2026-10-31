@@ -49,4 +49,18 @@ public class LocalRecordStoreTest {
   java.util.concurrent.atomic.AtomicInteger calls=new java.util.concurrent.atomic.AtomicInteger();Runnable broken=()->{throw new IllegalStateException("Synthetic closed screen");},listener=calls::incrementAndGet;
   try(LocalRecordStore store=new LocalRecordStore(RuntimeEnvironment.getApplication())){LocalRecordStore.addListener(broken);LocalRecordStore.addListener(listener);try{store.notifyChanged();assertEquals(1,calls.get());}finally{LocalRecordStore.removeListener(broken);LocalRecordStore.removeListener(listener);}store.notifyChanged();assertEquals(1,calls.get());}
  }
+ @Test public void lastSuccessfulSyncDoesNotAdvanceUntilAllPendingWritesAreAcknowledged()throws Exception{
+  try(LocalRecordStore store=new LocalRecordStore(RuntimeEnvironment.getApplication())){
+   store.initialize("account_A",snapshot());JSONObject j=store.journal("account_A");j.put("lastSync",12345).put("lastSuccessfulSync",12345);android.content.ContentValues values=new android.content.ContentValues();values.put("body",j.toString());store.getWritableDatabase().update("accounts",values,"uid=?",new String[]{"account_A"});
+   save(store,"account_A","PENDING");store.acceptCloud("account_A",snapshot(),null);assertEquals(12345,store.status("account_A").getLong("lastSync"));assertEquals(1,store.status("account_A").getInt("pendingCount"));
+   JSONObject confirmed=snapshot();for(int n=0;n<confirmed.getJSONArray("tables").length();n++){JSONObject table=confirmed.getJSONArray("tables").getJSONObject(n);if(table.getString("table").equals("Ledger"))table.put("rows",store.journal("account_A").getJSONObject("local").getJSONArray("Ledger"));}
+   store.acceptCloud("account_A",confirmed,store.head("account_A").getString("id"));assertTrue(store.status("account_A").getLong("lastSync")>12345);assertEquals(0,store.status("account_A").getInt("pendingCount"));
+  }
+ }
+ @Test public void oldPendingErrorTimestampIsNotPresentedAsSuccessfulSync()throws Exception{
+  try(LocalRecordStore store=new LocalRecordStore(RuntimeEnvironment.getApplication())){
+   store.initialize("account_A",snapshot());save(store,"account_A","PENDING");JSONObject j=store.journal("account_A");j.put("lastSync",12345).put("error","Synthetic conflict");android.content.ContentValues values=new android.content.ContentValues();values.put("body",j.toString());store.getWritableDatabase().update("accounts",values,"uid=?",new String[]{"account_A"});assertEquals(0,store.status("account_A").getLong("lastSync"));
+  }
+ }
+
 }

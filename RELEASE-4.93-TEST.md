@@ -1,0 +1,18 @@
+# LedgerLoop4.93 / build122 — original PDF formats and sync time
+
+User confirmed4.92 works offline, but native-generated invoices had replaced the original workbook layout, including previews of old records. Rebuilt offline Tax Invoice and Bill of Supply rendering around the original Letter-size grids, reference fields, item columns, totals, tax summary, declaration/bank and signature blocks. Original tax and supply archives and InvoiceTemplate were inspected read-only through Drive/Sheets. Committed geometry contains no invoice/customer data. Bundled unmodified Carlito regular/bold with SIL OFL license provides compatible fixed document typography. Blank primary-company settings now fall back to the original template details; another account never inherits those defaults. Distinct original tax/supply bank defaults remain distinct. Document appearance remains independent of app theme/font. Long descriptions continue across pages without clipping or repeating totals.
+
+Native invoice cache identity advances to invoice-original-grid-v2, so both existing and new record previews regenerate with the restored format instead of reusing simplified cached PDFs. Old private cache files and Drive originals are retained. No invoice number, customer, quantity, tax or saved amount is edited by these rendering changes.
+
+Main/statement/entry sync labels now show status plus Last sync date/time, without Saved on phone wording or queue counts. Automatic durable background sync remains active. Pending/offline states do not require a manual retry button; genuine errors/review states retain Retry sync and details in the tooltip. Native lastSuccessfulSync is updated only after a clean, fully acknowledged sync. Pending/error reads cannot advance that time, and old ambiguous pending-error timestamps are not presented as successful. First online loading without a successful timestamp says Connected rather than Synced. Internal pending counts remain for durable financial sync.
+
+Validation:88 native tests, lint and required source/modules/router47/bridge9/engine checks pass; RPC55, everyday status UI, offline workflows/XLSX, invoice engine, PDF caching and statement payload suites pass. New tests cover real bundled-font metrics captured from production drawing commands, separate tax/supply geometry, CGST/SGST/IGST, long-description continuation, private account defaults, successful-sync timestamp acknowledgement rules, and retained offline timestamps. Synthetic previews under outputs/previews/Restored_*.{pdf,png} are generated from production drawing commands using those fonts; they are not physical Android PDF viewer screenshots. No actual customer data included in previews/tests. No live records, sheet edits, financial amounts, originals or backups altered.
+
+
+Final assembly/R8/lint succeeded in1m33s. Signed with original certificate; v2/v3,16KB alignment, package4.93/code122/min26/target35, exact bundled HTML/scripts/fonts/licenses/PDF resources and all unsigned ZIP entries verified. Final DEX constructor checks pass for WorkDatabase_Impl() and LocalSyncWorker(Context,WorkerParameters); mapping archived outside Git.
+
+Artifact: outputs/releases/4.93/LedgerLoop-4.93-build122.apk —9,053,863bytes.
+SHA256:9da5311737aa7c47475c7df564e22443de49b5a196ade75fd20aeb4d3f161e19.
+Download: https://drive.google.com/file/d/1EHrWbedOwteaUNp9bmW2IXf_-lxEKqvb/view?usp=drivesdk
+
+Drive upload/readback verified name/MIME/size/original parent/URL; sharing unchanged. Install as update, retain app storage. Reopen/export existing invoices to regenerate the restored layout; previously downloaded external PDFs are not overwritten. Offline storage/sync fixes remain included. Physical phone PDF viewing/status acceptance follows this update.
