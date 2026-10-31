@@ -30,14 +30,27 @@ public final class LocalSyncWorker extends Worker {
   else if(value instanceof JSONArray){JSONArray array=(JSONArray)value;for(int i=0;i<array.length();i++)collectLocalPhotos(array.get(i),references);}
   else if(value instanceof String){java.util.regex.Matcher matcher=java.util.regex.Pattern.compile("local-photo://[a-fA-F0-9-]{36}").matcher(((String)value).replace("\\/","/"));while(matcher.find())references.add(matcher.group());}
  }
- private boolean same(FirebaseAuth auth,String uid){return auth.getCurrentUser()!=null&&auth.getCurrentUser().isEmailVerified()&&uid.equals(auth.getCurrentUser().getUid());}
- @NonNull @Override public Result doWork(){
-  FirebaseAuth auth=FirebaseAuth.getInstance();String uid=getInputData().getString("uid");if(!same(auth,uid))return Result.success();
-  try(LocalRecordStore phone=new LocalRecordStore(getApplicationContext())){
-   if(phone.journal(uid)==null)return Result.success();FirebaseRecordStore remote=new FirebaseRecordStore(auth);
-   for(int count=0;count<100&&!isStopped();count++){
+ private static boolean same(FirebaseAuth auth,String uid){return auth.getCurrentUser()!=null&&auth.getCurrentUser().isEmailVerified()&&uid.equals(auth.getCurrentUser().getUid());}
+ private static final java.util.concurrent.ConcurrentHashMap<String,java.util.concurrent.atomic.AtomicBoolean> RUNNING=new java.util.concurrent.ConcurrentHashMap<>();
+ static boolean isRunning(String uid){java.util.concurrent.atomic.AtomicBoolean running=uid==null?null:RUNNING.get(uid);return running!=null&&running.get();}
+ @NonNull @Override public Result doWork(){return synchronize(getApplicationContext(),getInputData().getString("uid"),getInputData().getBoolean("refresh",true),this::isStopped);}
+ // The open app and durable background job share one account-scoped sync engine.
+ // Never let both send the same pending financial operation concurrently.
+ static Result synchronize(Context context,String uid,boolean refresh,java.util.function.BooleanSupplier stopped){
+  if(uid==null||uid.isEmpty())return Result.success();
+  java.util.concurrent.atomic.AtomicBoolean running=RUNNING.computeIfAbsent(uid,key->new java.util.concurrent.atomic.AtomicBoolean());
+  if(!running.compareAndSet(false,true))return Result.retry();
+  try{return synchronizeLocked(context,uid,refresh,stopped);}
+  finally{running.set(false);try(LocalRecordStore phone=new LocalRecordStore(context)){phone.notifyChanged();}}
+ }
+ private static Result synchronizeLocked(Context context,String uid,boolean refresh,java.util.function.BooleanSupplier stopped){
+  FirebaseAuth auth=FirebaseAuth.getInstance();if(auth.getCurrentUser()==null)return Result.retry();if(!same(auth,uid))return Result.success();
+  try(LocalRecordStore phone=new LocalRecordStore(context)){
+   if(phone.journal(uid)==null)return Result.success();FirebaseRecordStore remote=null;
+   for(int count=0;count<100&&!stopped.getAsBoolean();count++){
     if(!same(auth,uid))return Result.success();JSONObject head=phone.head(uid);
-    if(head==null&&(count>0||!getInputData().getBoolean("refresh",true)))return Result.success();
+    if(head==null&&(count>0||!refresh))return Result.success();
+    if(remote==null){remote=new FirebaseRecordStore(auth);phone.attemptStarted(uid);phone.notifyChanged();}
     JSONObject fresh=remote.execute("read",new JSONObject().put("tables",new JSONArray(LocalRecordJournal.TABLES)).put("server",true).put("expectedUid",uid).toString());
     if(head!=null){
      // Upload only media referenced by this operation; the saved financial row is already on phone.
@@ -59,6 +72,6 @@ public final class LocalSyncWorker extends Worker {
     phone.acceptCloud(uid,new JSONObject().put("tables",confirmed),head.getString("id"));phone.notifyChanged();
    }
    return phone.head(uid)==null?Result.success():Result.retry();
-  }catch(Exception error){try(LocalRecordStore phone=new LocalRecordStore(getApplicationContext())){if(uid!=null){phone.error(uid,"Saved on phone · background sync will retry. "+(error.getMessage()==null?"Connection unavailable.":error.getMessage()));phone.notifyChanged();}}catch(Exception ignored){}return Result.retry();}
+  }catch(Exception error){try(LocalRecordStore phone=new LocalRecordStore(context)){if(uid!=null){phone.error(uid,"Saved on phone · background sync will retry. "+(error.getMessage()==null?"Connection unavailable.":error.getMessage()));phone.notifyChanged();}}catch(Exception ignored){}return Result.retry();}
  }
 }

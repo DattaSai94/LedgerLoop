@@ -145,6 +145,8 @@ public final class MainActivity extends Activity {
     }
 
     private boolean appReady;
+    private android.net.ConnectivityManager.NetworkCallback syncNetworkCallback;
+    private volatile boolean syncNetworkValidated;
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -332,6 +334,16 @@ public final class MainActivity extends Activity {
         });
 
         webView.loadUrl("https://" + ASSET_HOST + "/assets/Index.html");
+        try{
+            android.net.ConnectivityManager connectivity=(android.net.ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);
+            if(connectivity!=null){syncNetworkCallback=new android.net.ConnectivityManager.NetworkCallback(){
+                @Override public void onCapabilitiesChanged(android.net.Network network,android.net.NetworkCapabilities capabilities){
+                    boolean validated=capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED),restored=validated&&!syncNetworkValidated;syncNetworkValidated=validated;
+                    if(appReady&&restored&&firebaseAuth!=null){FirebaseUser user=firebaseAuth.getCurrentUser();if(user!=null)schedulePhoneSync(user.getUid(),false);}
+                }
+                @Override public void onLost(android.net.Network network){syncNetworkValidated=false;}
+            };connectivity.registerDefaultNetworkCallback(syncNetworkCallback);}
+        }catch(Exception unavailable){android.util.Log.w("LedgerLoopSync","Network callback unavailable; resume/save and durable jobs still retry.");}
     }
 
     @Override
@@ -420,6 +432,10 @@ public final class MainActivity extends Activity {
             if(firebaseAuth==null||firebaseAuth.getCurrentUser()==null||!uid.equals(firebaseAuth.getCurrentUser().getUid()))return;
             try{LocalSyncWorker.schedule(getApplicationContext(),uid,appended);}
             catch(Exception|LinkageError error){android.util.Log.e("LedgerLoopSync","Could not schedule sync; phone records are retained.",error);try{phoneRecords.error(uid,"Saved on phone. Background sync could not start; retry sync when available.");publishPhoneSync();}catch(Exception ignored){}}
+            // An open app should not wait for Android/Samsung's job scheduler.
+            // WorkManager remains the durable fallback when this Activity closes.
+            try{if(new MobileBridge().isNetworkAvailable())LocalSyncWorker.synchronize(getApplicationContext(),uid,!appended,()->isDestroyed()||Thread.currentThread().isInterrupted());}
+            catch(Exception|LinkageError error){try{phoneRecords.error(uid,"Sync could not complete. "+(error.getMessage()==null?error.getClass().getSimpleName():error.getMessage()));publishPhoneSync();}catch(Exception ignored){}}
         });}catch(java.util.concurrent.RejectedExecutionException closing){/* Activity is closing. Durable pending records remain. */}
     }
     private void publishPhoneSync(){
@@ -1748,6 +1764,8 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        appReady=false;
+        if(syncNetworkCallback!=null){try{android.net.ConnectivityManager connectivity=(android.net.ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);if(connectivity!=null)connectivity.unregisterNetworkCallback(syncNetworkCallback);}catch(Exception ignored){}syncNetworkCallback=null;}
         if(localSyncListener!=null)LocalRecordStore.removeListener(localSyncListener);
         if(appLock!=null)appLock.destroy();
         if (networkExecutor != null) networkExecutor.shutdownNow();

@@ -264,3 +264,8 @@ test('An online phone snapshot is not called synced before a successful sync tim
  const h=harness({},new Map(),{localFirst:true});await h.call('listInvoices',{});assert.equal(h.c.ledgerSyncState.status,'connected');assert.equal(h.c.ledgerSyncState.lastSync,0);
  h.c.__localSyncChanged({localFirst:true,pendingCount:0,error:'',lastSync:12345000,recordRevisions:{}});assert.equal(h.c.ledgerSyncState.status,'saved');assert.equal(h.c.ledgerSyncState.lastSync,12345000);
 });
+
+test('A failed background attempt is visible as an error even with pending records',async()=>{
+ const h=harness({},new Map(),{localFirst:true});await h.call('listInvoices',{});h.c.__localSyncChanged({localFirst:true,pendingCount:1,error:'PERMISSION_DENIED: synthetic error',lastSync:0,lastAttemptAt:12345,syncRunning:false});assert.equal(h.c.ledgerSyncState.status,'error');assert.match(h.c.ledgerSyncState.message,/PERMISSION_DENIED/);assert.equal(h.c.ledgerSyncState.lastAttemptAt,12345);
+ h.c.__localSyncChanged({localFirst:true,pendingCount:1,error:'older error',lastSync:0,lastAttemptAt:23456,syncRunning:true});assert.equal(h.c.ledgerSyncState.status,'syncing');
+});

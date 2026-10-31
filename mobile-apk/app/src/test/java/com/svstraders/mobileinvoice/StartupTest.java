@@ -118,4 +118,18 @@ public class StartupTest {
   }finally{old.delete();archive.delete();}
  }
 
+ @Test public void onlineOpenAppStartsSyncAndConnectivityCallbackRetriesAfterReconnect()throws Exception{
+  FirebaseAuth auth=signedIn();try(MockedStatic<FirebaseAuth> singleton=mockStatic(FirebaseAuth.class);MockedStatic<LocalSyncWorker> sync=mockStatic(LocalSyncWorker.class)){
+   singleton.when(FirebaseAuth::getInstance).thenReturn(auth);try(var controller=Robolectric.buildActivity(MainActivity.class)){
+    MainActivity activity=controller.create().get();directExecutor(activity);MainActivity foreground=spy(activity);android.net.ConnectivityManager manager=mock(android.net.ConnectivityManager.class);android.net.Network network=mock(android.net.Network.class);android.net.NetworkCapabilities capabilities=mock(android.net.NetworkCapabilities.class);when(capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)).thenReturn(true);
+    doReturn(manager).when(foreground).getSystemService(android.content.Context.CONNECTIVITY_SERVICE);when(manager.getActiveNetwork()).thenReturn(network);when(manager.getNetworkCapabilities(network)).thenReturn(capabilities);
+    var schedule=MainActivity.class.getDeclaredMethod("schedulePhoneSync",String.class,boolean.class);schedule.setAccessible(true);schedule.invoke(foreground,"synthetic_startup",false);
+    sync.verify(()->LocalSyncWorker.synchronize(any(),eq("synthetic_startup"),eq(true),any(java.util.function.BooleanSupplier.class)),times(1));
+    when(capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)).thenReturn(false);schedule.invoke(foreground,"synthetic_startup",false);sync.verify(()->LocalSyncWorker.synchronize(any(),eq("synthetic_startup"),eq(true),any(java.util.function.BooleanSupplier.class)),times(1));
+    var callback=MainActivity.class.getDeclaredField("syncNetworkCallback");callback.setAccessible(true);android.net.ConnectivityManager.NetworkCallback listener=(android.net.ConnectivityManager.NetworkCallback)callback.get(activity);assertNotNull(listener);when(capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)).thenReturn(true);listener.onCapabilitiesChanged(network,capabilities);
+    sync.verify(()->LocalSyncWorker.schedule(any(),eq("synthetic_startup"),eq(false)),times(3));listener.onCapabilitiesChanged(network,capabilities);sync.verify(()->LocalSyncWorker.schedule(any(),eq("synthetic_startup"),eq(false)),times(3));listener.onLost(network);listener.onCapabilitiesChanged(network,capabilities);sync.verify(()->LocalSyncWorker.schedule(any(),eq("synthetic_startup"),eq(false)),times(4));
+   }
+  }
+ }
+
 }
