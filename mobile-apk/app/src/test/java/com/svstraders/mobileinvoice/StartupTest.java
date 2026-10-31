@@ -30,9 +30,11 @@ public class StartupTest {
    singleton.when(FirebaseAuth::getInstance).thenReturn(auth);try(var controller=Robolectric.buildActivity(MainActivity.class)){MainActivity activity=controller.create().get();directExecutor(activity);controller.start().resume().visible();assertReady(activity);sync.verify(()->LocalSyncWorker.schedule(any(),eq("synthetic_startup"),eq(false)),times(1));}
   }
  }
- @Test public void schedulingFailureCannotCloseAppOrRemovePhoneRecords()throws Exception{
+ @Test public void schedulingFailureCannotCloseAppOrRemovePhoneRecords()throws Exception{checkSchedulingFailure(new IllegalStateException("Synthetic scheduler unavailable"));}
+ @Test public void reflectionFailureCannotCloseAppOrRemovePhoneRecords()throws Exception{checkSchedulingFailure(new NoSuchMethodException("Synthetic WorkDatabase_Impl.<init>"));}
+ private void checkSchedulingFailure(Exception failure)throws Exception{
   FirebaseAuth auth=signedIn();try(MockedStatic<FirebaseAuth> singleton=mockStatic(FirebaseAuth.class);MockedStatic<LocalSyncWorker> sync=mockStatic(LocalSyncWorker.class)){
-   singleton.when(FirebaseAuth::getInstance).thenReturn(auth);sync.when(()->LocalSyncWorker.schedule(any(),anyString(),anyBoolean())).thenThrow(new IllegalStateException("Synthetic scheduler unavailable"));
+   singleton.when(FirebaseAuth::getInstance).thenReturn(auth);sync.when(()->LocalSyncWorker.schedule(any(),anyString(),anyBoolean())).thenAnswer(call->{throw failure;});
    try(var controller=Robolectric.buildActivity(MainActivity.class)){
     MainActivity activity=controller.create().get();directExecutor(activity);var field=MainActivity.class.getDeclaredField("phoneRecords");field.setAccessible(true);LocalRecordStore phone=(LocalRecordStore)field.get(activity);
     JSONArray tables=new JSONArray();for(String table:LocalRecordJournal.TABLES)tables.put(new JSONObject().put("table",table).put("revision",2).put("rows",table.equals("Settings")?new JSONArray():new JSONArray().put(new JSONArray().put("ID").put("Date").put("Customer"))));phone.initialize("synthetic_startup",new JSONObject().put("tables",tables));
@@ -105,6 +107,15 @@ public class StartupTest {
     ((android.widget.Button)layout.getChildAt(2)).performClick();org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();assertEquals("",StartupDiagnostics.read(activity));
    }
   }finally{StartupDiagnostics.clear(RuntimeEnvironment.getApplication());}
+ }
+
+ @Test public void olderBuildCrashIsArchivedWithoutBlockingUpdatedStartup()throws Exception{
+  android.content.Context context=RuntimeEnvironment.getApplication();java.io.File old=new java.io.File(context.getFilesDir(),"ledgerloop-startup-error.txt"),archive=new java.io.File(context.getFilesDir(),"ledgerloop-startup-error.previous.txt");
+  java.nio.file.Files.write(old.toPath(),"java.lang.NoSuchMethodException: older build".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+  try(MockedStatic<FirebaseAuth> singleton=mockStatic(FirebaseAuth.class)){
+   singleton.when(FirebaseAuth::getInstance).thenReturn(mock(FirebaseAuth.class));
+   try(var controller=Robolectric.buildActivity(MainActivity.class)){assertReady(controller.setup().get());assertEquals("",StartupDiagnostics.read(context));assertTrue(new String(java.nio.file.Files.readAllBytes(archive.toPath()),java.nio.charset.StandardCharsets.UTF_8).contains("older build"));}
+  }finally{old.delete();archive.delete();}
  }
 
 }

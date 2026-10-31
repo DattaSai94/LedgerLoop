@@ -21,7 +21,7 @@ final class StartupDiagnostics {
     }
     static void save(Context context,Throwable error)throws IOException{
         StringWriter trace=new StringWriter();error.printStackTrace(new PrintWriter(trace));
-        byte[] bytes=trace.toString().getBytes(StandardCharsets.UTF_8);
+        byte[] bytes=("LedgerLoop build "+BuildConfig.VERSION_CODE+"\n"+trace).getBytes(StandardCharsets.UTF_8);
         try(FileOutputStream out=new FileOutputStream(file(context))){out.write(bytes,0,Math.min(bytes.length,32768));out.getFD().sync();}
     }
     static String read(Context context){
@@ -29,7 +29,14 @@ final class StartupDiagnostics {
         try(FileInputStream input=new FileInputStream(path)){
             byte[] bytes=new byte[32768];int count=0,n;
             while(count<bytes.length&&(n=input.read(bytes,count,bytes.length-count))>0)count+=n;
-            return new String(bytes,0,count,StandardCharsets.UTF_8);
+            String details=new String(bytes,0,count,StandardCharsets.UTF_8);
+            if(!details.startsWith("LedgerLoop build "+BuildConfig.VERSION_CODE+"\n")){
+                // An update must retry corrected startup, rather than displaying
+                // an older build's error forever. Retain its private trace.
+                path.renameTo(new File(context.getFilesDir(),"ledgerloop-startup-error.previous.txt"));
+                return "";
+            }
+            return details;
         }catch(IOException ignored){return "";}
     }
     static void clear(Context context){file(context).delete();}

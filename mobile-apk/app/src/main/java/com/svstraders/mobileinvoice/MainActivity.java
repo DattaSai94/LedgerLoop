@@ -419,7 +419,7 @@ public final class MainActivity extends Activity {
         try{networkExecutor.execute(()->{
             if(firebaseAuth==null||firebaseAuth.getCurrentUser()==null||!uid.equals(firebaseAuth.getCurrentUser().getUid()))return;
             try{LocalSyncWorker.schedule(getApplicationContext(),uid,appended);}
-            catch(RuntimeException|LinkageError error){android.util.Log.e("LedgerLoopSync","Could not schedule sync; phone records are retained.",error);try{phoneRecords.error(uid,"Saved on phone. Background sync could not start; retry sync when available.");publishPhoneSync();}catch(Exception ignored){}}
+            catch(Exception|LinkageError error){android.util.Log.e("LedgerLoopSync","Could not schedule sync; phone records are retained.",error);try{phoneRecords.error(uid,"Saved on phone. Background sync could not start; retry sync when available.");publishPhoneSync();}catch(Exception ignored){}}
         });}catch(java.util.concurrent.RejectedExecutionException closing){/* Activity is closing. Durable pending records remain. */}
     }
     private void publishPhoneSync(){
