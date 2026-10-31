@@ -976,6 +976,8 @@ if(demoLedger){const idx=entries.findIndex(x=>x.entryId===data.entryId);const ob
         else window.location.href='sms:+'+statementPhone()+'?body='+encodeURIComponent(text);
         say('Opening SMS with the selected-period summary. Review it and tap Send in your SMS app.');
       }else if(window.AndroidBridge&&typeof window.AndroidBridge.shareLedgerHistoryPdf==='function'){
+        const settings=await new Promise((resolve,reject)=>google.script.run.withSuccessHandler(resolve).withFailureHandler(reject).getSettings());
+        payload.companyName=String(settings?.businessName||'').trim();
         if(document.querySelector('#statementIncludePhotos')?.checked!==false){
           for(let index=0;index<result.rows.length;index++){
             const row=result.rows[index];if(!row.pictureUrl&&!row.pictureUrls?.length)continue;

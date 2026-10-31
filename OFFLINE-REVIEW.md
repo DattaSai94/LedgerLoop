@@ -1,6 +1,6 @@
 # Offline retry investigation (unreleased)
 
-This separate worktree/branch starts at the archived4.88 source. It is not the working main branch, which retains the user-confirmed4.89 rollback plus the statement company-heading change. Do not merge this branch wholesale or replace main. No APK has been built, signed, installed or released for this investigation.
+This separate worktree/branch starts at the archived4.88 source. It is not the working main branch, which retains the user-confirmed4.89 rollback plus the statement company-heading change. Do not merge this branch wholesale or replace main. User subsequently explicitly authorized4.90 test APK; see RELEASE-4.90-TEST.md. No physical-phone installation or acceptance has been verified.
 
 Confirmed defect: LocalRecordStore wrote the entire account journal into one SQLite TEXT value and selected that entire value into an Android CursorWindow. Native SQLite regression with2,400 synthetic entries reproduces SQLiteBlobTooBigException on the original journal read. The write succeeds, so a later startup/read can fail on data already saved. This is a proven storage defect, not proof of the exact exception on the user's phone. The previous simple storage fixtures missed it.
 

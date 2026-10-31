@@ -11,7 +11,8 @@ import static org.mockito.Mockito.*;
 import static org.mockito.ArgumentMatchers.*;
 /** Production pagination and text selection on a synthetic drawing surface. */
 public class LedgerStatementPdfTest {
- private void check(int count,double closing)throws Exception {
+ private void check(int count,double closing)throws Exception {check(count,closing,"Synthetic Trading Company");}
+ private void check(int count,double closing,String company)throws Exception {
   List<String> drawn=new ArrayList<>();Canvas canvas=mock(Canvas.class);
   doAnswer(call->{drawn.add(call.getArgument(0));return null;}).when(canvas).drawText(anyString(),anyFloat(),anyFloat(),any(Paint.class));
   PdfDocument.Page page=mock(PdfDocument.Page.class);when(page.getCanvas()).thenReturn(canvas);
@@ -28,7 +29,9 @@ public class LedgerStatementPdfTest {
    links.when(()->PdfPhotoLinks.add(any(byte[].class),anyList())).thenAnswer(call->{List<PdfPhotoLinks.Link> all=call.getArgument(1);if(count>30){assertEquals(2,all.size());assertEquals(0,all.get(0).page);}return call.getArgument(0);});
    if(count>30)rows.getJSONObject(0).put("photoLinks",new JSONArray().put("https://drive.google.com/file/d/SYNTH_A/view").put("https://drive.google.com/file/d/SYNTH_B/view"));
    JSONObject request=new JSONObject().put("customer","Synthetic Customer").put("period","2026-10-01 to 2026-10-31").put("rows",rows).put("summary",new JSONObject().put("openingBalance",100).put("gave",count*50).put("got",count*20).put("closingBalance",closing));
+   request.put("companyName",company);
    LedgerStatementPdf.render(request);
+   assertTrue(drawn.contains(company.isEmpty()?"Customer statement":company));assertFalse(drawn.contains("LedgerLoop | Customer statement"));
    assertTrue(drawn.contains("Period: 01/10/2026 to 31/10/2026"));assertTrue(drawn.contains("Opening balance"));assertTrue(drawn.contains("Total you gave"));assertTrue(drawn.contains("Total you got"));assertFalse(drawn.stream().anyMatch(s->s.contains("PRIVATE-LONG")));
    for(int i=0;i<count;i++)assertEquals(1,Collections.frequency(drawn,"Ref. REF-"+i));
    if(count>30){assertTrue(Collections.frequency(drawn,"Date")>1);assertTrue(drawn.contains("View photo 1"));assertTrue(drawn.contains("View photo 2"));assertFalse(drawn.stream().anyMatch(value->value.contains("Bill photo 1 |")));}
@@ -40,5 +43,6 @@ public class LedgerStatementPdfTest {
  }
  @Test public void multiPageStatementKeepsEveryReferenceAndRepeatsColumns()throws Exception{check(70,336287);}
  @Test public void emptyPeriodKeepsOpeningAndClosingSummary()throws Exception{check(0,-100);}
+ @Test public void unnamedBusinessUsesNeutralHeading()throws Exception{check(0,0,"");}
  @Test public void settledStatementHasClearLabel()throws Exception{check(2,0);}
 }

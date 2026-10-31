@@ -93,4 +93,18 @@ public class StartupTest {
   }
  }
 
+ @Test public void previousJavaCrashCanBeCopiedBeforeSignInAndClearedForManualRetry()throws Exception{
+  StartupDiagnostics.save(RuntimeEnvironment.getApplication(),new IllegalStateException("Synthetic previous sign-in failure"));
+  try(MockedStatic<FirebaseAuth> singleton=mockStatic(FirebaseAuth.class)){
+   singleton.when(FirebaseAuth::getInstance).thenReturn(mock(FirebaseAuth.class));
+   try(var controller=Robolectric.buildActivity(MainActivity.class)){
+    MainActivity activity=controller.setup().get();singleton.verifyNoInteractions();
+    android.view.ViewGroup layout=(android.view.ViewGroup)((android.view.ViewGroup)activity.findViewById(android.R.id.content)).getChildAt(0);
+    ((android.widget.Button)layout.getChildAt(1)).performClick();android.content.ClipboardManager clipboard=(android.content.ClipboardManager)activity.getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+    assertTrue(clipboard.getPrimaryClip().getItemAt(0).getText().toString().contains("Synthetic previous sign-in failure"));
+    ((android.widget.Button)layout.getChildAt(2)).performClick();org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();assertEquals("",StartupDiagnostics.read(activity));
+   }
+  }finally{StartupDiagnostics.clear(RuntimeEnvironment.getApplication());}
+ }
+
 }
