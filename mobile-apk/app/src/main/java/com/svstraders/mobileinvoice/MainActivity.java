@@ -151,11 +151,31 @@ public final class MainActivity extends Activity {
         try{createApp();appReady=true;}catch(RuntimeException|LinkageError error){showStartupProblem(error);}
     }
 
-    private void showStartupProblem(Throwable error){
+    private void showStartupProblem(Throwable error){ showStartupProblem(error, "LedgerLoop could not start.\n\nYour saved records are kept. Copy the error details to help identify the problem."); }
+
+    private void showStartupProblem(Throwable error, String explanation){
         android.util.Log.e("LedgerLoopStartup","App initialization failed. Saved records are retained.",error);
         android.widget.LinearLayout layout=new android.widget.LinearLayout(this);layout.setOrientation(android.widget.LinearLayout.VERTICAL);layout.setPadding(dp(24),dp(40),dp(24),dp(24));layout.setBackgroundColor(0xFFF4F7FB);
-        android.widget.TextView message=new android.widget.TextView(this);message.setText("LedgerLoop could not start.\n\nYour saved records are kept. Copy the error details to help identify the problem.");message.setTextColor(0xFF17202A);message.setTextSize(18);layout.addView(message);
-        android.widget.Button copy=new android.widget.Button(this);copy.setText("Copy error details");copy.setOnClickListener(view->{java.io.StringWriter trace=new java.io.StringWriter();error.printStackTrace(new java.io.PrintWriter(trace));String details="LedgerLoop "+BuildConfig.VERSION_NAME+" | Android "+Build.VERSION.RELEASE+" | API "+Build.VERSION.SDK_INT+"\n"+trace;android.content.ClipboardManager clipboard=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);if(clipboard!=null){clipboard.setPrimaryClip(android.content.ClipData.newPlainText("LedgerLoop startup error",details));Toast.makeText(this,"Error details copied",Toast.LENGTH_SHORT).show();}});layout.addView(copy);setContentView(layout);
+        android.widget.TextView message=new android.widget.TextView(this);message.setText(explanation);message.setTextColor(0xFF17202A);message.setTextSize(18);layout.addView(message);
+        android.widget.Button copy=new android.widget.Button(this);copy.setText("Copy error details");copy.setOnClickListener(view->{java.io.StringWriter trace=new java.io.StringWriter();error.printStackTrace(new java.io.PrintWriter(trace));String details="LedgerLoop "+BuildConfig.VERSION_NAME+" | Android "+Build.VERSION.RELEASE+" | API "+Build.VERSION.SDK_INT+"\n"+trace;android.content.ClipboardManager clipboard=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);if(clipboard!=null){clipboard.setPrimaryClip(android.content.ClipData.newPlainText("LedgerLoop startup error",details));Toast.makeText(this,"Error details copied",Toast.LENGTH_SHORT).show();}});layout.addView(copy);
+        android.widget.Button reopen=new android.widget.Button(this);reopen.setText("Reopen LedgerLoop");reopen.setOnClickListener(view->recreate());layout.addView(reopen);setContentView(layout);
+    }
+
+    private boolean recoverRenderer(WebView failed, boolean crashed) {
+        // Android requires every affected WebView to be detached and destroyed.
+        // Returning false would deliberately terminate the whole app process.
+        if (failed != webView) return true;
+        appReady = false;
+        webView = null; // Late native callbacks must not address the destroyed view.
+        if (appLock != null) { appLock.destroy(); appLock = null; }
+        if (failed.getParent() instanceof android.view.ViewGroup)
+            ((android.view.ViewGroup) failed.getParent()).removeView(failed);
+        failed.destroy();
+        String explanation = crashed
+                ? "Android WebView stopped unexpectedly. Saved entries remain on this phone. Reopen LedgerLoop; if this repeats, update Android System WebView in Play Store."
+                : "Android closed the screen renderer to free memory. Saved entries remain on this phone. Reopen LedgerLoop to continue.";
+        showStartupProblem(new IllegalStateException(explanation), explanation);
+        return true;
     }
 
     private void createApp() {
@@ -218,6 +238,11 @@ public final class MainActivity extends Activity {
         webView.addJavascriptInterface(new MobileBridge(), "AndroidBridge");
 
         webView.setWebViewClient(new android.webkit.WebViewClient() {
+            @Override
+            public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail detail) {
+                return recoverRenderer(view, detail.didCrash());
+            }
+
             @Override
             public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
@@ -314,8 +339,9 @@ public final class MainActivity extends Activity {
         if(firebaseAuth!=null&&firebaseAuth.getCurrentUser()!=null){schedulePhoneSync(firebaseAuth.getCurrentUser().getUid(),false);publishPhoneSync();}
         if(appLock!=null&&appLock.locked()){appLock.resume();return;}
         if (webView != null) {
-            webView.post(() -> webView.evaluateJavascript(
-                    "if (window.recoverBlankAppPage) window.recoverBlankAppPage(); if (window.refreshAppData) window.refreshAppData('resume');", null));
+            WebView resumed = webView;
+            resumed.post(() -> { if (webView == resumed && appReady) resumed.evaluateJavascript(
+                    "if (window.recoverBlankAppPage) window.recoverBlankAppPage(); if (window.refreshAppData) window.refreshAppData('resume');", null); });
         }
     }
 

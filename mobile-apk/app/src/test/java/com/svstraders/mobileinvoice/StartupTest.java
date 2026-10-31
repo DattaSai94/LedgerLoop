@@ -64,4 +64,33 @@ public class StartupTest {
    androidx.work.Configuration config=((androidx.work.Configuration.Provider)RuntimeEnvironment.getApplication()).getWorkManagerConfiguration();assertNotNull(config);assertNotNull(config.getInitializationExceptionHandler());assertNotNull(config.getSchedulingExceptionHandler());config.getSchedulingExceptionHandler().accept(new IllegalStateException("Synthetic OS scheduler unavailable"));work.verifyNoInteractions();
   }
  }
+ @Test public void rendererLossIsHandledAndReopeningRetainsSavedRecords()throws Exception{
+  try(MockedStatic<FirebaseAuth> singleton=mockStatic(FirebaseAuth.class)){
+   singleton.when(FirebaseAuth::getInstance).thenReturn(mock(FirebaseAuth.class));
+   try(var controller=Robolectric.buildActivity(MainActivity.class)){
+    MainActivity activity=controller.setup().get();assertReady(activity);
+    var phoneField=MainActivity.class.getDeclaredField("phoneRecords");phoneField.setAccessible(true);LocalRecordStore phone=(LocalRecordStore)phoneField.get(activity);
+    JSONArray tables=new JSONArray();for(String table:LocalRecordJournal.TABLES)tables.put(new JSONObject().put("table",table).put("revision",2).put("rows",table.equals("Settings")?new JSONArray():new JSONArray().put(new JSONArray().put("ID").put("Date").put("Customer"))));phone.initialize("synthetic_renderer",new JSONObject().put("tables",tables));
+    JSONArray before=phone.journal("synthetic_renderer").getJSONObject("local").getJSONArray("Ledger"),after=new JSONArray(before.toString());after.put(new JSONArray().put("RENDERER_KEEP").put("2026-10-31").put("Synthetic").put("").put(25).put(0));phone.commit("synthetic_renderer",new JSONObject().put("changes",new JSONArray().put(new JSONObject().put("table","Ledger").put("revision",2).put("beforeRows",before).put("rows",after))));
+    var viewField=MainActivity.class.getDeclaredField("webView");viewField.setAccessible(true);android.webkit.WebView failed=(android.webkit.WebView)viewField.get(activity);
+    android.webkit.WebViewClient client=org.robolectric.Shadows.shadowOf(failed).getWebViewClient();android.webkit.RenderProcessGoneDetail detail=mock(android.webkit.RenderProcessGoneDetail.class);when(detail.didCrash()).thenReturn(true);
+    assertTrue("Must acknowledge loss to prevent Android's fatal app termination",client.onRenderProcessGone(failed,detail));assertNull(viewField.get(activity));assertNull(failed.getParent());assertTrue(org.robolectric.Shadows.shadowOf(failed).wasDestroyCalled());
+    assertEquals(1,phone.status("synthetic_renderer").getInt("pendingCount"));assertTrue(phone.journal("synthetic_renderer").getJSONObject("local").getJSONArray("Ledger").toString().contains("RENDERER_KEEP"));
+    android.view.ViewGroup layout=(android.view.ViewGroup)((android.view.ViewGroup)activity.findViewById(android.R.id.content)).getChildAt(0);((android.widget.Button)layout.getChildAt(1)).performClick();android.content.ClipboardManager clipboard=(android.content.ClipboardManager)activity.getSystemService(android.content.Context.CLIPBOARD_SERVICE);assertTrue(clipboard.getPrimaryClip().getItemAt(0).getText().toString().contains("Android WebView stopped unexpectedly"));assertEquals("Reopen LedgerLoop",((android.widget.Button)layout.getChildAt(2)).getText().toString());
+    assertTrue(client.onRenderProcessGone(failed,detail));controller.pause().resume();org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();controller.recreate();assertReady(controller.get());
+    assertEquals(1,new LocalRecordStore(controller.get()).status("synthetic_renderer").getInt("pendingCount"));
+   }
+  }
+ }
+ @Test public void lowMemoryRendererLossAlsoShowsRecovery()throws Exception{
+  try(MockedStatic<FirebaseAuth> singleton=mockStatic(FirebaseAuth.class)){
+   singleton.when(FirebaseAuth::getInstance).thenReturn(mock(FirebaseAuth.class));
+   try(var controller=Robolectric.buildActivity(MainActivity.class)){
+    MainActivity activity=controller.setup().get();var field=MainActivity.class.getDeclaredField("webView");field.setAccessible(true);android.webkit.WebView failed=(android.webkit.WebView)field.get(activity);android.webkit.RenderProcessGoneDetail detail=mock(android.webkit.RenderProcessGoneDetail.class);
+    assertTrue(org.robolectric.Shadows.shadowOf(failed).getWebViewClient().onRenderProcessGone(failed,detail));
+    android.view.ViewGroup layout=(android.view.ViewGroup)((android.view.ViewGroup)activity.findViewById(android.R.id.content)).getChildAt(0);((android.widget.Button)layout.getChildAt(1)).performClick();android.content.ClipboardManager clipboard=(android.content.ClipboardManager)activity.getSystemService(android.content.Context.CLIPBOARD_SERVICE);assertTrue(clipboard.getPrimaryClip().getItemAt(0).getText().toString().contains("free memory"));
+   }
+  }
+ }
+
 }

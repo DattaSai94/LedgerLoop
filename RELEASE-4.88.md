@@ -1,0 +1,12 @@
+# LedgerLoop 4.88 — build 117
+
+Handles a packaged-APK native termination reproduced while investigating the user's immediate-close report: Android WebView124's renderer crashed, and Chromium then terminated LedgerLoop because its WebViewClient did not handle renderer loss. This emulator exception has not been confirmed as the user's phone exception.
+
+The Activity now acknowledges renderer loss, detaches/destroys the failed WebView and shows a native recovery screen with Copy error details and Reopen LedgerLoop. Low-memory renderer termination uses the same recovery path. Late resume callbacks cannot address the destroyed view. Reopening reuses the saved account data, pending outbox and lock preferences; unsaved screen input may need entering again. There is no automatic restart loop or storage reset.
+
+Validation: 61 native tests pass, including16 startup/recovery cases across API28/35. Renderer tests verify pending-row retention, repeated callbacks, resume and manual recreation. Native lint:0 errors,23 warnings. Required source/module/router47/bridge9/engine checks pass. Final shrinking/lint/assembly passed in3m30s. Signed APK verifies original certificate SHA1 C2:A3:07:E9:4B:B5:A4:A3:D5:02:F5:DF:70:ED:91:0F:1A:4E:C9:16, v2/v3 signatures,16KB alignment, package/version/min26/target35, exact bundled files/resources and preservation of unsigned ZIP entries. Final R8 mapping archived outside Git. All120 UI/script/document assets match4.87 byte-exact (generated ART profiles excluded).
+
+Artifact: outputs/releases/4.88/LedgerLoop-4.88-build117.apk —8,455,620bytes.
+SHA256:46bcad4c803e9cb7cba0220a12f7e7149e5780d8a64676076fc25ce4162c4efb.
+
+Actual signed-APK check on offline API35 ATD emulator:4.87 terminates when its WebView124 renderer crashes;4.88 receives the same renderer SIGTRAP, keeps its original app process alive and exposes both native recovery controls, verified through UI hierarchy and Android logs. This verifies recovery, not normal web-screen rendering on that emulator. Download: https://drive.google.com/file/d/138PFtQp0V9rn0Q78v0JszWacH7zuvdZy/view?usp=drivesdk . Drive upload/readback verifies name, APK MIME,8,455,620bytes and original parent0AAbAaikdWL8UUk9PVA; sharing unchanged. This is not physical Android17 verification or a claim that the underlying Android renderer fault has been corrected. No business-record/backup/server/rules/billing changes or old-APK deletion. Install as an update with storage intact.
