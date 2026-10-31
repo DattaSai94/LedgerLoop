@@ -115,3 +115,12 @@ html[data-ui-theme=dark] body #ledgerReportDialog :is(.report-gave,.report-gave 
 html[data-ui-theme=dark] body #ledgerReportDialog :is(.report-got,.report-got *,[data-kind=got]):not(#rd1):not(#rd2):not(#rd3):not(#rd4):not(#rd5):not(#rd6):not(#rd7):not(#rd8):not(#rd9):not(#rd10):not(#rd11):not(#rd12):not(#rd13):not(#rd14):not(#rd15):not(#rd16){color:#70dcb2!important}
 html body #ledgerReportDialog .report-photo-choice{display:flex!important;align-items:center!important;gap:8px!important;margin:8px 0 0!important;font-size:12px!important}
 html body #ledgerReportDialog #ledgerReportPhotos{width:18px!important;min-width:18px!important;height:18px!important;min-height:18px!important;margin:0!important;padding:0!important;flex:none!important}
+
+/* Compact recovery and ageing tools inherit the active app font/theme. */
+#customerAgeingDialog .safety-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}
+#customerAgeingDialog .safety-metrics>div{padding:10px;border:1px solid var(--ll-line,#dce3eb);border-radius:8px}
+#customerAgeingDialog .safety-metrics strong,#customerAgeingDialog .safety-metrics small{display:block;overflow-wrap:anywhere}
+#customerAgeingRows{list-style:none;padding:0;margin:10px 0}
+#customerAgeingRows li{padding:10px 0;border-bottom:1px solid var(--ll-line,#dce3eb);overflow-wrap:anywhere}
+#customerAgeingRows p,#customerAgeingHelp,#backupHealthSummary{font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+#ledgerToolsResults [data-undo-change]{width:auto;min-height:40px;padding:8px 12px;margin-top:6px}

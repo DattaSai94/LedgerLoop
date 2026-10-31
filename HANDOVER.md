@@ -532,3 +532,10 @@ Final R8/lint/assembly succeeded in1m32s; incremental final UI bundle3s. Origina
 Artifact: outputs/releases/4.95/LedgerLoop-4.95-build124.apk —9,053,863bytes.
 SHA256:e55129e63ab4b5926eb2b2b9254ed74a61c0d4b6c62620101919d02deb6ecc47.
 Drive upload/readback verified: https://drive.google.com/file/d/1tJpoTxTVg3TqelM72TR94HmNWNaGwEjw/view?usp=drivesdk (original parent, sharing unchanged).
+
+
+## Unreleased selected features: undo, customer ageing and phone backup health
+
+User selected implementation; no new APK requested. Native journal retains bounded inverse patches for20 recent eligible edits/deletes after this update; activity exposes Undo without patch contents. Strict current-version checks block later/foreign changes; compensating writes preserve durable sync and atomically restore linked bill/ledger data. Account Undo & activity opens existing history; old/permanent/bulk/settings/new-record operations are excluded. Reports Customer ageing uses ledger-only cents, allocated receipts then FIFO, entry-date buckets0–30/31–60/61–90/90+ with advances separate; read-only, suppliers/future dates excluded, invalid dates disclosed. Phone backup health verifies existing files without restore, tracks private per-UID verification metadata and changed-record/age/photo coverage warnings. New backup save reads the actual file back, validates/checks checksum against the snapshot before reporting saved-and-verified; persistent URI access is best effort and recheck failures are visible. Drive backups are not claimed verified.
+
+101 native tests pass/lint0errors23warnings, router47/bridge9/engine/RPC57/source/styles, new ageing/recovery UI plus existing offline/XLSX/PDF/appearance/dark contrast/responsive/polish/prepared-document suites pass. Synthetic data only. See SOURCE-SAFETY-FEATURES.md for boundaries/methods and exact follow-up checks. No APK task/signing/release/backend/rules/billing/customer-record/backup deletion. Source version still4.95/build124; features await a new APK request and physical acceptance. Keep4.95 tag/recovery branch/private ZIP intact. Latest source is investigate/offline-retry; main runtime remains fallback.

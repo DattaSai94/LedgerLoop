@@ -47,6 +47,8 @@
  async function execute(method,args){
    if(['saveBillPayment','getBillPayments','getUnallocatedBillPayments','setBillPaymentAllocation'].includes(method)){await load(true);const computed=LedgerFirestoreEngine.run(method,structuredClone(args||[]),state);await commit(computed.changes);return computed.result;}
    if(method==='getActivityHistory')return (await native(localFirst?'localActivity':'activity',{})).events;
+   if(method==='undoRecordChange'){if(!localFirst)throw Error('Undo is available for recent changes saved on this phone.');const result=await native('undoLocalChange',{id:String(args[0]||'')});phoneInfo(result);state=null;loadedAt=0;forceRead=true;await load();window.dispatchEvent?.(new CustomEvent('phone-records-updated'));return result;}
+   if(['getBackupHealth','checkSavedBackup','checkPhoneBackup'].includes(method)){if(!localFirst)throw Error('Phone backup verification requires the Android app.');return native(method==='getBackupHealth'?'backupHealth':method,{backup:args[0]});}
    if(method==='savePhoneBackup'){await load();return native('phoneBackupSave',{});}
    if(['previewPhoneBackup','restorePhoneBackup'].includes(method)){await load(true);const backup=await native('phoneBackupRead',{backup:args[0]}),computed=LedgerFirestoreEngine.run(method==='restorePhoneBackup'?'restoreFirebaseBackup':'previewFirebaseBackup',[backup.tables],state);if(method==='restorePhoneBackup'){await native('phoneBackupMedia',{key:backup.key});await commit(computed.changes);}return {...computed.result,createdAt:backup.createdAt,pictureCount:backup.pictureCount};}
    if(method==='retrySyncConnection'){if(localFirst){phoneInfo(await native('syncNow',{}));return {refreshed:true,savedOnPhone:true};}state=null;loadedAt=0;await load(true);return {refreshed:true};}
@@ -93,7 +95,7 @@
      await commit(computed.changes);return computed.result;
    }
    if(!methods.has(method))return remote(method,args);
-   const ledgerSave=['saveLedgerEntry','updateLedgerEntry'].includes(method),guarded=ledgerSave||method==='saveBill';await load(guarded||method==='getCustomerReconciliation',ledgerSave?['Ledger','Ledger Parties']:names);args=structuredClone(args||[]);if(guarded)warnDuplicate(method,args);
+   const ledgerSave=['saveLedgerEntry','updateLedgerEntry'].includes(method),guarded=ledgerSave||method==='saveBill';await load(guarded||['getCustomerReconciliation','getCustomerAgeing'].includes(method),ledgerSave?['Ledger','Ledger Parties']:names);args=structuredClone(args||[]);if(guarded)warnDuplicate(method,args);
    if(['saveBill','saveLedgerEntry','updateLedgerEntry'].includes(method)&&args[0]?.pictureData){args[0]._uploadedPictureUrl=localFirst?(await native('stagePicture',args[0])).url:await remote('storeFirestorePicture',[args[0]]);}
    const computed=LedgerFirestoreEngine.run(method,args,state);await commit(computed.changes);
    if(ledgerSave){
@@ -109,9 +111,9 @@
    return computed.result;
  }
  function successStatus(method){
-   if(localFirst){if(method==='retrySyncConnection'||/^(save|delete|restore|permanently|empty|update|import|set)/.test(method))lastFailure=null;if(lastFailure){syncStatus('error',lastFailure);return;}if(phoneSync.syncRunning)syncStatus('syncing',{operation:'background'});else if(phoneSync.error)syncStatus(!networkAvailable()?'offline':/review/i.test(phoneSync.error)?'conflict':'error',{message:phoneSync.error});else if(phoneSync.pendingCount>0)syncStatus('pending',{pendingCount:phoneSync.pendingCount});else syncStatus(networkAvailable()?(Number(phoneSync.lastSync)>0?'saved':'connected'):'offline');return;}
+   if(localFirst){if(method==='retrySyncConnection'||/^(save|delete|restore|permanently|empty|update|import|set|undo)/.test(method))lastFailure=null;if(lastFailure){syncStatus('error',lastFailure);return;}if(phoneSync.syncRunning)syncStatus('syncing',{operation:'background'});else if(phoneSync.error)syncStatus(!networkAvailable()?'offline':/review/i.test(phoneSync.error)?'conflict':'error',{message:phoneSync.error});else if(phoneSync.pendingCount>0)syncStatus('pending',{pendingCount:phoneSync.pendingCount});else syncStatus(networkAvailable()?(Number(phoneSync.lastSync)>0?'saved':'connected'):'offline');return;}
    if(method==='retrySyncConnection'){lastFailure=null;syncStatus('refreshed');}
-   else if(/^(save|delete|restore|permanently|empty|update|import|set)/.test(method)){lastFailure=null;syncStatus('saved');}
+   else if(/^(save|delete|restore|permanently|empty|update|import|set|undo)/.test(method)){lastFailure=null;syncStatus('saved');}
    else if(lastFailure)syncStatus('error',lastFailure);
    else syncStatus(window.__firestoreOffline?'offline':'connected');
  }

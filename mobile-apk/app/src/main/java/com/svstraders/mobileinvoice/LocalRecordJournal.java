@@ -71,7 +71,7 @@ final class LocalRecordJournal {
     }
     static JSONObject enqueue(JSONObject journal,JSONObject request)throws Exception{
         JSONObject activity=request.optJSONObject("activity")==null?new JSONObject():request.getJSONObject("activity");
-        boolean restoring=List.of("restorePhoneBackup","restoreSpreadsheetBackup","restoreFirebaseBackup").contains(activity.optString("action"));
+        boolean restoring=List.of("restorePhoneBackup","restoreSpreadsheetBackup","restoreFirebaseBackup","undoChange").contains(activity.optString("action"));
         JSONObject next=copy(journal);JSONArray patches=new JSONArray(),changes=request.getJSONArray("changes");Set<String> seen=new HashSet<>();if(changes.length()<1||changes.length()>6)throw new IllegalArgumentException("Invalid local table changes.");int bytes=0;
         for(int i=0;i<changes.length();i++){JSONObject change=changes.getJSONObject(i);String table=change.getString("table");if(!TABLES.contains(table)||!seen.add(table))throw new IllegalArgumentException("Invalid local table change.");
             JSONArray changedRows=change.getJSONArray("rows");bytes+=changedRows.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8).length;if(bytes>8_000_000)throw new IllegalStateException("This update exceeds the safe sync limit. Existing phone records are kept.");for(int r=0;r<changedRows.length();r++)if(changedRows.get(r).toString().getBytes(java.nio.charset.StandardCharsets.UTF_8).length>80000)throw new IllegalStateException("A record is too large to sync. Existing phone records are kept.");
@@ -81,9 +81,29 @@ final class LocalRecordJournal {
         JSONObject local=applyAll(next.getJSONObject("local"),patches);validateTransition(next.getJSONObject("local"),local);
         for(int i=0;i<changes.length();i++){String table=changes.getJSONObject(i).getString("table");next.getJSONObject("localRevisions").put(table,next.getJSONObject("localRevisions").optLong(table)+1);}
         String operationId=request.optString("operationId",UUID.randomUUID().toString());
-        JSONArray history=next.optJSONArray("history");if(history==null)history=new JSONArray();history.put(new JSONObject().put("id",operationId).put("action",activity.optString("action","saveRecords")).put("reference",activity.optString("reference","")).put("actorEmail",request.optString("actorEmail","")).put("createdAt",System.currentTimeMillis()).put("pending",true).put("tables",new JSONArray(seen)));while(history.length()>100)history.remove(0);next.put("history",history);
+        JSONArray history=next.optJSONArray("history");if(history==null)history=new JSONArray();JSONObject event=new JSONObject().put("id",operationId).put("action",activity.optString("action","saveRecords")).put("reference",activity.optString("reference","")).put("actorEmail",request.optString("actorEmail","")).put("createdAt",System.currentTimeMillis()).put("pending",true).put("tables",new JSONArray(seen));
+        if(undoEligible(activity.optString("action"),patches))event.put("inverse",inverse(patches));history.put(event);
+        int undoCount=0,undoBytes=0;for(int i=history.length()-1;i>=0;i--){JSONObject h=history.getJSONObject(i);if(h.has("inverse")){undoCount++;undoBytes+=h.getJSONArray("inverse").toString().length();if(undoCount>20||undoBytes>1_000_000)h.remove("inverse");}}
+        while(history.length()>100)history.remove(0);next.put("history",history);
         next.put("local",local);next.getJSONArray("pending").put(new JSONObject().put("id",operationId).put("patches",patches).put("activity",activity));
         return next;
+    }
+    private static boolean undoEligible(String action,JSONArray patches)throws Exception{
+        if(!List.of("updateLedgerEntry","deleteLedgerEntry","updateBill","deleteBill","updateInvoice","deleteInvoice","saveCustomer","deleteCustomer","saveLedgerCustomer","deleteLedgerCustomer","setLedgerCustomerHidden","setBillPaymentAllocation").contains(action))return false;
+        boolean previous=false;for(int i=0;i<patches.length();i++){JSONObject p=patches.getJSONObject(i);if("Settings".equals(p.getString("table")))return false;JSONArray edits=p.getJSONArray("edits");for(int n=0;n<edits.length();n++)if(!edits.getJSONObject(n).isNull("before"))previous=true;}return previous&&patches.toString().length()<=250_000;
+    }
+    static JSONArray inverse(JSONArray patches)throws Exception{
+        JSONArray result=new JSONArray();for(int i=0;i<patches.length();i++){JSONObject p=new JSONObject(patches.getJSONObject(i).toString());Object h=p.get("beforeHeader");p.put("beforeHeader",p.get("afterHeader")).put("afterHeader",h);JSONArray edits=p.getJSONArray("edits");for(int j=0;j<edits.length();j++){JSONObject e=edits.getJSONObject(j);Object before=e.get("before");e.put("before",e.get("after")).put("after",before);}result.put(p);}return result;
+    }
+    static JSONObject undo(JSONObject journal,String operationId,String actor)throws Exception{
+        JSONArray history=journal.optJSONArray("history");JSONObject event=null;if(history!=null)for(int i=0;i<history.length();i++)if(operationId.equals(history.getJSONObject(i).optString("id")))event=history.getJSONObject(i);
+        if(event==null||!event.has("inverse")||event.optLong("undoneAt")>0)throw new IllegalStateException("Undo is unavailable for this change. Existing records are kept.");
+        JSONArray inverse=event.getJSONArray("inverse");JSONObject current=journal.getJSONObject("local");
+        // Unlike lost-ack sync, undo requires the exact version produced by the original operation.
+        for(int i=0;i<inverse.length();i++){JSONObject p=inverse.getJSONObject(i);String table=p.getString("table");Map<String,JSONArray> indexed=index(table,rows(current,table));JSONArray edits=p.getJSONArray("edits");for(int n=0;n<edits.length();n++){JSONObject e=edits.getJSONObject(n);if(!canonical(indexed.get(e.getString("key"))).equals(canonical(e.opt("before"))))throw new IllegalStateException("Cannot undo: this record changed again. Newer data is kept.");}}
+        JSONObject restored=applyAll(current,inverse);validateTransition(current,restored);JSONArray changes=new JSONArray();for(int i=0;i<inverse.length();i++){String table=inverse.getJSONObject(i).getString("table");changes.put(new JSONObject().put("table",table).put("revision",journal.getJSONObject("localRevisions").getLong(table)).put("rows",restored.getJSONArray(table)));}
+        JSONObject result=enqueue(journal,new JSONObject().put("changes",changes).put("actorEmail",actor).put("activity",new JSONObject().put("action","undoChange").put("reference",operationId)));
+        JSONArray nextHistory=result.getJSONArray("history");for(int i=0;i<nextHistory.length();i++){JSONObject e=nextHistory.getJSONObject(i);if(operationId.equals(e.optString("id")))e.put("undoneAt",System.currentTimeMillis());}return result;
     }
     private static BigDecimal money(double value){return BigDecimal.valueOf(value).setScale(2,java.math.RoundingMode.HALF_UP);}
     private static String norm(String value){return value.trim().toLowerCase(Locale.ROOT);}

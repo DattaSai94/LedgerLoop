@@ -312,6 +312,33 @@ function getWorkspaceSearch(options) {
   const rank={customer:0,bill:1,invoice:2,ledger:3};result.sort((a,b)=>rank[a.type]-rank[b.type]||b.date.localeCompare(a.date)||a.id.localeCompare(b.id));
   return {rows:result.slice(0,60),total:result.length};
 }
+// Receivable ageing uses the ledger once; bills/invoices are not added again.
+function getCustomerAgeing(options) {
+  const asOf=String(options&&options.asOf||Utilities.formatDate(new Date(),Session.getScriptTimeZone(),'yyyy-MM-dd'));
+  if(!workspaceDate_(asOf))throw new Error('Choose a valid ageing date.');
+  const norm=v=>String(v||'').trim().toLowerCase(),groups=new Map(),parties=new Map(workspaceRows_('Ledger Parties').filter(r=>r[0]).map(r=>[norm(r[0]),r]));
+  const sheet=SpreadsheetApp.openById(tenantSpreadsheetId_()).getSheetByName('Ledger'),allocated=!!sheet&&sheet.getLastRow()>0&&sheet.getRange(1,12).getValue()==='Allocated Bill ID';
+  const bills=new Map(workspaceRows_('Bills').filter(r=>r[0]).map(r=>[String(r[0]),String(r[13]||r[0])]));
+  const labels=['0–30 days','31–60 days','61–90 days','90+ days'],totals=[0,0,0,0],issues=[],seenEntries=new Set();
+  workspaceRows_('Ledger').filter(r=>r[0]&&r[2]).forEach(r=>{
+    const key=norm(r[2]),party=parties.get(key);if(party&&norm(party[4])==='supplier')return;
+    const date=workspaceDate_(r[1]);if(!date){issues.push({customer:String(r[2]),id:String(r[0]),message:'Invalid date; excluded from ageing.'});return;}if(date>asOf)return;if(seenEntries.has(String(r[0])))throw new Error('Duplicate ledger identity; review before ageing.');seenEntries.add(String(r[0]));
+    const debit=workspaceCents_(r[4]),credit=workspaceCents_(r[5]);if(debit<0||credit<0)throw new Error('Negative ledger amounts need review before ageing.');
+    if(!groups.has(key))groups.set(key,{customer:String(party&&party[0]||r[2]),debits:[],payments:[]});const g=groups.get(key);
+    if(debit)g.debits.push({id:String(r[0]),date,created:workspaceDate_(r[7])||'',amount:debit});if(credit)g.payments.push({amount:credit,target:allocated?bills.get(String(r[11]||'')):null});
+  });
+  const rows=[];let advanceTotal=0;
+  groups.forEach(g=>{
+    g.debits.sort((a,b)=>a.date.localeCompare(b.date)||a.created.localeCompare(b.created)||a.id.localeCompare(b.id));const byId=new Map();g.debits.forEach(d=>{if(byId.has(d.id))throw new Error('Duplicate ledger identity; review before ageing.');byId.set(d.id,d);});
+    let unallocated=0;g.payments.forEach(p=>{const target=byId.get(p.target);if(target){const applied=Math.min(target.amount,p.amount);target.amount-=applied;unallocated+=p.amount-applied;}else unallocated+=p.amount;});
+    const buckets=[0,0,0,0];let oldestDate='';g.debits.forEach(d=>{const applied=Math.min(d.amount,unallocated);d.amount-=applied;unallocated-=applied;if(!d.amount)return;const days=Math.floor((Date.parse(asOf+'T00:00:00Z')-Date.parse(d.date+'T00:00:00Z'))/86400000),bucket=days<=30?0:days<=60?1:days<=90?2:3;buckets[bucket]+=d.amount;if(!oldestDate)oldestDate=d.date;});
+    buckets.forEach((v,i)=>totals[i]+=v);advanceTotal+=unallocated;const outstanding=buckets.reduce((n,v)=>n+v,0);if(outstanding||unallocated)rows.push({customer:g.customer,buckets:buckets.map(v=>v/100),outstanding:outstanding/100,advance:unallocated/100,oldestDate});
+  });
+  if([...totals,advanceTotal,totals.reduce((n,v)=>n+v,0)].some(n=>!Number.isSafeInteger(n)))throw new Error('Ageing totals exceed the supported amount range.');
+  rows.sort((a,b)=>b.buckets[3]-a.buckets[3]||b.outstanding-a.outstanding||a.customer.localeCompare(b.customer));
+  return {asOf,labels,totals:totals.map(v=>v/100),outstanding:totals.reduce((n,v)=>n+v,0)/100,advance:advanceTotal/100,rows,issues,method:'Allocated bill payments first; remaining payments reduce oldest ledger debits. Age is measured from entry date, not a due date.'};
+}
+
 function getCustomerReconciliation(filters) {
   filters=filters||{};const customer=String(filters.customer||'').trim(),from=String(filters.fromDate||''),to=String(filters.toDate||'');
   if(!customer)throw new Error('Choose a customer.');
@@ -1441,7 +1468,7 @@ function doPost(e) {
     const methods = {
       getNextInvoiceNumber, getNextBillOfSupplyNumber, getCustomers, saveCustomer,
       deleteCustomer, listInvoices, listRecycleBin, restoreInvoice, permanentlyDeleteInvoice, emptyRecycleBin, exportInvoices,
-      getDashboard, getWorkspaceSearch, getCustomerReconciliation, getLedger, listLedgerCustomers, getLedgerOverview, getLedgerSnapshot, saveLedgerCustomer,
+      getDashboard, getWorkspaceSearch, getCustomerAgeing, getCustomerReconciliation, getLedger, listLedgerCustomers, getLedgerOverview, getLedgerSnapshot, saveLedgerCustomer,
       setLedgerCustomerHidden, deleteLedgerCustomer, importLedgerCustomers,
       saveLedgerEntry, deleteLedgerEntry, updateLedgerEntry, exportLedger,
       getSettings, saveSettings, getAdminUsers, setAppUserAccess, backupSpreadsheet, listSpreadsheetBackups, previewSpreadsheetBackup, restoreSpreadsheetBackup, getAccountInfo, saveInvoice,
@@ -1457,7 +1484,7 @@ function doPost(e) {
     if(String(claims.email).trim().toLowerCase()!==primaryEmail && request.workspaceVersion!==1)throw new Error('Update LedgerLoop to use a separate account workspace.');
     mobileTenant_ = resolveMobileTenant_(claims);mobileTenant_.uid=String(claims.sub||'');
     const active=PropertiesService.getScriptProperties().getProperty('firebaseActive:'+mobileTenant_.key)==='true';
-    const records=['getNextInvoiceNumber','getNextBillOfSupplyNumber','getCustomers','saveCustomer','deleteCustomer','listInvoices','listRecycleBin','restoreInvoice','permanentlyDeleteInvoice','emptyRecycleBin','getDashboard','getWorkspaceSearch','getCustomerReconciliation','getLedger','listLedgerCustomers','getLedgerOverview','getLedgerSnapshot','saveLedgerCustomer','setLedgerCustomerHidden','deleteLedgerCustomer','importLedgerCustomers','saveLedgerEntry','deleteLedgerEntry','updateLedgerEntry','listBills','saveBill','deleteBill','getBillPayments','saveBillPayment','getUnallocatedBillPayments','setBillPaymentAllocation','saveInvoice','deleteInvoice','restoreSpreadsheetBackup'];
+    const records=['getNextInvoiceNumber','getNextBillOfSupplyNumber','getCustomers','saveCustomer','deleteCustomer','listInvoices','listRecycleBin','restoreInvoice','permanentlyDeleteInvoice','emptyRecycleBin','getDashboard','getWorkspaceSearch','getCustomerAgeing','getCustomerReconciliation','getLedger','listLedgerCustomers','getLedgerOverview','getLedgerSnapshot','saveLedgerCustomer','setLedgerCustomerHidden','deleteLedgerCustomer','importLedgerCustomers','saveLedgerEntry','deleteLedgerEntry','updateLedgerEntry','listBills','saveBill','deleteBill','getBillPayments','saveBillPayment','getUnallocatedBillPayments','setBillPaymentAllocation','saveInvoice','deleteInvoice','restoreSpreadsheetBackup'];
     if(active&&records.indexOf(method)>=0&&request.dataBackend!=='firestore')throw new Error('This account now uses Firebase. Install LedgerLoop 4.55 or newer on every device.');
     if(method==='getAccountInfo')recordMobileSignIn_(claims);
     return mobileJson_({ ok: true, result: handler.apply(null, args) });
