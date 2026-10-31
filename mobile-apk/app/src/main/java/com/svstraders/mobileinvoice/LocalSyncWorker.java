@@ -10,9 +10,10 @@ import java.util.concurrent.TimeUnit;
 /** Network-constrained, durable background sync. It also runs after the app closes. */
 public final class LocalSyncWorker extends Worker {
  public LocalSyncWorker(@NonNull Context context,@NonNull WorkerParameters parameters){super(context,parameters);}
+ static Configuration configuration(){return new Configuration.Builder().setInitializationExceptionHandler(error->android.util.Log.e("LedgerLoopSync","Background sync initialization failed; phone records are retained.",error)).setSchedulingExceptionHandler(error->android.util.Log.e("LedgerLoopSync","Android could not schedule background sync; phone records are retained.",error)).build();}
  private static synchronized WorkManager manager(Context context){
   try{return WorkManager.getInstance(context);}catch(IllegalStateException notInitialized){
-   WorkManager.initialize(context.getApplicationContext(),new Configuration.Builder().setInitializationExceptionHandler(error->android.util.Log.e("LedgerLoopSync","Background sync initialization failed; phone records are retained.",error)).build());
+   WorkManager.initialize(context.getApplicationContext(),configuration());
    return WorkManager.getInstance(context);
   }
  }

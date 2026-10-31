@@ -57,4 +57,11 @@ public class StartupTest {
    }
   }
  }
+
+ @Test public void systemJobRestartsCanObtainConfigurationWithoutEagerInitialization()throws Exception{
+  assertTrue(RuntimeEnvironment.getApplication() instanceof androidx.work.Configuration.Provider);
+  try(MockedStatic<WorkManager> work=mockStatic(WorkManager.class)){
+   androidx.work.Configuration config=((androidx.work.Configuration.Provider)RuntimeEnvironment.getApplication()).getWorkManagerConfiguration();assertNotNull(config);assertNotNull(config.getInitializationExceptionHandler());assertNotNull(config.getSchedulingExceptionHandler());config.getSchedulingExceptionHandler().accept(new IllegalStateException("Synthetic OS scheduler unavailable"));work.verifyNoInteractions();
+  }
+ }
 }
