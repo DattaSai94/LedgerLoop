@@ -65,7 +65,9 @@ final class LocalRecordJournal {
         }
         JSONObject local=applyAll(next.getJSONObject("local"),patches);validate(local);
         for(int i=0;i<changes.length();i++){String table=changes.getJSONObject(i).getString("table");next.getJSONObject("localRevisions").put(table,next.getJSONObject("localRevisions").optLong(table)+1);}
-        next.put("local",local);next.getJSONArray("pending").put(new JSONObject().put("id",request.optString("operationId",UUID.randomUUID().toString())).put("patches",patches).put("activity",request.optJSONObject("activity")==null?new JSONObject():request.getJSONObject("activity")));
+        String operationId=request.optString("operationId",UUID.randomUUID().toString());JSONObject activity=request.optJSONObject("activity")==null?new JSONObject():request.getJSONObject("activity");
+        JSONArray history=next.optJSONArray("history");if(history==null)history=new JSONArray();history.put(new JSONObject().put("id",operationId).put("action",activity.optString("action","saveRecords")).put("reference",activity.optString("reference","")).put("actorEmail",request.optString("actorEmail","")).put("createdAt",System.currentTimeMillis()).put("pending",true).put("tables",new JSONArray(seen)));while(history.length()>100)history.remove(0);next.put("history",history);
+        next.put("local",local);next.getJSONArray("pending").put(new JSONObject().put("id",operationId).put("patches",patches).put("activity",activity));
         return next;
     }
     private static BigDecimal money(double value){return BigDecimal.valueOf(value).setScale(2,java.math.RoundingMode.HALF_UP);}

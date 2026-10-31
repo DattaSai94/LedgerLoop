@@ -256,7 +256,7 @@ public final class MainActivity extends Activity {
             public boolean onJsConfirm(WebView view, String url, String message, JsResult result) {
                 new AlertDialog.Builder(MainActivity.this)
                         .setMessage(message)
-                        .setPositiveButton(message != null && message.startsWith("Possible duplicate:") ? "Save anyway" : "Delete", (dialog, which) -> result.confirm())
+                        .setPositiveButton(message != null && message.startsWith("Possible duplicate:") ? "Save anyway" : message != null && message.startsWith("Restore phone backup") ? "Restore" : "Delete", (dialog, which) -> result.confirm())
                         .setNegativeButton("Cancel", (dialog, which) -> result.cancel())
                         .setOnCancelListener(dialog -> result.cancel())
                         .show();
@@ -339,11 +339,25 @@ public final class MainActivity extends Activity {
     private void savePdfAndOpen(String base64,String name){try{saveToDownloads(decodePdf(base64),safePdfName(name),"application/pdf");openPdf(base64,name);}catch(Exception error){Toast.makeText(this,"Could not save PDF: "+error.getMessage(),Toast.LENGTH_LONG).show();}}
 
     private LocalRecordStore phoneRecords;
+    private static final int PHONE_BACKUP_SAVE_REQUEST=7415;
+    private byte[] pendingPhoneBackupBytes;private String pendingPhoneBackupUid;private int pendingPhoneBackupGeneration;
+    private JSONObject selectedPhoneBackup;private String selectedPhoneBackupKey,selectedPhoneBackupUid;private int selectedPhoneBackupGeneration;
+    private void phoneBackupResult(JSONObject result,int generation){runOnUiThread(()->{if(webView!=null&&generation==accountGeneration)webView.evaluateJavascript("window.dispatchEvent(new CustomEvent('phone-backup-saved',{detail:"+result+"}));",null);});}
+    private void requestPhoneBackupSave(String uid)throws Exception{
+        final int generation=accountGeneration;JSONObject backup=phoneRecords.backup(uid);byte[] bytes=backup.toString().getBytes(StandardCharsets.UTF_8);if(generation!=accountGeneration||firebaseAuth.getCurrentUser()==null||!uid.equals(firebaseAuth.getCurrentUser().getUid()))throw new IllegalStateException("Account changed. Choose this account again before saving a backup.");
+        synchronized(authLock){if(pendingPhoneBackupBytes!=null)throw new IllegalStateException("Finish the current backup save first.");pendingPhoneBackupBytes=bytes;pendingPhoneBackupUid=uid;pendingPhoneBackupGeneration=generation;}
+        String name="LedgerLoop-Phone-Backup-"+new java.text.SimpleDateFormat("yyyyMMdd-HHmmss",Locale.ROOT).format(new java.util.Date())+".json";
+        runOnUiThread(()->{if(generation!=accountGeneration){pendingPhoneBackupBytes=null;return;}try{Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json").putExtra(Intent.EXTRA_TITLE,name);startActivityForResult(intent,PHONE_BACKUP_SAVE_REQUEST);}catch(Exception error){pendingPhoneBackupBytes=null;try{phoneBackupResult(new JSONObject().put("error","No file picker is available. Backup was not saved."),generation);}catch(Exception ignored){}}});
+    }
     private android.content.BroadcastReceiver localSyncReceiver;
     private JSONObject executePhoneRecords(String operation,String input)throws Exception{
         FirebaseUser user=firebaseAuth.getCurrentUser();if(user==null||!user.isEmailVerified()||!user.getUid().equals(verifiedFirestoreUid))throw new IllegalStateException("Sign in to this account first.");
         String uid=user.getUid();JSONObject request=new JSONObject(input==null?"{}":input);
         if(operation.equals("localStatus"))return phoneRecords.status(uid);
+        if(operation.equals("localActivity"))return new JSONObject().put("events",phoneRecords.activity(uid));
+        if(operation.equals("phoneBackupSave")){requestPhoneBackupSave(uid);return new JSONObject().put("saveRequested",true);}
+        if(operation.equals("phoneBackupRead")){selectedPhoneBackup=PhoneBackup.validate(uid,request.getJSONObject("backup"));selectedPhoneBackupUid=uid;selectedPhoneBackupGeneration=accountGeneration;selectedPhoneBackupKey=java.util.UUID.randomUUID().toString();return new JSONObject().put("tables",selectedPhoneBackup.getJSONObject("tables")).put("createdAt",selectedPhoneBackup.getLong("createdAt")).put("pictureCount",selectedPhoneBackup.getJSONArray("pictures").length()).put("key",selectedPhoneBackupKey);}
+        if(operation.equals("phoneBackupMedia")){if(selectedPhoneBackup==null||!uid.equals(selectedPhoneBackupUid)||selectedPhoneBackupGeneration!=accountGeneration||!request.getString("key").equals(selectedPhoneBackupKey))throw new IllegalStateException("Choose this account's phone backup again.");phoneRecords.restoreBackupPictures(uid,selectedPhoneBackup);selectedPhoneBackup=null;return new JSONObject().put("restored",true);}
         if(operation.equals("syncNow")){LocalSyncWorker.schedule(getApplicationContext(),uid,true);return phoneRecords.status(uid);}
         if(operation.equals("stagePicture"))return new JSONObject().put("url",phoneRecords.stagePicture(uid,request));
         if(operation.equals("localPictureGet")){JSONObject value=phoneRecords.picture(uid,request.getString("url"));return value==null?new JSONObject():new JSONObject().put("data",value.getJSONObject("form").getString("pictureData"));}
@@ -356,7 +370,7 @@ public final class MainActivity extends Activity {
             try{read=new FirebaseRecordStore(firebaseAuth).execute("read",bootstrap.toString());}catch(Exception unavailable){bootstrap.remove("cacheOnly");read=new FirebaseRecordStore(firebaseAuth).execute("read",bootstrap.toString());}
             if(firebaseAuth.getCurrentUser()==null||!uid.equals(firebaseAuth.getCurrentUser().getUid()))throw new IllegalStateException("Account changed; phone data was kept.");phoneRecords.initialize(uid,read);
         }
-        if(operation.equals("commit")){JSONObject result=phoneRecords.commit(uid,request);try{LocalSyncWorker.schedule(getApplicationContext(),uid,true);}catch(Exception delayed){result.put("error","Saved on phone. Background sync will resume when the app can schedule it.");}return result;}
+        if(operation.equals("commit")){request.put("actorEmail",user.getEmail()==null?"":user.getEmail());JSONObject result=phoneRecords.commit(uid,request);try{LocalSyncWorker.schedule(getApplicationContext(),uid,true);}catch(Exception delayed){result.put("error","Saved on phone. Background sync will resume when the app can schedule it.");}return result;}
         JSONObject result=phoneRecords.read(uid,request);if(request.optBoolean("server")||result.optInt("pendingCount")>0||System.currentTimeMillis()-result.optLong("lastSync")>30000)LocalSyncWorker.schedule(getApplicationContext(),uid,false);return result;
     }
     private void publishPhoneSync(){
@@ -366,6 +380,7 @@ public final class MainActivity extends Activity {
 
     private final class MobileBridge {
         @JavascriptInterface public boolean isLocalFirstEnabled(){return true;}
+        @JavascriptInterface public boolean isNetworkAvailable(){android.net.ConnectivityManager manager=(android.net.ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);android.net.NetworkCapabilities capabilities=manager==null?null:manager.getNetworkCapabilities(manager.getActiveNetwork());return capabilities!=null&&capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED);}
         @JavascriptInterface public String getCurrentAccountEmail(){FirebaseUser user=firebaseAuth.getCurrentUser();return user==null||user.getEmail()==null?"":user.getEmail();}
         @JavascriptInterface public void prepareInvoicePdf(String callbackId,String payload){preparePhoneInvoice(callbackId,payload);}
         @JavascriptInterface public void prepareLedgerHistoryPdf(String callbackId,String payload){preparePhoneStatement(callbackId,payload);}
@@ -1587,6 +1602,12 @@ public final class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if(requestCode==PHONE_BACKUP_SAVE_REQUEST){
+            final byte[] bytes=pendingPhoneBackupBytes;final String uid=pendingPhoneBackupUid;final int generation=pendingPhoneBackupGeneration;pendingPhoneBackupBytes=null;pendingPhoneBackupUid=null;
+            if(generation!=accountGeneration||firebaseAuth.getCurrentUser()==null||!firebaseAuth.getCurrentUser().getUid().equals(uid))return;
+            if(resultCode!=RESULT_OK||data==null||data.getData()==null||bytes==null){try{phoneBackupResult(new JSONObject().put("cancelled",true),generation);}catch(Exception ignored){}return;}
+            final Uri destination=data.getData();networkExecutor.execute(()->{try{if(generation!=accountGeneration)return;try(OutputStream output=getContentResolver().openOutputStream(destination)){if(output==null)throw new java.io.IOException("Could not open the selected location.");output.write(bytes);}phoneBackupResult(new JSONObject().put("saved",true),generation);}catch(Exception error){try{phoneBackupResult(new JSONObject().put("error","Could not save the phone backup. Choose a local folder and retry."),generation);}catch(Exception ignored){}}});return;
+        }
         if(requestCode==AppLockController.CREDENTIAL_REQUEST){if(appLock!=null)appLock.credentialResult(resultCode==RESULT_OK);return;}
         if (requestCode == CONTACT_PICK_REQUEST) {
             if (resultCode == RESULT_OK && data != null && data.getData() != null) {
