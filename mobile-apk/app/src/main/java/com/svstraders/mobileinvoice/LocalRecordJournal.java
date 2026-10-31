@@ -24,18 +24,26 @@ final class LocalRecordJournal {
     static Map<String,JSONArray> index(String table,JSONArray data)throws Exception{
         Map<String,JSONArray> result=new LinkedHashMap<>();for(int i="Settings".equals(table)?0:1;i<data.length();i++){
             JSONArray row=data.getJSONArray(i);String key=key(table,row);if(key.isEmpty()||"null".equals(key))continue;
-            if(result.put(key,row)!=null)throw new IllegalStateException("Duplicate record identity in "+table+". Review before syncing.");
+            if("InvoiceData".equals(table)){
+                JSONArray group=result.get(key);if(group==null){group=new JSONArray();result.put(key,group);}group.put(row);
+            }else if(result.put(key,row)!=null)throw new IllegalStateException("Duplicate record identity in "+table+". Review before syncing.");
         }return result;
     }
-    static JSONObject patch(String table,JSONArray before,JSONArray after)throws Exception{
+    static JSONObject patch(String table,JSONArray before,JSONArray after)throws Exception{return patch(table,before,after,false);}
+    private static JSONObject patch(String table,JSONArray before,JSONArray after,boolean restoring)throws Exception{
         Map<String,JSONArray> a=index(table,before),b=index(table,after);Set<String> keys=new LinkedHashSet<>(a.keySet());keys.addAll(b.keySet());JSONArray edits=new JSONArray();
+        if("InvoiceData".equals(table)&&!restoring)for(String key:b.keySet())if(b.get(key).length()>1 && b.get(key).length()>(a.containsKey(key)?a.get(key).length():0))throw new IllegalStateException("That invoice number already exists. Choose a new number; existing invoices were kept.");
         for(String key:keys)if(!canonical(a.get(key)).equals(canonical(b.get(key))))edits.put(new JSONObject().put("key",key).put("before",a.containsKey(key)?a.get(key):JSONObject.NULL).put("after",b.containsKey(key)?b.get(key):JSONObject.NULL));
-        return new JSONObject().put("table",table).put("beforeHeader",before.length()>0&&!"Settings".equals(table)?before.get(0):JSONObject.NULL).put("afterHeader",after.length()>0&&!"Settings".equals(table)?after.get(0):JSONObject.NULL).put("edits",edits);
+        return new JSONObject().put("table",table).put("invoiceGroups","InvoiceData".equals(table)).put("beforeHeader",before.length()>0&&!"Settings".equals(table)?before.get(0):JSONObject.NULL).put("afterHeader",after.length()>0&&!"Settings".equals(table)?after.get(0):JSONObject.NULL).put("edits",edits);
     }
     static JSONArray apply(JSONArray current,JSONObject patch)throws Exception{
         String table=patch.getString("table");Map<String,JSONArray> values=index(table,current);JSONArray edits=patch.getJSONArray("edits");
         for(int i=0;i<edits.length();i++){
             JSONObject edit=edits.getJSONObject(i);String key=edit.getString("key");Object now=values.get(key),before=edit.opt("before"),after=edit.opt("after");
+            if("InvoiceData".equals(table)&&!patch.optBoolean("invoiceGroups")){
+                if(before instanceof JSONArray)before=new JSONArray().put(before);
+                if(after instanceof JSONArray)after=new JSONArray().put(after);
+            }
             if(canonical(now).equals(canonical(after)))continue; // acknowledgement was lost; already applied
             if(!canonical(now).equals(canonical(before)))throw new IllegalStateException("Sync needs review: "+table+" record "+key+" changed on another device. Your saved phone version is kept.");
             if(after==null||after==JSONObject.NULL)values.remove(key);else values.put(key,new JSONArray(after.toString()));
@@ -46,7 +54,12 @@ final class LocalRecordJournal {
             else if(!canonical(oldHeader).equals(canonical(newHeader))&&!canonical(currentHeader).equals(canonical(newHeader)))throw new IllegalStateException("Sync needs review: "+table+" columns changed. No records were overwritten.");
             if(currentHeader!=null&&currentHeader!=JSONObject.NULL)result.put(currentHeader);
         }
-        for(JSONArray row:values.values())result.put(row);return result;
+        if("InvoiceData".equals(table)){
+            Map<String,Integer> used=new HashMap<>();
+            // Preserve interleaved legacy rows in their existing order.
+            for(int i=1;i<current.length();i++){String key=key(table,current.getJSONArray(i));JSONArray group=values.get(key);int n=used.getOrDefault(key,0);if(group!=null&&n<group.length()){result.put(group.getJSONArray(n));used.put(key,n+1);}}
+            for(Map.Entry<String,JSONArray> group:values.entrySet())for(int i=used.getOrDefault(group.getKey(),0);i<group.getValue().length();i++)result.put(group.getValue().getJSONArray(i));
+        }else for(JSONArray row:values.values())result.put(row);return result;
     }
     static JSONObject applyAll(JSONObject tables,JSONArray patches)throws Exception{
         JSONObject next=copy(tables);for(int i=0;i<patches.length();i++){JSONObject p=patches.getJSONObject(i);next.put(p.getString("table"),apply(rows(next,p.getString("table")),p));}return next;
@@ -57,33 +70,63 @@ final class LocalRecordJournal {
         return new JSONObject().put("cloud",tables).put("local",copy(tables)).put("cloudRevisions",cloud).put("localRevisions",local).put("pending",new JSONArray()).put("lastSync",0).put("error","");
     }
     static JSONObject enqueue(JSONObject journal,JSONObject request)throws Exception{
+        JSONObject activity=request.optJSONObject("activity")==null?new JSONObject():request.getJSONObject("activity");
+        boolean restoring=List.of("restorePhoneBackup","restoreSpreadsheetBackup","restoreFirebaseBackup").contains(activity.optString("action"));
         JSONObject next=copy(journal);JSONArray patches=new JSONArray(),changes=request.getJSONArray("changes");Set<String> seen=new HashSet<>();if(changes.length()<1||changes.length()>6)throw new IllegalArgumentException("Invalid local table changes.");int bytes=0;
         for(int i=0;i<changes.length();i++){JSONObject change=changes.getJSONObject(i);String table=change.getString("table");if(!TABLES.contains(table)||!seen.add(table))throw new IllegalArgumentException("Invalid local table change.");
             JSONArray changedRows=change.getJSONArray("rows");bytes+=changedRows.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8).length;if(bytes>8_000_000)throw new IllegalStateException("This update exceeds the safe sync limit. Existing phone records are kept.");for(int r=0;r<changedRows.length();r++)if(changedRows.get(r).toString().getBytes(java.nio.charset.StandardCharsets.UTF_8).length>80000)throw new IllegalStateException("A record is too large to sync. Existing phone records are kept.");
             JSONArray before=change.optJSONArray("beforeRows");if(before==null){if(change.getLong("revision")!=next.getJSONObject("localRevisions").optLong(table))throw new IllegalStateException("Phone records changed. Refresh and retry; your form is kept.");before=rows(next.getJSONObject("local"),table);}
-            JSONObject patch=patch(table,before,change.getJSONArray("rows"));patches.put(patch);
+            JSONObject patch=patch(table,before,change.getJSONArray("rows"),restoring);patches.put(patch);
         }
-        JSONObject local=applyAll(next.getJSONObject("local"),patches);validate(local);
+        JSONObject local=applyAll(next.getJSONObject("local"),patches);validateTransition(next.getJSONObject("local"),local);
         for(int i=0;i<changes.length();i++){String table=changes.getJSONObject(i).getString("table");next.getJSONObject("localRevisions").put(table,next.getJSONObject("localRevisions").optLong(table)+1);}
-        String operationId=request.optString("operationId",UUID.randomUUID().toString());JSONObject activity=request.optJSONObject("activity")==null?new JSONObject():request.getJSONObject("activity");
+        String operationId=request.optString("operationId",UUID.randomUUID().toString());
         JSONArray history=next.optJSONArray("history");if(history==null)history=new JSONArray();history.put(new JSONObject().put("id",operationId).put("action",activity.optString("action","saveRecords")).put("reference",activity.optString("reference","")).put("actorEmail",request.optString("actorEmail","")).put("createdAt",System.currentTimeMillis()).put("pending",true).put("tables",new JSONArray(seen)));while(history.length()>100)history.remove(0);next.put("history",history);
         next.put("local",local);next.getJSONArray("pending").put(new JSONObject().put("id",operationId).put("patches",patches).put("activity",activity));
         return next;
     }
     private static BigDecimal money(double value){return BigDecimal.valueOf(value).setScale(2,java.math.RoundingMode.HALF_UP);}
-    static void validate(JSONObject tables)throws Exception{
-        Map<String,JSONArray> bills=index("Bills",rows(tables,"Bills")),entries=index("Ledger",rows(tables,"Ledger"));Set<String> numbers=new HashSet<>();Map<String,BigDecimal> paid=new HashMap<>();
-        for(JSONArray entry:entries.values()){
-            for(int column:new int[]{4,5}){double value=entry.optDouble(column,0);if(!Double.isFinite(value)||value<0)throw new IllegalStateException("Invalid ledger amount; pending records were kept.");}
-            String bill=entry.optString(11,"");if(!bill.isEmpty()){
-                JSONArray target=bills.get(bill);if(target==null||!entry.optString(2).equalsIgnoreCase(target.optString(3)))throw new IllegalStateException("Payment allocation changed. Review before syncing.");
-                paid.put(bill,paid.getOrDefault(bill,BigDecimal.ZERO).add(money(entry.optDouble(5,0))));
+    private static String norm(String value){return value.trim().toLowerCase(Locale.ROOT);}
+    private static Map<String,String> issues(JSONObject tables)throws Exception{
+        Map<String,String> problems=new LinkedHashMap<>();
+        Map<String,JSONArray> bills=index("Bills",rows(tables,"Bills")),entries=index("Ledger",rows(tables,"Ledger"));
+        Map<String,BigDecimal> paid=new HashMap<>();Map<String,List<String>> numbers=new HashMap<>();
+        JSONArray ledger=rows(tables,"Ledger");
+        boolean allocated=ledger.length()>0&&"Allocated Bill ID".equals(ledger.getJSONArray(0).optString(11));
+        for(Map.Entry<String,JSONArray> value:entries.entrySet()){
+            JSONArray entry=value.getValue();String id=value.getKey();
+            for(int column:new int[]{4,5}){double amount=entry.optDouble(column,0);if(!Double.isFinite(amount)||amount<0)problems.put("amount|"+id+"|"+column+"|"+amount,"Invalid ledger amount; pending records were kept.");}
+            String bill=allocated?entry.optString(11,""):"";
+            if(!bill.isEmpty()){
+                JSONArray target=bills.get(bill);String customer=norm(entry.optString(2)),targetCustomer=target==null?"":norm(target.optString(3));
+                if(target==null||!customer.equals(targetCustomer)||entry.optDouble(4,0)!=0||entry.optDouble(5,0)<=0)
+                    problems.put("allocation|"+id+"|"+bill+"|"+customer+"|"+targetCustomer+"|"+entry.opt(4)+"|"+entry.opt(5),"Payment allocation changed. Review before syncing.");
+                double amount=entry.optDouble(5,0);if(Double.isFinite(amount))paid.put(bill,paid.getOrDefault(bill,BigDecimal.ZERO).add(money(amount)));
             }
         }
         for(Map.Entry<String,JSONArray> value:bills.entrySet()){
-            JSONArray bill=value.getValue();String number=bill.optString(1).trim();if(!number.isEmpty()&&!numbers.add(number))throw new IllegalStateException("Two devices used the same bill number. Both versions were kept for review.");
-            if(paid.getOrDefault(value.getKey(),BigDecimal.ZERO).compareTo(money(bill.optDouble(10,bill.optDouble(4,0))))>0)throw new IllegalStateException("Allocated payments exceed the bill amount. Review before syncing.");
-            String linked=bill.optString(13,"");if(!linked.isEmpty()){JSONArray entry=entries.get(linked);if(entry==null||!entry.optString(2).equalsIgnoreCase(bill.optString(3))||money(entry.optDouble(4)).compareTo(money(bill.optDouble(10,bill.optDouble(4))))!=0)throw new IllegalStateException("Linked bill/ledger entry changed. Review before syncing.");}
+            String id=value.getKey();JSONArray bill=value.getValue();String number=bill.optString(1).trim();
+            if(!number.isEmpty())numbers.computeIfAbsent(number,k->new ArrayList<>()).add(id);
+            double total=bill.optDouble(10,bill.optDouble(4,0));
+            if(!Double.isFinite(total)||total<0){problems.put("billAmount|"+id+"|"+total,"Invalid bill amount; pending records were kept.");continue;}
+            BigDecimal balance=money(total),payments=paid.getOrDefault(id,BigDecimal.ZERO);
+            if(payments.compareTo(balance)>0)problems.put("overpaid|"+id+"|"+payments+"|"+balance,"Allocated payments exceed the bill amount. Review before syncing.");
+            String linked=bill.optString(13,"");if(!linked.isEmpty()){
+                JSONArray entry=entries.get(linked);String detail=entry==null?"missing":norm(entry.optString(2))+"|"+entry.opt(4)+"|"+entry.opt(5);
+                if(entry==null||!norm(entry.optString(2)).equals(norm(bill.optString(3)))||!Double.isFinite(entry.optDouble(4,0))||money(entry.optDouble(4,0)).compareTo(balance)!=0||entry.optDouble(5,0)!=0)
+                    problems.put("linked|"+id+"|"+linked+"|"+norm(bill.optString(3))+"|"+balance+"|"+detail,"Linked bill/ledger entry changed. Review before syncing.");
+            }
         }
+        for(Map.Entry<String,List<String>> value:numbers.entrySet())if(value.getValue().size()>1){Collections.sort(value.getValue());problems.put("billNumber|"+value.getKey()+"|"+value.getValue(),"Two devices used the same bill number. Both versions were kept for review.");}
+        return problems;
+    }
+    static void validate(JSONObject tables)throws Exception{Map<String,String> problems=issues(tables);if(!problems.isEmpty())throw new IllegalStateException(problems.values().iterator().next());}
+    static void validateTransition(JSONObject before,JSONObject after)throws Exception{
+        Map<String,String> existing=issues(before);for(Map.Entry<String,String> issue:issues(after).entrySet())if(!existing.containsKey(issue.getKey()))throw new IllegalStateException(issue.getValue());
+    }
+    // A backup must be able to retain legacy relationships for later review.
+    // Restored writes still pass transition checks; no allocations are repaired automatically.
+    static void validateBackup(JSONObject tables)throws Exception{
+        for(Map.Entry<String,String> issue:issues(tables).entrySet())if(issue.getKey().startsWith("amount|")||issue.getKey().startsWith("billAmount|"))throw new IllegalStateException(issue.getValue());
     }
 }

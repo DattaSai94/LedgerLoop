@@ -67,4 +67,29 @@ public class LocalSyncWorkerTest {
   assertEquals(java.util.Set.of(id),LocalSyncWorker.localPhotoReferences(new JSONObject(nested.toString())));
   assertEquals(java.util.Set.of(id),LocalSyncWorker.localPhotoReferences(id.replace("/","\\/")));
  }
+ @Test public void oldAllocationAndRepeatedInvoicesDoNotBlockNewOfflineInvoiceSync()throws Exception{
+  LegacyWorkspaceCompatibilityTest.allocationHeader(cloud,"Allocated Bill ID");cloud.getJSONArray("Ledger").put(LegacyWorkspaceCompatibilityTest.entry("IMPORTED",0,20,"MISSING-LEGACY-BILL"));cloud.getJSONArray("InvoiceData").put(LegacyWorkspaceCompatibilityTest.invoice("73","Legacy first")).put(LegacyWorkspaceCompatibilityTest.invoice("73","Legacy second"));
+  try(LocalRecordStore phone=new LocalRecordStore(RuntimeEnvironment.getApplication())){
+   phone.initialize("account_A",snapshot());phone.error("account_A","Payment allocation changed. Review before syncing.");phone.acceptCloud("account_A",snapshot(),null);assertEquals("",phone.status("account_A").getString("error"));
+   JSONObject read=phone.read("account_A",new JSONObject().put("tables",new JSONArray().put("InvoiceData")));JSONArray rows=read.getJSONArray("tables").getJSONObject(0).getJSONArray("rows"),next=new JSONArray(rows.toString()).put(LegacyWorkspaceCompatibilityTest.invoice("NEW-1","New offline invoice"));
+   phone.commit("account_A",new JSONObject().put("changes",new JSONArray().put(new JSONObject().put("table","InvoiceData").put("revision",read.getJSONArray("tables").getJSONObject(0).getLong("revision")).put("beforeRows",rows).put("rows",next))));
+  }
+  FirebaseAuth auth=mock(FirebaseAuth.class);FirebaseUser user=mock(FirebaseUser.class);when(user.getUid()).thenReturn("account_A");when(user.isEmailVerified()).thenReturn(true);when(auth.getCurrentUser()).thenReturn(user);
+  try(MockedStatic<FirebaseAuth> singleton=mockStatic(FirebaseAuth.class);MockedConstruction<FirebaseRecordStore> remote=remote()){
+   singleton.when(FirebaseAuth::getInstance).thenReturn(auth);assertTrue(worker().doWork() instanceof ListenableWorker.Result.Success);
+   try(LocalRecordStore phone=new LocalRecordStore(RuntimeEnvironment.getApplication())){assertEquals(0,phone.status("account_A").getInt("pendingCount"));assertEquals("",phone.status("account_A").getString("error"));assertEquals(4,phone.journal("account_A").getJSONObject("local").getJSONArray("InvoiceData").length());}
+  }
+  assertEquals(4,cloud.getJSONArray("InvoiceData").length());assertEquals(1,writes.get());
+ }
+
+ @Test public void refreshWithoutPendingWritesClearsOldLegacyValidationError()throws Exception{
+  LegacyWorkspaceCompatibilityTest.allocationHeader(cloud,"Allocated Bill ID");cloud.getJSONArray("Ledger").put(LegacyWorkspaceCompatibilityTest.entry("OLD",0,20,"MISSING"));
+  try(LocalRecordStore phone=new LocalRecordStore(RuntimeEnvironment.getApplication())){phone.initialize("account_A",snapshot());phone.error("account_A","Payment allocation changed. Review before syncing.");}
+  FirebaseAuth auth=mock(FirebaseAuth.class);FirebaseUser user=mock(FirebaseUser.class);when(user.getUid()).thenReturn("account_A");when(user.isEmailVerified()).thenReturn(true);when(auth.getCurrentUser()).thenReturn(user);
+  try(MockedStatic<FirebaseAuth> singleton=mockStatic(FirebaseAuth.class);MockedConstruction<FirebaseRecordStore> remote=remote()){
+   singleton.when(FirebaseAuth::getInstance).thenReturn(auth);assertTrue(worker().doWork() instanceof ListenableWorker.Result.Success);
+   try(LocalRecordStore phone=new LocalRecordStore(RuntimeEnvironment.getApplication())){assertEquals("",phone.status("account_A").getString("error"));assertEquals(0,phone.status("account_A").getInt("pendingCount"));assertEquals(2,phone.journal("account_A").getJSONObject("local").getJSONArray("Ledger").length());}
+  }assertEquals(0,writes.get());
+ }
+
 }

@@ -21,7 +21,7 @@ final class PhoneBackup {
   if(!"LedgerLoop phone backup".equals(body.optString("format"))||body.optInt("version")!=1||!uid.equals(body.optString("uid")))throw new IllegalArgumentException("Choose a LedgerLoop phone backup for this signed-in account.");
   if(!digest(body).equals(checksum))throw new IllegalArgumentException("Backup integrity check failed. Existing records are kept.");
   JSONObject tables=body.getJSONObject("tables");if(tables.length()!=LocalRecordJournal.TABLES.size())throw new IllegalArgumentException("The backup is missing account tables.");
-  for(String table:LocalRecordJournal.TABLES)LocalRecordJournal.index(table,tables.getJSONArray(table));LocalRecordJournal.validate(tables);
+  for(String table:LocalRecordJournal.TABLES)LocalRecordJournal.index(table,tables.getJSONArray(table));LocalRecordJournal.validateBackup(tables);
   Set<String> supplied=new HashSet<>();JSONArray pictures=body.getJSONArray("pictures");
   for(int i=0;i<pictures.length();i++){
    JSONObject picture=pictures.getJSONObject(i);String id=picture.getString("id"),url=picture.optString("url"),data=picture.getString("data");
