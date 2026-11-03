@@ -28,11 +28,13 @@ final class PhoneInvoicePdf {
  }
  private String setting(String key,String fallback){String value=settings.optString(key,"").trim();return value.isEmpty()?(primary?fallback:""):value;}
  private String business(){String value=setting("businessName","SVS SLATES & ENAMEL TRADERS");return value.isEmpty()?"Your business":value;}
- private void pen(float size,boolean strong){ink.setColor(Color.BLACK);ink.setTextSize(size);ink.setTypeface(strong?bold:regular);}
- private void text(String value,float x,float y,float size,boolean strong,boolean right){pen(size,strong);canvas.drawText(value,right?x-ink.measureText(value):x,y,ink);}
+ private static final float SUPPLY_SCALE=1.36f;
+ private float pageY(float y){return supply?18+(y-18)*SUPPLY_SCALE:y;}
+ private void pen(float size,boolean strong){ink.setColor(Color.BLACK);ink.setTextSize(supply?size*SUPPLY_SCALE:size);ink.setTypeface(strong?bold:regular);}
+ private void text(String value,float x,float y,float size,boolean strong,boolean right){pen(size,strong);canvas.drawText(value,right?x-ink.measureText(value):x,pageY(y),ink);}
  private void fit(String value,float x,float y,float width,float size,boolean strong){pen(size,strong);float measured=ink.measureText(value);text(value,x,y,measured>width?size*width/measured:size,strong,false);}
  private void center(String value,float left,float right,float y,float size,boolean strong){pen(size,strong);text(value,(left+right-ink.measureText(value))/2,y,size,strong,false);}
- private void line(float x1,float y1,float x2,float y2){ink.setColor(Color.BLACK);ink.setStrokeWidth(.67f);canvas.drawLine(x1,y1,x2,y2,ink);}
+ private void line(float x1,float y1,float x2,float y2){ink.setColor(Color.BLACK);ink.setStrokeWidth(.67f);canvas.drawLine(x1,pageY(y1),x2,pageY(y2),ink);}
  private List<String> lines(String value,float width,float size,boolean strong){
   pen(size,strong);List<String> result=new ArrayList<>();for(String paragraph:value.split("\\n",-1)){String rest=paragraph;do{int count=rest.isEmpty()?0:Math.max(1,ink.breakText(rest,true,width,null));if(count<rest.length()){int space=rest.lastIndexOf(' ',count);if(space>0)count=space;}result.add(rest.substring(0,count));rest=rest.substring(count).trim();}while(!rest.isEmpty());}return result;
  }
@@ -41,8 +43,16 @@ final class PhoneInvoicePdf {
  private String money(double value){return new DecimalFormat("#,##0.00",DecimalFormatSymbols.getInstance(Locale.US)).format(value);}
  private String date(){String raw=invoice.optString("invoiceDate","");return raw.matches("\\d{4}-\\d{2}-\\d{2}")?raw.substring(8)+"/"+raw.substring(5,7)+"/"+raw.substring(0,4):raw;}
  private String invoiceNumber(){return invoice.optString("invoiceNumber","").replaceFirst("^\\d{4}-\\d{2}/","");}
+ private float supplyColumnX(float x){float[] before={40.24f,213.18f,292.24f,385.41f,440.47f,499.06f,540.71f},after={44,240,288,348,420,454,504};for(int i=0;i<before.length;i++)if(Math.abs(x-before[i])<.1f)return after[i];return x;}
  private void header(){
-  for(float[] row:supply?InvoiceTemplateGrid.SUPPLY:InvoiceTemplateGrid.TAX)line(row[0],row[1],row[2],row[3]);
+  for(float[] row:supply?InvoiceTemplateGrid.SUPPLY:InvoiceTemplateGrid.TAX){
+   // The restored supply grid was compressed to 567pt of a 792pt page.
+   // Expand vertically and give description/rate/amount columns readable widths.
+   if(supply&&row[0]==row[2]&&Math.abs(row[0]-292.24f)<.1f&&row[1]<235&&row[3]>235){line(row[0],row[1],row[2],235.41f);line(288,235.41f,288,row[3]);}
+   else if(supply&&row[0]==row[2]&&row[1]>=235&&row[3]<=412){float x=supplyColumnX(row[0]);line(x,row[1],x,row[3]);}
+   else line(row[0],row[1],row[2],row[3]);
+  }
+  if(supply)line(17.65f,258.8f,594.35f,258.8f);
   float size=supply?8.3f:11.3f,split=supply?294.7f:258.8f,right=supply?442.9f:394f;
   center(supply?"BILL OF SUPPLY":"Tax Invoice",18,594,supply?29.4f:35.9f,11.3f,true);
   fit(business(),20,supply?53.4f:67.8f,split-24,supply?11f:12.2f,true);
@@ -68,7 +78,7 @@ final class PhoneInvoicePdf {
   fit("GSTIN/UIN:"+invoice.optString("gstNumber",""),20,buyer+step*3,split-24,size,false);
   fit((supply?"City: ":"")+invoice.optString("city",""),20,buyer+step*4,split-24,size,false);
   fit((supply?"State Name:":"")+invoice.optString("state",""),20,buyer+step*5,split-24,size,false);
-  float[] edges=supply?new float[]{18,40.24f,213.18f,292.24f,385.41f,440.47f,499.06f,540.71f,594.35f}:new float[]{18,66.5f,184.24f,256.49f,324.06f,391.63f,459.2f,526.77f,594.33f};
+  float[] edges=supply?new float[]{18,44,240,288,348,420,454,504,594.35f}:new float[]{18,66.5f,184.24f,256.49f,324.06f,391.63f,459.2f,526.77f,594.33f};
   String[] columns={"Sl No.","Description of Goods","HSN/SAC","Quantity","Rate","per","Disc %","Amount"};
   for(int i=0;i<columns.length;i++){if(supply&&i==0){center("Sl",edges[i]+1,edges[i+1]-1,245.5f,size,true);center("No.",edges[i]+1,edges[i+1]-1,255.6f,size,true);}else center(columns[i],edges[i]+1,edges[i+1]-1,supply?250.5f:310.6f,size,true);}
  }
@@ -76,17 +86,17 @@ final class PhoneInvoicePdf {
   JSONArray source=invoice.optJSONArray("items");if(source==null||source.length()==0)source=new JSONArray().put(new JSONObject().put("itemName",invoice.optString("itemName","Goods / services")).put("quantity",invoice.optDouble("quantity",0)).put("rate",invoice.optDouble("rate",0)));
   int at=0,pageNo=0,descriptionOffset=0;do{
    page=pdf.startPage(new PdfDocument.PageInfo.Builder(612,792,++pageNo).create());canvas=page.getCanvas();header();
-   float y=supply?269.5f:328.3f,limit=supply?382f:404f,fs=supply?8.3f:11.3f,descX=supply?43:69,descWidth=supply?166:112;
+   float y=supply?269.5f:328.3f,limit=supply?382f:404f,fs=supply?8.3f:11.3f,descX=supply?47:69,descWidth=supply?190:112;
    do{JSONObject item=source.getJSONObject(at);List<String> description=lines(item.optString("itemName",item.optString("description","Goods")),descWidth,fs,false);int available=Math.max(0,(int)((limit-y)/(fs+2))+1),take=Math.min(description.size()-descriptionOffset,available);
     if(take==0)break;
     List<String> part=description.subList(descriptionOffset,descriptionOffset+take);
     wrap(String.join("\n",part),descX,y,descWidth,fs,false);
     if(descriptionOffset==0){
-    text(String.valueOf(at+1),supply?38:63,y,fs,false,true);
-    text(supply?"":invoice.optString("hsnSac",""),supply?289:253,y,fs,false,true);
-    text(number(item.optDouble("quantity",0)),supply?382:321,y,fs,false,true);
-    text(supply?money(item.optDouble("rate",0)):number(item.optDouble("rate",0)),supply?437:389,y,fs,false,true);
-    if(supply){text("Nos",444,y,fs,false,false);text("0",538,y,fs,false,true);}
+    text(String.valueOf(at+1),supply?41:63,y,fs,false,true);
+    text(supply?"":invoice.optString("hsnSac",""),supply?285:253,y,fs,false,true);
+    text(number(item.optDouble("quantity",0)),supply?345:321,y,fs,false,true);
+    text(supply?money(item.optDouble("rate",0)):number(item.optDouble("rate",0)),supply?417:389,y,fs,false,true);
+    if(supply){text("Nos",424,y,fs,false,false);text("0",501,y,fs,false,true);}
     double value=Math.round(item.optDouble("quantity",0)*item.optDouble("rate",0)*100)/100d;
     text(supply?money(value):number(value),592,y,fs,false,true);
     }
@@ -95,7 +105,7 @@ final class PhoneInvoicePdf {
     descriptionOffset=0;at++;
    }while(at<source.length());
    if(at==source.length())totals(amountWords,taxWords,source);else text("Continued on next page",20,supply?407.2f:495.9f,fs,true,false);
-   if(pageNo>1||at<source.length())text("Page "+pageNo,592,782,8,false,true);
+   if(pageNo>1||at<source.length())text("Page "+pageNo,592,supply?580:782,8,false,true);
    pdf.finishPage(page);page=null;
   }while(at<source.length());
   ByteArrayOutputStream bytes=new ByteArrayOutputStream();pdf.writeTo(bytes);return bytes.toByteArray();
@@ -110,9 +120,9 @@ final class PhoneInvoicePdf {
    taxSummary(amount,tax,local);
    wrap("Tax Amount (in words) :- Rs:"+taxWords,20,600.6f,570,10.5f,false);
   }
-  text("Total",supply?210:182,supply?393.8f:478.8f,fs,true,true);text(number(invoice.optDouble("quantity",0)),supply?382:321,supply?393.8f:478.8f,fs,false,true);
+  text("Total",supply?236:182,supply?393.8f:478.8f,fs,true,true);text(number(invoice.optDouble("quantity",0)),supply?345:321,supply?393.8f:478.8f,fs,false,true);
   if(!supply&&items.length()==1)text(number(invoice.optDouble("rate",0)),389,478.8f,fs,false,true);
-  text("0",supply?496:456,supply?393.8f:478.8f,fs,false,true);text(supply?money(total):number(total),592,supply?393.8f:478.8f,fs,true,true);
+  text("0",supply?501:456,supply?393.8f:478.8f,fs,false,true);text(supply?money(total):number(total),592,supply?393.8f:478.8f,fs,true,true);
   text("Amount Chargeable (in words)",20,supply?407.2f:495.9f,fs,false,false);text("E.& O.E.",592,supply?407.2f:495.9f,fs,false,true);
   fit((supply?"Rs:":"")+amountWords,20,supply?421.3f:513.6f,570,fs,true);
   if(supply&&primary)fit("WRITING SLATES ARE EXEMPTED UNDER GST HSN Code 9610, 9609",20,436.8f,570,fs,true);
