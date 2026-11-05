@@ -15,3 +15,8 @@ Classic-layout follow-up: user asked for additional classic layouts beyond colou
 ## Emerald selected — 5 November2026
 
 User selected Emerald from the colour previews. Applied the Emerald palette to the earlier-style larger-font JPG renderer: header#145146, accents#24705d, heading#eaf3ed, alternating rows#f3f8f5. Layout, explicit Roboto sizes, separate Qty/PCS, financial values and native/PDF behavior are unchanged. Sales-image regression and source/modules/router47/bridge9/engine pass. Selected synthetic preview: outputs/previews/Sales_Bill_Emerald/sales-bill.jpg (also phone.png), visually inspected. Preview helpers normalize the selected Emerald renderer before generating alternatives, preserving reproducibility. Source choice applied and committed; no new APK request/build/signing/release. Version4.97/build126 remains pending build request.
+
+
+## Requested34px item columns and thank-you emoji — 5 November2026
+
+User requested Item/Qty/PCS/Price/Amount fixed to34px and a preview, then asked for a thank-you emoji. All five body columns now measure and draw at34px Roboto; row line-height follows the adjusted text. Emerald colours, separate columns, other text sizes and values are retained. Footer reads 🙏 Thank you for your order! at34px bold. Production renderer synthetic preview regenerated at outputs/previews/Sales_Bill_Emerald_34/sales-bill.jpg and phone.png, visually inspected including the rendered emoji. Sales-image regression explicitly checks all five body columns are34px, plus exact totals/date/long names/bounds/unchanged input. Source/modules/router47/bridge9/engine checks pass. No APK build/signing/release or PDF/native/data changes; source version4.97/build126 awaits a build request.

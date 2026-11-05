@@ -22,12 +22,13 @@ const {chromium}=require('playwright');
   assert.ok(result.calls.some(c=>c.x===680&&c.text==='12')&&result.calls.some(c=>c.x===800&&c.text==='10'),'Qty and PCS values occupy separate columns');
   assert.equal(result.width,1280);assert.equal(result.unchanged,true);assert.ok(result.height<1200,'Four-item reference-style bill stays compact');
   assert.ok(result.image.startsWith('data:image/jpeg;base64,'));
+  const tableTop=result.calls.find(c=>c.text==='ITEM').y-17,netTop=result.calls.find(c=>c.text.startsWith('Total quantity:')).y;const itemText=result.calls.filter(c=>c.y>tableTop+64&&c.y<netTop);assert.ok(itemText.length>0&&itemText.every(c=>c.font.includes('34px')),'All five item columns use exactly 34px');
   assert.ok(result.calls.every(c=>c.font.includes('Ledger Bill Roboto')),'Bill text uses Roboto');
-  assert.ok(result.calls.some(c=>c.text==='Thank you for your order!'&&c.color==='#24705d'&&c.font.includes('34px')),'Thank-you message is highlighted');
+  assert.ok(result.calls.some(c=>c.text==='🙏 Thank you for your order!'&&c.color==='#24705d'&&c.font.includes('34px')),'Thank-you message is highlighted');
   assert.ok(result.calls.some(c=>c.text==='Net amount: ₹ 10,100.00'&&c.font.includes('44px')),'Total payable is correct and prominent');
   assert.ok(result.calls.some(c=>c.text==='Transport less: ₹ 166.00'),'Transport deduction retained');
   assert.ok(result.calls.some(c=>c.text==='Date: 26/10/2026'),'Date remains unambiguous');
-  for(const item of sample.items){const names=result.calls.filter(c=>c.x===60&&c.font.includes('36px')).map(c=>c.text).join('').replace(/\s/g,'');assert.ok(names.includes(item.itemName.replace(/\s/g,'')),'Full item name is retained');}
+  for(const item of sample.items){const names=result.calls.filter(c=>c.x===60&&c.font.includes('34px')).map(c=>c.text).join('').replace(/\s/g,'');assert.ok(names.includes(item.itemName.replace(/\s/g,'')),'Full item name is retained');}
   for(const c of result.calls){assert.equal(c.maxWidth,undefined,'Canvas does not squeeze text into small columns');const left=c.align==='right'?c.x-c.width:c.align==='center'?c.x-c.width/2:c.x;assert.ok(left>=15&&left+c.width<=result.width-15,'Text stays within the image: '+c.text);assert.ok(c.y>=0&&c.y+parseFloat(c.font.match(/(\d+)px/)[1])<=result.height,'Text stays above the bottom');}
   const longName='ExtraLongUnbrokenSyntheticProductName'.repeat(5);
   const long=await page.evaluate(data=>{
@@ -36,7 +37,7 @@ const {chromium}=require('playwright');
    const canvas=renderSalesBill(data);CanvasRenderingContext2D.prototype.fillText=original;
    return {height:canvas.height,calls};
   },{...sample,party:'Synthetic Customer With A Long Account Name '.repeat(3),items:[{itemName:longName,itemQuantity:1,itemPcs:1,itemPrice:1234.5}],amount:1234.5,transportLess:0});
-  assert.ok(long.calls.filter(c=>c.x===60&&c.font.includes('36px')).map(c=>c.text).join('')===longName,'Long unbroken item names wrap without truncation');
+  assert.ok(long.calls.filter(c=>c.x===60&&c.font.includes('34px')).map(c=>c.text).join('')===longName,'Long unbroken item names wrap without truncation');
   assert.ok(long.calls.some(c=>c.text==='Net amount: ₹ 1,234.50'),'No-deduction total retained');
   const out=process.env.LEDGER_SCREENSHOT_DIR;
   if(out){fs.mkdirSync(out,{recursive:true});fs.writeFileSync(path.join(out,'sales-bill.jpg'),Buffer.from(result.image.split(',')[1],'base64'));await page.setViewportSize({width:390,height:844});await page.setContent('<style>body{margin:0;background:#eef2ef;padding:12px;box-sizing:border-box}img{display:block;width:100%;height:auto}</style><img alt="Synthetic Sales Bill preview">');await page.locator('img').evaluate((e,src)=>{e.src=src},result.image);await page.locator('img').screenshot({path:path.join(out,'sales-bill-phone.png')});}
