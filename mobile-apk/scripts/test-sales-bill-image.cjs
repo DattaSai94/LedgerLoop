@@ -24,8 +24,9 @@ const {chromium}=require('playwright');
   assert.ok(result.image.startsWith('data:image/jpeg;base64,'));
   const tableTop=result.calls.find(c=>c.text==='ITEM').y-17,netTop=result.calls.find(c=>c.text.startsWith('Total quantity:')).y;const itemText=result.calls.filter(c=>c.y>tableTop+64&&c.y<netTop);assert.ok(itemText.length>0&&itemText.every(c=>c.font.includes('34px')),'All five item columns use exactly 34px');
   assert.ok(result.calls.every(c=>c.font.includes('Ledger Bill Roboto')),'Bill text uses Roboto');
-  assert.ok(result.calls.some(c=>c.text==='🤝 Thank you for your order!'&&c.color==='#24705d'&&c.font.includes('34px')),'Thank-you message is highlighted');
+  assert.ok(result.calls.some(c=>c.text==='Thank you for your order!'&&c.color==='#24705d'&&c.font.includes('34px')),'Thank-you message is highlighted');
   assert.ok(result.calls.some(c=>c.text==='Net amount: ₹ 10,100.00'&&c.font.includes('44px')),'Total payable is correct and prominent');
+  const emoji=result.calls.find(c=>c.text==='🤝'),thanks=result.calls.find(c=>c.text==='Thank you for your order!'),net=result.calls.find(c=>c.text==='Net amount: ₹ 10,100.00');assert.ok(emoji.font.includes('28px'),'Handshake is smaller than the thank-you text');assert.equal(emoji.y,thanks.y+3);assert.equal(thanks.y-net.y-44,32,'Gap above thank-you is reduced to32px');assert.ok(Math.abs((emoji.x+thanks.x+thanks.width)/2-result.width/2)<1,'Emoji and message are centred together');
   assert.ok(result.calls.some(c=>c.text==='Transport less: ₹ 166.00'),'Transport deduction retained');
   assert.ok(result.calls.some(c=>c.text==='Date: 26/10/2026'),'Date remains unambiguous');
   for(const item of sample.items){const names=result.calls.filter(c=>c.x===60&&c.font.includes('34px')).map(c=>c.text).join('').replace(/\s/g,'');assert.ok(names.includes(item.itemName.replace(/\s/g,'')),'Full item name is retained');}

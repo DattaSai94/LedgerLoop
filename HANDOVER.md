@@ -577,3 +577,8 @@ User requested Item/Qty/PCS/Price/Amount fixed to34px and a preview, then asked 
 
 
 User rejected the folded-hands emoji; replaced it with the business handshake: 🤝 Thank you for your order! The Emerald34px item-column layout is retained. Updated synthetic preview uses the production renderer; image glyph/bounds/value regression and source syntax pass. This supersedes the prior 🙏 footer. No APK build or release.
+
+
+## Approved final footer refinement — 5 November2026
+
+User said Proceed to the suggested two refinements: reduce gap before thank-you and make the handshake smaller. Footer now draws the emoji separately at28px and message at34px bold, measures both and centres them as one group with10px spacing; emoji is vertically inset3px. Gap after the last net-amount line reduces44→32px. Item/Qty/PCS/Price/Amount stay34px and all other content/colours/values remain. Regression explicitly verifies the smaller emoji, shared centring and32px gap in addition to existing JPG financial/name/bounds assertions. Syntax/modules/router47/bridge9/engine and image tests pass. Synthetic production-rendered preview outputs/previews/Sales_Bill_Emerald_Final/sales-bill.jpg (also phone.png) visually inspected. No APK build/release, PDF/native/data changes. Version4.97/build126 pending build request.
