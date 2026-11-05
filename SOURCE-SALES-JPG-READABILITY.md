@@ -28,3 +28,6 @@ User rejected the folded-hands emoji; replaced it with the business handshake: �
 ## Approved final footer refinement — 5 November2026
 
 User said Proceed to the suggested two refinements: reduce gap before thank-you and make the handshake smaller. Footer now draws the emoji separately at28px and message at34px bold, measures both and centres them as one group with10px spacing; emoji is vertically inset3px. Gap after the last net-amount line reduces44→32px. Item/Qty/PCS/Price/Amount stay34px and all other content/colours/values remain. Regression explicitly verifies the smaller emoji, shared centring and32px gap in addition to existing JPG financial/name/bounds assertions. Syntax/modules/router47/bridge9/engine and image tests pass. Synthetic production-rendered preview outputs/previews/Sales_Bill_Emerald_Final/sales-bill.jpg (also phone.png) visually inspected. No APK build/release, PDF/native/data changes. Version4.97/build126 pending build request.
+
+
+Release follow-up: user approved the final Emerald34px/body,28px handshake and tightened footer preview, then explicitly requested an APK. Version advances4.98/build127. See RELEASE-4.98-TEST.md for final checks, artifact and physical-test limits. Earlier source-only statements above describe the preview phase.
