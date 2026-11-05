@@ -20,3 +20,6 @@ User selected Emerald from the colour previews. Applied the Emerald palette to t
 ## Requested34px item columns and thank-you emoji — 5 November2026
 
 User requested Item/Qty/PCS/Price/Amount fixed to34px and a preview, then asked for a thank-you emoji. All five body columns now measure and draw at34px Roboto; row line-height follows the adjusted text. Emerald colours, separate columns, other text sizes and values are retained. Footer reads 🙏 Thank you for your order! at34px bold. Production renderer synthetic preview regenerated at outputs/previews/Sales_Bill_Emerald_34/sales-bill.jpg and phone.png, visually inspected including the rendered emoji. Sales-image regression explicitly checks all five body columns are34px, plus exact totals/date/long names/bounds/unchanged input. Source/modules/router47/bridge9/engine checks pass. No APK build/signing/release or PDF/native/data changes; source version4.97/build126 awaits a build request.
+
+
+User rejected the folded-hands emoji; replaced it with the business handshake: 🤝 Thank you for your order! The Emerald34px item-column layout is retained. Updated synthetic preview uses the production renderer; image glyph/bounds/value regression and source syntax pass. This supersedes the prior 🙏 footer. No APK build or release.

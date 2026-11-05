@@ -24,7 +24,7 @@ const {chromium}=require('playwright');
   assert.ok(result.image.startsWith('data:image/jpeg;base64,'));
   const tableTop=result.calls.find(c=>c.text==='ITEM').y-17,netTop=result.calls.find(c=>c.text.startsWith('Total quantity:')).y;const itemText=result.calls.filter(c=>c.y>tableTop+64&&c.y<netTop);assert.ok(itemText.length>0&&itemText.every(c=>c.font.includes('34px')),'All five item columns use exactly 34px');
   assert.ok(result.calls.every(c=>c.font.includes('Ledger Bill Roboto')),'Bill text uses Roboto');
-  assert.ok(result.calls.some(c=>c.text==='🙏 Thank you for your order!'&&c.color==='#24705d'&&c.font.includes('34px')),'Thank-you message is highlighted');
+  assert.ok(result.calls.some(c=>c.text==='🤝 Thank you for your order!'&&c.color==='#24705d'&&c.font.includes('34px')),'Thank-you message is highlighted');
   assert.ok(result.calls.some(c=>c.text==='Net amount: ₹ 10,100.00'&&c.font.includes('44px')),'Total payable is correct and prominent');
   assert.ok(result.calls.some(c=>c.text==='Transport less: ₹ 166.00'),'Transport deduction retained');
   assert.ok(result.calls.some(c=>c.text==='Date: 26/10/2026'),'Date remains unambiguous');
