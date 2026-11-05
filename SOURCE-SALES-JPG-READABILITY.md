@@ -10,3 +10,8 @@ Checks: Sales Bill renderer regression verifies JPEG output, bundled fonts, sepa
 
 
 Classic-layout follow-up: user asked for additional classic layouts beyond colour themes. Added reproducible synthetic preview helper preview-sales-bill-layouts.cjs. It presents Earlier Classic (navy), Traditional Ruled (centred monochrome letterhead with fine table rules) and Simple Letterhead (white compact heading, light row dividers, plain totals). All retain the same larger Roboto, separate Qty/PCS, numbers and synthetic fixture. Source variant rendering asserts unchanged sample input. Output individual JPGs, a comparison PNG and a local HTML switcher under ignored outputs/previews/Sales_Bill_Classic_Layouts; visually inspected. These are layout review alternatives, not a saved user selection or an APK update.
+
+
+## Emerald selected — 5 November2026
+
+User selected Emerald from the colour previews. Applied the Emerald palette to the earlier-style larger-font JPG renderer: header#145146, accents#24705d, heading#eaf3ed, alternating rows#f3f8f5. Layout, explicit Roboto sizes, separate Qty/PCS, financial values and native/PDF behavior are unchanged. Sales-image regression and source/modules/router47/bridge9/engine pass. Selected synthetic preview: outputs/previews/Sales_Bill_Emerald/sales-bill.jpg (also phone.png), visually inspected. Preview helpers normalize the selected Emerald renderer before generating alternatives, preserving reproducibility. Source choice applied and committed; no new APK request/build/signing/release. Version4.97/build126 remains pending build request.

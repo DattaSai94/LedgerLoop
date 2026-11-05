@@ -564,3 +564,8 @@ Sales-image JPEG/font/column/total/long-name/bounds/unchanged-input regression, 
 
 
 User then requested classic layout alternatives in addition to themes. Source helper preview-sales-bill-layouts.cjs generates Earlier Classic, Traditional Ruled and Simple Letterhead with the same synthetic values/larger Roboto/separate Qty/PCS. Individual JPGs, comparison PNG and local HTML switcher under outputs/previews/Sales_Bill_Classic_Layouts, visually inspected. No layout selection received; only source/preview changes, no APK. Production proposal remains Earlier Classic until user chooses. Both preview helpers are reproducible and source-controlled. All prior native supply/PDF/undo/ageing/backup features remain unchanged.
+
+
+## Emerald selected — 5 November2026
+
+User selected Emerald from the colour previews. Applied the Emerald palette to the earlier-style larger-font JPG renderer: header#145146, accents#24705d, heading#eaf3ed, alternating rows#f3f8f5. Layout, explicit Roboto sizes, separate Qty/PCS, financial values and native/PDF behavior are unchanged. Sales-image regression and source/modules/router47/bridge9/engine pass. Selected synthetic preview: outputs/previews/Sales_Bill_Emerald/sales-bill.jpg (also phone.png), visually inspected. Preview helpers normalize the selected Emerald renderer before generating alternatives, preserving reproducibility. Source choice applied and committed; no new APK request/build/signing/release. Version4.97/build126 remains pending build request.

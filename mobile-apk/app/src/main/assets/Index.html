@@ -1149,21 +1149,21 @@ const now=new Date();form.elements.date.value=[now.getFullYear(),String(now.getM
     const quantityLines=wrap('Total quantity: '+number(items.reduce((sum,item)=>sum+Number(item.itemQuantity),0)),560,32),totalLines=wrap('Total amount: ₹ '+money(amount),580,32),lessLines=wrap('Transport less: ₹ '+money(less),580,32),netLines=wrap('Net amount: ₹ '+money(net),1180,44,true);
     const totalsTop=tableBottom+20,lessTop=totalsTop+totalLines.length*42+8,netTop=Math.max(totalsTop+quantityLines.length*42,less>0?lessTop+lessLines.length*42:totalsTop+totalLines.length*42)+20,thanksTop=netTop+netLines.length*54+34,height=thanksTop+88;
     canvas.width=width;canvas.height=height;ctx.fillStyle='#fff';ctx.fillRect(0,0,width,height);
-    ctx.fillStyle='#152d50';ctx.fillRect(0,0,width,headerBottom);
+    ctx.fillStyle='#145146';ctx.fillRect(0,0,width,headerBottom);
     text(brand,margin,brandTop,42,true,'#fff');text(['BILL'],margin,billTitleTop,32,false,'#fff');
     text(customer,margin,customerTop,38,true);text(billNumber,margin,metaTop,32);text(['Date: '+dateText],right,metaTop,32,false,'#34393e','right');
-    ctx.fillStyle='#eef1e7';ctx.fillRect(margin,tableTop,1180,64);
-    text(['ITEM'],60,tableTop+17,30,true,'#245da0');text(['QTY'],680,tableTop+17,30,true,'#245da0','center');text(['PCS'],800,tableTop+17,30,true,'#245da0','center');text(['PRICE'],1020,tableTop+17,30,true,'#245da0','right');text(['AMOUNT'],1220,tableTop+17,30,true,'#245da0','right');
+    ctx.fillStyle='#eaf3ed';ctx.fillRect(margin,tableTop,1180,64);
+    text(['ITEM'],60,tableTop+17,30,true,'#24705d');text(['QTY'],680,tableTop+17,30,true,'#24705d','center');text(['PCS'],800,tableTop+17,30,true,'#24705d','center');text(['PRICE'],1020,tableTop+17,30,true,'#24705d','right');text(['AMOUNT'],1220,tableTop+17,30,true,'#24705d','right');
     let y=tableTop+64;
     for(const [index,row] of rows.entries()){
-      ctx.fillStyle=index%2?'#f7f7f0':'#fffefa';ctx.fillRect(margin,y,1180,row.height);
+      ctx.fillStyle=index%2?'#f3f8f5':'#fffefa';ctx.fillRect(margin,y,1180,row.height);
       text(row.name,60,y+20,36);text(row.quantity,680,y+20,36,false,'#252a2d','center');text(row.pieces,800,y+20,36,false,'#252a2d','center');text(row.rate,1020,y+20,36,false,'#252a2d','right');text(row.total,1220,y+20,36,false,'#252a2d','right');y+=row.height;
     }
     text(quantityLines,margin,totalsTop,32);
     text(totalLines,right,totalsTop,32,false,'#252a2d','right');
     if(less>0)text(lessLines,right,lessTop,32,false,'#252a2d','right');
     text(netLines,right,netTop,44,true,'#20282d','right');
-    text(['Thank you for your order!'],width/2,thanksTop,34,true,'#245da0','center');
+    text(['Thank you for your order!'],width/2,thanksTop,34,true,'#24705d','center');
     return canvas;
   }
   async function downloadBillJpg(data){await prepareSalesBillFonts();const canvas=makeBillImage(data),name='Bill-'+String(data.billNumber||'Sales-Bill').replace(/[^a-zA-Z0-9_-]/g,'_')+'.jpg';if(window.AndroidBridge&&typeof window.AndroidBridge.saveImageBase64==='function'){try{const url=canvas.toDataURL('image/jpeg',0.94);window.AndroidBridge.saveImageBase64(url.slice(url.indexOf(',')+1),name,'image/jpeg');status.textContent='Saving JPG to Downloads…';}catch(error){status.textContent='Could not create JPG: '+(error.message||'Try again.');}return;}canvas.toBlob(blob=>{if(!blob){status.textContent='Could not generate JPG.';return;}const link=document.createElement('a'),url=URL.createObjectURL(blob);link.href=url;link.download=name;document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);},'image/jpeg',0.94);}async function shareBillJpg(data){await prepareSalesBillFonts();const canvas=makeBillImage(data),safeNumber=String(data.billNumber||'Sales-Bill').replace(/[^a-zA-Z0-9_-]/g,'_'),name='Bill-'+safeNumber+'.jpg';try{const jpeg=canvas.toDataURL('image/jpeg',0.94),base64=jpeg.split(',')[1];if(window.AndroidBridge&&typeof window.AndroidBridge.shareImageBase64==='function'){window.AndroidBridge.shareImageBase64(base64,name,'');status.textContent='Choose WhatsApp to share the Sales Bill JPG.';return;}const blob=await new Promise((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(new Error('Could not create the bill JPG.')),'image/jpeg',0.94)),file=new File([blob],name,{type:'image/jpeg'});if(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({title:'Sales Bill '+data.billNumber,files:[file]});status.textContent='Sales Bill JPG shared.';}else{const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(url),60000);status.textContent='JPG downloaded. Attach it in WhatsApp to send.';}}catch(error){if(error.name!=='AbortError')status.textContent='Could not share the bill JPG: '+(error.message||'Try Download JPG.');}}

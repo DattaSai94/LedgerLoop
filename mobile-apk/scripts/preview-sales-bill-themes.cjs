@@ -1,7 +1,7 @@
-// Synthetic colour previews only. Production JPG remains Classic Navy until a theme is selected.
+// Synthetic colour alternatives. Normalize the selected Emerald renderer before previewing other palettes.
 const fs=require('fs'),path=require('path');const {chromium}=require('playwright');
 (async()=>{
- const root=path.resolve(__dirname,'../..'),html=fs.readFileSync(root+'/outputs/Index.deploy.html','utf8'),a=html.indexOf('  let salesBillFontsReady;'),b=html.indexOf('  async function downloadBillJpg',a),source=html.slice(a,b),renderer=source.slice(source.indexOf('  function makeBillImage'));
+ const root=path.resolve(__dirname,'../..'),html=fs.readFileSync(root+'/outputs/Index.deploy.html','utf8'),a=html.indexOf('  let salesBillFontsReady;'),b=html.indexOf('  async function downloadBillJpg',a),source=html.slice(a,b),renderer=source.slice(source.indexOf('  function makeBillImage')).replaceAll('#145146','#152d50').replaceAll('#24705d','#245da0').replaceAll('#eaf3ed','#eef1e7').replaceAll('#f3f8f5','#f7f7f0');
  const test=fs.readFileSync(root+'/mobile-apk/scripts/test-sales-bill-image.cjs','utf8'),sample=new Function('return '+test.match(/const sample=([\s\S]*?);\n  const result/)[1])();
  const out=process.env.LEDGER_SCREENSHOT_DIR||root+'/outputs/previews/Sales_Bill_Themes';fs.mkdirSync(out,{recursive:true});
  const themes=[{name:'Classic Navy',file:'classic-navy',header:'#152d50',accent:'#245da0',pale:'#eef1e7',stripe:'#f7f7f0'},{name:'Emerald',file:'emerald',header:'#145146',accent:'#24705d',pale:'#eaf3ed',stripe:'#f3f8f5'},{name:'Charcoal',file:'charcoal',header:'#2a3036',accent:'#46545f',pale:'#eceff1',stripe:'#f5f6f7'},{name:'Burgundy',file:'burgundy',header:'#642b3a',accent:'#843e53',pale:'#f4eaee',stripe:'#fbf5f7'}];

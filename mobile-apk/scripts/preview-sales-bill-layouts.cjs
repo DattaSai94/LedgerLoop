@@ -1,7 +1,7 @@
 // Synthetic alternatives only: renderer/layout selections do not change the production app.
 const fs=require('fs'),path=require('path'),{chromium}=require('playwright');
 (async()=>{
- const root=path.resolve(__dirname,'../..'),html=fs.readFileSync(root+'/outputs/Index.deploy.html','utf8'),a=html.indexOf('  let salesBillFontsReady;'),b=html.indexOf('  async function downloadBillJpg',a),source=html.slice(a,b),renderer=source.slice(source.indexOf('  function makeBillImage'));
+ const root=path.resolve(__dirname,'../..'),html=fs.readFileSync(root+'/outputs/Index.deploy.html','utf8'),a=html.indexOf('  let salesBillFontsReady;'),b=html.indexOf('  async function downloadBillJpg',a),source=html.slice(a,b),renderer=source.slice(source.indexOf('  function makeBillImage')).replaceAll('#145146','#152d50').replaceAll('#24705d','#245da0').replaceAll('#eaf3ed','#eef1e7').replaceAll('#f3f8f5','#f7f7f0');
  const test=fs.readFileSync(root+'/mobile-apk/scripts/test-sales-bill-image.cjs','utf8'),sample=new Function('return '+test.match(/const sample=([\s\S]*?);\n  const result/)[1])();
  const out=process.env.LEDGER_SCREENSHOT_DIR||root+'/outputs/previews/Sales_Bill_Classic_Layouts';fs.mkdirSync(out,{recursive:true});
  const layouts=[{name:'Earlier Classic',file:'earlier-classic',mode:'original'},{name:'Traditional Ruled',file:'traditional-ruled',mode:'ruled'},{name:'Simple Letterhead',file:'simple-letterhead',mode:'letterhead'}];
