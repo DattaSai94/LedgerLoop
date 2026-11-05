@@ -1114,11 +1114,11 @@ const now=new Date();form.elements.date.value=[now.getFullYear(),String(now.getM
     return salesBillFontsReady;
   }
   function makeBillImage(data){
-    const items=data.items||(data.itemName?[data]:[]),width=1080,margin=40,right=1040;
+    const items=data.items||(data.itemName?[data]:[]),width=1280,margin=50,right=1230;
     const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
     const money=value=>Number(value||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
     const number=value=>Number(value||0).toLocaleString('en-IN',{maximumFractionDigits:2});
-    function font(size,bold=false){ctx.font=(bold?(size>=30?'700 ':'500 '):'400 ')+size+'px "Ledger Bill Roboto", Roboto, Arial, sans-serif';ctx.textBaseline='top';}
+    function font(size,bold=false){ctx.font=(bold?'700 ':'400 ')+size+'px "Ledger Bill Roboto", Roboto, Arial, sans-serif';ctx.textBaseline='top';}
     function wrap(value,maxWidth,size,bold=false){
       font(size,bold);const lines=[];let line='';
       for(const word of String(value??'').trim().split(/\s+/)){
@@ -1130,51 +1130,40 @@ const now=new Date();form.elements.date.value=[now.getFullYear(),String(now.getM
       }
       if(line)lines.push(line);return lines.length?lines:[''];
     }
-    function text(lines,x,y,size,bold=false,color='#1d3429',align='left'){
+    function text(lines,x,y,size,bold=false,color='#252a2d',align='left'){
       font(size,bold);ctx.fillStyle=color;ctx.textAlign=align;
-      lines.forEach((line,index)=>ctx.fillText(line,x,y+index*(size+8)));ctx.textAlign='left';
+      lines.forEach((line,index)=>ctx.fillText(line,x,y+index*(size+10)));ctx.textAlign='left';
     }
     const business=window.__accountBusinessName||localStorage.getItem('accountBusinessName')||(window.AndroidBridge?'Your business':'SVS Slates & Enamel Traders');
-    const brand=wrap(business,710,30,true),billNumber=wrap('Bill No.: '+(data.billNumber||'—'),620,24,true),customer=wrap(data.party||'—',880,28,true);
+    const brand=wrap(business,1180,42,true),customer=wrap('Customer: '+(data.party||'—'),1180,38,true),billNumber=wrap('Bill No.: '+(data.billNumber||'—'),700,32);
     const date=String(data.date||''),dateMatch=date.match(/^(\d{4})-(\d{2})-(\d{2})$/),dateText=dateMatch?dateMatch[3]+'/'+dateMatch[2]+'/'+dateMatch[1]:date;
     const rows=items.map(item=>{
       const amount=Math.round(Number(item.itemQuantity)*Number(item.itemPcs)*Number(item.itemPrice)*100)/100;
-      const name=wrap(item.itemName,438,30),quantity=wrap(number(item.itemQuantity),68,26),pieces=wrap(number(item.itemPcs),48,26),rate=wrap(money(item.itemPrice),118,28),total=wrap(money(amount),168,30,true);
-      return {name,quantity,pieces,rate,total,height:Math.max(58,name.length*38+20,quantity.length*34+20,pieces.length*34+20,rate.length*36+20,total.length*38+20)};
+      const name=wrap(item.itemName,540,36),quantity=wrap(number(item.itemQuantity),100,36),pieces=wrap(number(item.itemPcs),100,36),rate=wrap(money(item.itemPrice),156,36),total=wrap(money(amount),190,36);
+      return {name,quantity,pieces,rate,total,height:Math.max(88,...[name,quantity,pieces,rate,total].map(lines=>lines.length*46+28))};
     });
-    const brandTop=32,ruleY=brandTop+brand.length*38+12,metaTop=ruleY+14,customerTop=metaTop+Math.max(32,billNumber.length*32)+14;
-    const tableTop=customerTop+customer.length*36+18,rowsHeight=rows.reduce((sum,row)=>sum+row.height,0),tableBottom=tableTop+44+rowsHeight;
+    const brandTop=28,billTitleTop=brandTop+brand.length*52+8,headerBottom=billTitleTop+60;
+    const customerTop=headerBottom+32,metaTop=customerTop+customer.length*48+20,tableTop=metaTop+Math.max(42,billNumber.length*42)+26;
+    const rowsHeight=rows.reduce((sum,row)=>sum+row.height,0),tableBottom=tableTop+64+rowsHeight;
     const amount=Number(data.amount)||0,less=Number(data.transportLess)||0,net=Math.round((amount-less)*100)/100;
-    const totalsTop=tableBottom+18,netTop=totalsTop+42+(less>0?38:0),height=netTop+106;
+    const quantityLines=wrap('Total quantity: '+number(items.reduce((sum,item)=>sum+Number(item.itemQuantity),0)),560,32),totalLines=wrap('Total amount: ₹ '+money(amount),580,32),lessLines=wrap('Transport less: ₹ '+money(less),580,32),netLines=wrap('Net amount: ₹ '+money(net),1180,44,true);
+    const totalsTop=tableBottom+20,lessTop=totalsTop+totalLines.length*42+8,netTop=Math.max(totalsTop+quantityLines.length*42,less>0?lessTop+lessLines.length*42:totalsTop+totalLines.length*42)+20,thanksTop=netTop+netLines.length*54+34,height=thanksTop+88;
     canvas.width=width;canvas.height=height;ctx.fillStyle='#fff';ctx.fillRect(0,0,width,height);
-    ctx.fillStyle='#183e5a';ctx.fillRect(margin-8,brandTop-8,1016,brand.length*38+16);
-    text(brand,margin,brandTop,30,true,'#fff');text(['SALES BILL'],right,brandTop+2,24,true,'#c5e9dc','right');
-    ctx.strokeStyle='#73808a';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(margin,ruleY);ctx.lineTo(right,ruleY);ctx.stroke();
-    text(billNumber,margin,metaTop,24,true,'#303b44');text(['Date: '+dateText],right,metaTop,24,false,'#46515b','right');
-    text(['Customer:'],margin,customerTop+2,24,false,'#59646c');text(customer,160,customerTop,28,true,'#202a32');
-    ctx.fillStyle='#e7eff7';ctx.fillRect(margin,tableTop,1000,44);
-    text(['DESCRIPTION'],56,tableTop+11,22,true,'#244b68');text(['QTY'],560,tableTop+11,22,true,'#244b68','center');text(['PCS'],650,tableTop+11,22,true,'#244b68','center');text(['RATE (₹)'],824,tableTop+11,22,true,'#244b68','right');text(['AMOUNT (₹)'],1024,tableTop+11,22,true,'#244b68','right');
-    let y=tableTop+44;
+    ctx.fillStyle='#152d50';ctx.fillRect(0,0,width,headerBottom);
+    text(brand,margin,brandTop,42,true,'#fff');text(['BILL'],margin,billTitleTop,32,false,'#fff');
+    text(customer,margin,customerTop,38,true);text(billNumber,margin,metaTop,32);text(['Date: '+dateText],right,metaTop,32,false,'#34393e','right');
+    ctx.fillStyle='#eef1e7';ctx.fillRect(margin,tableTop,1180,64);
+    text(['ITEM'],60,tableTop+17,30,true,'#245da0');text(['QTY'],680,tableTop+17,30,true,'#245da0','center');text(['PCS'],800,tableTop+17,30,true,'#245da0','center');text(['PRICE'],1020,tableTop+17,30,true,'#245da0','right');text(['AMOUNT'],1220,tableTop+17,30,true,'#245da0','right');
+    let y=tableTop+64;
     for(const [index,row] of rows.entries()){
-      ctx.fillStyle=index%2?'#f7f9fb':'#fff';ctx.fillRect(margin,y,1000,row.height);
-      ctx.fillStyle='#edf4fa';ctx.fillRect(840,y,200,row.height);
-      text(row.name,56,y+10,30,false,'#28333b');text(row.quantity,560,y+10,26,false,'#37434c','center');text(row.pieces,650,y+10,26,false,'#37434c','center');text(row.rate,824,y+10,28,false,'#37434c','right');text(row.total,1024,y+10,30,true,'#214e70','right');
-      y+=row.height;ctx.strokeStyle='#ccd2d7';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(margin,y);ctx.lineTo(right,y);ctx.stroke();
+      ctx.fillStyle=index%2?'#f7f7f0':'#fffefa';ctx.fillRect(margin,y,1180,row.height);
+      text(row.name,60,y+20,36);text(row.quantity,680,y+20,36,false,'#252a2d','center');text(row.pieces,800,y+20,36,false,'#252a2d','center');text(row.rate,1020,y+20,36,false,'#252a2d','right');text(row.total,1220,y+20,36,false,'#252a2d','right');y+=row.height;
     }
-    ctx.strokeStyle='#aeb8bf';ctx.lineWidth=1;ctx.strokeRect(margin,tableTop,1000,44+rowsHeight);
-    for(const x of [510,610,690,840]){ctx.beginPath();ctx.moveTo(x,tableTop);ctx.lineTo(x,tableBottom);ctx.stroke();}
-    ctx.beginPath();ctx.moveTo(margin,tableTop+44);ctx.lineTo(right,tableTop+44);ctx.stroke();
-    text(['Total quantity: '+number(items.reduce((sum,item)=>sum+Number(item.itemQuantity),0))],margin,totalsTop+3,22,false,'#68737c');
-    text(['Subtotal'],690,totalsTop,26,false,'#46515b');text(['₹ '+money(amount)],right,totalsTop,28,false,'#303b44','right');
-    if(less>0){text(['Transport less'],690,totalsTop+38,26,false,'#46515b');text(['− ₹ '+money(less)],right,totalsTop+38,28,false,'#46515b','right');}
-    ctx.fillStyle='#e0f0e7';ctx.fillRect(margin,netTop-4,1000,52);
-    ctx.strokeStyle='#348065';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(margin,netTop-5);ctx.lineTo(right,netTop-5);ctx.stroke();
-    text(['NET AMOUNT'],56,netTop+10,24,true,'#215c46');text(['₹ '+money(net)],right-10,netTop+6,32,true,'#215c46','right');
-    const thanks='Thank you for your order';font(26,true);const thanksWidth=ctx.measureText(thanks).width,thanksLeft=(width-thanksWidth-34)/2;
-    ctx.fillStyle='#eef6f1';ctx.fillRect(thanksLeft-12,netTop+62,thanksWidth+58,40);
-    ctx.fillStyle='#327b59';ctx.beginPath();ctx.arc(thanksLeft+11,netTop+82,11,0,Math.PI*2);ctx.fill();
-    ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(thanksLeft+6,netTop+82);ctx.lineTo(thanksLeft+10,netTop+86);ctx.lineTo(thanksLeft+17,netTop+78);ctx.stroke();
-    text([thanks],thanksLeft+34,netTop+68,26,true,'#28654a');
+    text(quantityLines,margin,totalsTop,32);
+    text(totalLines,right,totalsTop,32,false,'#252a2d','right');
+    if(less>0)text(lessLines,right,lessTop,32,false,'#252a2d','right');
+    text(netLines,right,netTop,44,true,'#20282d','right');
+    text(['Thank you for your order!'],width/2,thanksTop,34,true,'#245da0','center');
     return canvas;
   }
   async function downloadBillJpg(data){await prepareSalesBillFonts();const canvas=makeBillImage(data),name='Bill-'+String(data.billNumber||'Sales-Bill').replace(/[^a-zA-Z0-9_-]/g,'_')+'.jpg';if(window.AndroidBridge&&typeof window.AndroidBridge.saveImageBase64==='function'){try{const url=canvas.toDataURL('image/jpeg',0.94);window.AndroidBridge.saveImageBase64(url.slice(url.indexOf(',')+1),name,'image/jpeg');status.textContent='Saving JPG to Downloads…';}catch(error){status.textContent='Could not create JPG: '+(error.message||'Try again.');}return;}canvas.toBlob(blob=>{if(!blob){status.textContent='Could not generate JPG.';return;}const link=document.createElement('a'),url=URL.createObjectURL(blob);link.href=url;link.download=name;document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);},'image/jpeg',0.94);}async function shareBillJpg(data){await prepareSalesBillFonts();const canvas=makeBillImage(data),safeNumber=String(data.billNumber||'Sales-Bill').replace(/[^a-zA-Z0-9_-]/g,'_'),name='Bill-'+safeNumber+'.jpg';try{const jpeg=canvas.toDataURL('image/jpeg',0.94),base64=jpeg.split(',')[1];if(window.AndroidBridge&&typeof window.AndroidBridge.shareImageBase64==='function'){window.AndroidBridge.shareImageBase64(base64,name,'');status.textContent='Choose WhatsApp to share the Sales Bill JPG.';return;}const blob=await new Promise((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(new Error('Could not create the bill JPG.')),'image/jpeg',0.94)),file=new File([blob],name,{type:'image/jpeg'});if(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({title:'Sales Bill '+data.billNumber,files:[file]});status.textContent='Sales Bill JPG shared.';}else{const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(url),60000);status.textContent='JPG downloaded. Attach it in WhatsApp to send.';}}catch(error){if(error.name!=='AbortError')status.textContent='Could not share the bill JPG: '+(error.message||'Try Download JPG.');}}
