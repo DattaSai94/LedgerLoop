@@ -124,3 +124,228 @@ html body #ledgerReportDialog #ledgerReportPhotos{width:18px!important;min-width
 #customerAgeingRows li{padding:10px 0;border-bottom:1px solid var(--ll-line,#dce3eb);overflow-wrap:anywhere}
 #customerAgeingRows p,#customerAgeingHelp,#backupHealthSummary{font-size:13px;line-height:1.5;overflow-wrap:anywhere}
 #ledgerToolsResults [data-undo-change]{width:auto;min-height:40px;padding:8px 12px;margin-top:6px}
+/* Global select arrow alignment & cohesive filter/action controls across screens. */
+@media screen {
+  html body :is(main,dialog) label > select:not(#uiControlGuard0):not(#uiControlGuard1){display:inline-block!important;width:100%!important}
+  html body :is(main,dialog) select:not(#uiControlGuard0):not(#uiControlGuard1){appearance:none!important;-webkit-appearance:none!important;min-height:40px!important;height:40px!important;line-height:1.25!important;padding:8px 30px 8px 10px!important;background-repeat:no-repeat!important;background-position:right 10px center!important;background-size:14px 14px!important;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2352677e' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")!important;text-overflow:ellipsis;white-space:nowrap}
+  html[data-ui-theme=dark] body :is(main,dialog) select:not(#uiControlGuard0):not(#uiControlGuard1){background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23d8e2ee' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")!important}
+  html body #billsPage #billForm select{height:36px!important;min-height:36px!important}
+  html body :is(#ledgerPage,#cashbookPage,#billHistoryPage,#billsPage,#ledgerEntrySheet,#ledgerCustomerProfile,#appearanceDialog,.ledger-tools-dialog,#ledgerReportDialog,.entry-details-actions,.cb-filter-actions,.statement-control-row,.ledger-icon-toolbar) button[data-ui-icon]::before{content:none!important;display:none!important}
+  html body #billHistoryPage #billHistoryRefresh::before,html body #billHistoryPage #billAuditExcel::before,html body #billHistoryPage #billAuditShare::before{content:none!important;display:none!important}
+  html body #billHistoryPage input{min-height:40px!important;border-radius:10px!important;padding:8px 10px!important;font-size:14px!important}
+  html body #billHistoryPage #billHistoryRefresh{min-height:38px!important;margin:2px 0 10px!important;border:1px solid #d7e2ee!important;border-radius:10px!important;background:#f7fafe!important;color:#183e6b!important;font-size:12px!important;font-weight:600!important;box-shadow:none!important}
+  html body #billHistoryPage #billAuditExcel,html body #billHistoryPage #billAuditShare{min-height:38px!important;border-radius:10px!important;font-size:12px!important;font-weight:600!important;box-shadow:none!important}
+  html body #billHistoryPage #billAuditExcel{background:#f5f8fc!important;border:1px solid #d5e0ec!important;color:#183e6b!important}
+  html body #billHistoryPage #billAuditShare{background:#183e6b!important;border:1px solid #183e6b!important;color:#fff!important}
+  html[data-ui-theme=dark] body #billHistoryPage .sales-bill-history-list,html[data-ui-theme=dark] body #billHistoryPage .sales-bill-history-list td{background:#181818!important;border-color:#404040!important;color:#ececec!important}
+  html[data-ui-theme=dark] body #billHistoryPage .sales-bill-history-list th{background:#222!important;border-color:#404040!important;color:#e5e5e5!important}
+  html[data-ui-theme=dark] body #billHistoryPage #billHistoryRefresh,html[data-ui-theme=dark] body #billHistoryPage #billAuditExcel,html[data-ui-theme=dark] body #billHistoryPage .invoice-row-more{background:#262626!important;border-color:#484848!important;color:#ececec!important}
+  html[data-ui-theme=dark] body #billHistoryPage #billAuditShare{background:#383838!important;border-color:#585858!important;color:#fff!important}
+  html body #ledgerPage .ledger-icon-toolbar .ledger-overview-period > summary #overviewPeriodLabel{display:inline-block!important;margin-left:4px!important;padding:2px 7px!important;border-radius:999px!important;background:#e6f0fc!important;color:#183e6b!important;font-size:10px!important;font-weight:600!important}
+  html body #ledgerPage .ledger-icon-toolbar .ledger-overview-period > summary #overviewPeriodLabel[hidden]{display:none!important}
+  html body #ledgerPage .ledger-overview-period .ledger-period-actions,html body #ledgerPage #ledgerStatementView .statement-period .statement-period-actions,html body #ledgerPage #ledgerStatementView .statement-options .statement-export-row{display:grid!important;grid-template-columns:1fr 1fr!important;gap:8px!important;margin:8px 0!important}
+  html body #ledgerPage .ledger-overview-period .ledger-period-actions button,html body #ledgerPage #ledgerStatementView .statement-period .statement-period-actions button,html body #ledgerPage #ledgerStatementView .statement-options .statement-export-row button{width:100%!important;min-height:38px!important;margin:0!important;padding:8px 10px!important;font-size:12px!important;font-weight:600!important;border-radius:9px!important;box-shadow:none!important}
+  html body #ledgerPage #overviewPeriodApply,html body #ledgerPage #statementPeriodApply,html body #ledgerPage #statementShare{background:#183e6b!important;border:1px solid #183e6b!important;color:#fff!important}
+  html body #ledgerPage #overviewPeriodClear,html body #ledgerPage #statementPeriodClear,html body #ledgerPage #statementExcel{background:#f5f8fc!important;border:1px solid #d5e0ec!important;color:#183e6b!important}
+  html body #ledgerPage.ledger-detail-open #ledgerStatementView.ledger-reference .statement-control-row{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:7px!important;margin:4px 0 8px!important;align-items:stretch!important}
+  html body #ledgerPage.ledger-detail-open #ledgerStatementView.ledger-reference .statement-control-row > .statement-period{grid-column:1/-1!important;margin:0!important;padding:0!important;border:0!important;border-radius:10px!important;background:transparent!important}
+  html body #ledgerPage.ledger-detail-open #ledgerStatementView.ledger-reference .statement-control-row > .statement-period > summary{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:8px!important;width:100%!important;box-sizing:border-box!important;min-height:36px!important;padding:7px 11px!important;border:1px solid #d7e2ee!important;border-radius:10px!important;background:#f7fafe!important;color:#183e6b!important;font-size:12px!important;font-weight:600!important;white-space:normal!important}
+  html body #ledgerPage.ledger-detail-open #ledgerStatementView.ledger-reference .statement-control-row > .statement-period > summary::before,html body #ledgerPage.ledger-detail-open #ledgerStatementView.ledger-reference .statement-control-row > .statement-options > summary::before,html body #ledgerPage.ledger-detail-open #ledgerStatementView.ledger-reference .statement-control-row > .statement-options > summary::after{content:none!important;display:none!important}
+  html body #ledgerPage.ledger-detail-open #ledgerStatementView.ledger-reference .statement-control-row > .statement-options{grid-column:1!important;margin:0!important;padding:0!important;border:0!important;border-radius:10px!important;background:transparent!important}
+  html body #ledgerPage.ledger-detail-open #ledgerStatementView.ledger-reference .statement-control-row > .statement-options[open],html body #ledgerPage.ledger-detail-open #ledgerStatementView.ledger-reference .statement-control-row > .statement-period[open]{grid-column:1/-1!important;padding:11px!important;border:1px solid #dbe4ef!important;border-radius:12px!important;background:#fff!important}
+  html body #ledgerPage.ledger-detail-open #ledgerStatementView.ledger-reference .statement-control-row > .statement-options > summary{display:flex!important;align-items:center!important;justify-content:center!important;gap:5px!important;width:100%!important;box-sizing:border-box!important;min-height:36px!important;padding:6px 8px!important;border:1px solid #d7e2ee!important;border-radius:10px!important;background:#f7fafe!important;color:#183e6b!important;font-size:12px!important;font-weight:600!important;list-style:none!important}
+  html body #ledgerPage.ledger-detail-open #ledgerStatementView.ledger-reference .statement-control-row > .statement-options[open] > summary,html body #ledgerPage.ledger-detail-open #ledgerStatementView.ledger-reference .statement-control-row > .statement-period[open] > summary{margin-bottom:10px!important;border-color:#bfd1e6!important}
+  html body #ledgerPage.ledger-detail-open #ledgerStatementView.ledger-reference .statement-control-row > .statement-options > summary svg{width:14px!important;height:14px!important;flex:none!important;stroke:currentColor!important}
+  html body #ledgerPage.ledger-detail-open #ledgerStatementView.ledger-reference .statement-control-row > #statementRefresh{width:100%!important;min-height:36px!important;padding:6px 8px!important;margin:0!important;border:1px solid #d7e2ee!important;border-radius:10px!important;background:#f7fafe!important;color:#183e6b!important;font-size:12px!important;font-weight:600!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:4px!important;box-shadow:none!important}
+  html body #ledgerPage.ledger-detail-open #ledgerStatementView.ledger-reference .statement-control-row > #statementReconciliationOpen{width:100%!important;min-height:36px!important;padding:6px 8px!important;margin:0!important;border:1px solid #d7e2ee!important;border-radius:10px!important;background:#f7fafe!important;color:#183e6b!important;font-size:12px!important;font-weight:600!important;box-shadow:none!important}
+  html body #ledgerPage.ledger-detail-open #ledgerStatementView.ledger-reference .statement-filters-inner .grid{display:grid!important;grid-template-columns:1fr 1fr!important;gap:8px!important}
+  html body #ledgerPage.ledger-detail-open #ledgerStatementView.ledger-reference .statement-filters-inner label{margin:0!important;font-size:11px!important}
+  html body #ledgerPage.ledger-detail-open #ledgerStatementView.ledger-reference .statement-options small{display:block;font-size:11px!important;line-height:1.45!important;margin:4px 0!important}
+  html body #ledgerPage.ledger-detail-open #ledgerStatementView.ledger-reference #statementViewSettings{text-decoration:none!important;padding:2px 7px!important;border-radius:6px!important;background:#eef4fc!important;font-weight:600!important}
+  html[data-ui-theme=dark] body #ledgerPage .ledger-icon-toolbar > details > summary,html[data-ui-theme=dark] body #ledgerPage.ledger-detail-open #ledgerStatementView.ledger-reference .statement-control-row > .statement-period > summary,html[data-ui-theme=dark] body #ledgerPage.ledger-detail-open #ledgerStatementView.ledger-reference .statement-control-row > .statement-options > summary,html[data-ui-theme=dark] body #ledgerPage.ledger-detail-open #ledgerStatementView.ledger-reference .statement-control-row > #statementRefresh,html[data-ui-theme=dark] body #ledgerPage.ledger-detail-open #ledgerStatementView.ledger-reference .statement-control-row > #statementReconciliationOpen,html[data-ui-theme=dark] body #ledgerPage #overviewPeriodClear,html[data-ui-theme=dark] body #ledgerPage #statementPeriodClear,html[data-ui-theme=dark] body #ledgerPage #statementExcel{background:#242424!important;border-color:#4a4a4a!important;color:#ececec!important}
+  html[data-ui-theme=dark] body #ledgerPage .ledger-icon-toolbar > details[open],html[data-ui-theme=dark] body #ledgerPage.ledger-detail-open #ledgerStatementView.ledger-reference .statement-control-row > .statement-options[open],html[data-ui-theme=dark] body #ledgerPage.ledger-detail-open #ledgerStatementView.ledger-reference .statement-control-row > .statement-period[open]{background:#181818!important;border-color:#404040!important}
+  html[data-ui-theme=dark] body #ledgerPage .ledger-icon-toolbar .ledger-overview-period > summary #overviewPeriodLabel,html[data-ui-theme=dark] body #ledgerPage.ledger-detail-open #ledgerStatementView.ledger-reference #statementViewSettings{background:#2f2f2f!important;color:#f0f0f0!important}
+  html[data-ui-theme=dark] body #ledgerPage.ledger-detail-open #ledgerStatementView.ledger-reference #statementReminderDate{background:#121212!important;color:#f2f2f2!important;border-color:#555!important}
+  html[data-ui-theme=dark] body #ledgerPage .ledger-due button{padding:3px 6px!important;border:0!important;background:transparent!important}
+  /* Premium Payment Filter Pills, KPI Strip, Mixed Activity & UPI QR UI */
+  html body #billsPage:has(#billForm:not([hidden])) .bill-filter-pills,html body #billsPage:has(#billForm:not([hidden])) .sales-table-summary.bill-kpi-strip{display:none!important}
+  html body .bill-filter-pills{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:5px!important;padding:5px!important;margin:10px 0 12px!important;border:1px solid #dfe7ef!important;border-radius:13px!important;background:#f3f7fb!important}
+  html body .bill-filter-pills button{width:100%!important;min-height:34px!important;margin:0!important;padding:6px 4px!important;border:0!important;border-radius:9px!important;background:transparent!important;color:#4a6076!important;font-size:11px!important;font-weight:650!important;box-shadow:none!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;transition:background-color .16s ease,color .16s ease,box-shadow .16s ease!important}
+  html body .bill-filter-pills button.is-active{background:#123d37!important;color:#fff!important;box-shadow:0 3px 10px #123d3726!important}
+  html body .bill-kpi-strip,html body #billsPage .sales-table-summary.bill-kpi-strip{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;align-items:stretch!important;gap:8px!important;margin:10px 0 12px!important;padding:0!important;border:0!important;background:transparent!important;box-shadow:none!important}
+  html body .bill-kpi-strip>div,html body #billsPage .sales-table-summary.bill-kpi-strip>div{padding:10px 10px!important;border:1px solid #dfe7ef!important;border-radius:13px!important;background:linear-gradient(160deg,#ffffff,#f7fafd)!important;box-shadow:0 4px 14px #14324e0a!important;min-width:0!important;text-align:left!important;font-size:10px!important;font-weight:650!important;text-transform:uppercase!important;letter-spacing:.05em!important;color:#62758a!important}
+  html body .bill-kpi-strip>div strong,html body #billsPage .sales-table-summary.bill-kpi-strip>div strong{display:block!important;margin-top:4px!important;font-size:13px!important;font-weight:750!important;letter-spacing:-.01em!important;color:#14304a!important;text-transform:none!important;font-variant-numeric:tabular-nums!important;overflow-wrap:anywhere!important}
+  html body .bill-kpi-strip>div:nth-child(2) strong,html body #billsPage .sales-table-summary.bill-kpi-strip>div:nth-child(2) strong{color:#087e5e!important}
+  html body .bill-kpi-strip>div:nth-child(3) strong,html body #billsPage .sales-table-summary.bill-kpi-strip>div:nth-child(3) strong{color:#b0263e!important}
+  html body .bill-pay-meta{display:flex!important;flex-wrap:wrap!important;align-items:center!important;justify-content:flex-end!important;gap:4px!important;margin-top:4px!important;font-size:10px!important;line-height:1.35!important}
+  html body .bill-status-pill{display:inline-flex!important;align-items:center!important;padding:2px 7px!important;border-radius:999px!important;font-size:9px!important;font-weight:750!important;letter-spacing:.03em!important;text-transform:uppercase!important}
+  html body .bill-status-pill.is-paid{background:#e5f7ef!important;color:#0a6e52!important}
+  html body .bill-status-pill.is-partial{background:#fff4df!important;color:#995c00!important}
+  html body .bill-status-pill.is-unpaid{background:#ffedf0!important;color:#a8243c!important}
+  html body #ledgerPage.ledger-detail-open #ledgerStatementView.ledger-reference .statement-tools{grid-template-columns:repeat(5,minmax(0,1fr))!important;gap:4px!important}
+  html body #ledgerPage.ledger-detail-open #ledgerStatementView.ledger-reference .statement-tools :is(button,a){padding:6px 2px!important}
+  html body #ledgerPage.ledger-detail-open #ledgerStatementView.ledger-reference .statement-tools span{font-size:9.5px!important;white-space:nowrap!important}
+  html body #homePage .ll-activity-row{border-color:#e3eae5!important;border-radius:16px!important;padding:12px 13px!important;background:linear-gradient(180deg,#ffffff,#fcfdfb)!important;box-shadow:0 6px 18px -8px #123d371a!important}
+  html body #homePage .ll-activity-icon{width:38px!important;flex-basis:38px!important;height:38px!important;border-radius:12px!important;font-size:15px!important}
+  html body #homePage .ll-activity-icon.is-in{background:#e6f7ef!important;color:#087e5e!important}
+  html body #homePage .ll-activity-icon.is-out{background:#ffedf0!important;color:#b0263e!important}
+  html body #homePage .ll-activity-icon.is-bill{background:#e8f1fb!important;color:#175096!important}
+  html body #homePage .ll-activity-badge{display:inline-block!important;padding:1px 6px!important;margin-right:4px!important;border-radius:999px!important;font-size:9px!important;font-weight:750!important;letter-spacing:.02em!important;background:#ebf4ef!important;color:#196953!important}
+  html body #homePage .ll-activity-badge.is-out{background:#ffedf0!important;color:#a8243c!important}
+  html body #homePage .ll-activity-badge.is-bill{background:#eaf1fb!important;color:#1b4f8c!important}
+  html body #homePage .ll-activity-amount.is-in{color:#087e5e!important}
+  html body #homePage .ll-activity-amount.is-out{color:#b0263e!important}
+  html body #homePage .app-shell-quick-grid button{border-radius:18px!important;border-color:#e2eae4!important;box-shadow:0 8px 22px -10px #123d371c!important;transition:transform .14s ease,box-shadow .14s ease!important}
+  html body #homePage .app-shell-quick-grid button:active{transform:scale(.985)}
+  html body #upiPayDialog .upi-qr-box{display:grid;place-items:center;gap:8px;padding:16px;margin:8px 0 12px;border:1px solid var(--ui-line,#dbe4ef);border-radius:16px;background:linear-gradient(160deg,#f5fbf8,#ffffff);text-align:center}
+  html body #upiPayDialog #upiQrPreview{padding:10px;border-radius:12px;background:#fff!important;box-shadow:0 4px 14px #00000012;line-height:0}
+  html body #upiPayDialog #upiQrPreview svg{display:block;border-radius:6px}
+  html body #upiPayDialog #upiQrIdLabel{font-size:13px;color:var(--ui-title,#123d37);word-break:break-all}
+  html body #upiPayDialog .upi-action-btn{display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:8px 14px;border-radius:10px;background:#123d37;color:#fff;font-size:12px;font-weight:650;text-decoration:none}
+  html body #invoicePrintDocument .original-bank-col,html body .original-invoice-sheet .original-bank-col{display:flex!important;align-items:flex-start!important;justify-content:space-between!important;gap:10px!important}
+  html body #invoicePrintDocument .original-bank-info,html body .original-invoice-sheet .original-bank-info{flex:1!important;min-width:0!important}
+  html body #invoicePrintDocument .original-upi-row,html body .original-invoice-sheet .original-upi-row{display:flex!important;align-items:center!important;gap:7px!important;margin:0!important;padding:5px 7px!important;border:1px dashed #64748b!important;border-radius:4px!important;background:#f4fbf8!important;color:#111!important;flex:none!important}
+  html body #invoicePrintDocument .original-upi-row svg,html body #invoicePrintDocument .original-upi-row img,html body .original-invoice-sheet .original-upi-row svg,html body .original-invoice-sheet .original-upi-row img{flex:none!important;width:54px!important;height:54px!important;object-fit:contain!important;border:1px solid #cbd5e1!important;border-radius:3px!important;background:#fff!important}
+  html body #invoicePrintDocument .original-upi-row b:first-child,html body .original-invoice-sheet .original-upi-row b:first-child{color:#123d37!important;font-size:9px!important}
+  html body #invoicePrintDocument .original-upi-row span,html body .original-invoice-sheet .original-upi-row span{font-size:8px!important}
+  html body #invoicePrintDocument .original-upi-row .original-upi-amt,html body .original-invoice-sheet .original-upi-row .original-upi-amt{color:#475569!important;font-size:7.5px!important}
+  /* QR Upload in Settings & Emerald Forest Premium UI */
+  html body #settingsForm .settings-qr-box{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:12px!important;margin-top:10px!important;padding:12px!important;border:1px solid #dce5df!important;border-radius:12px!important;background:#f7fbf9!important}
+  html body #settingsForm .settings-qr-meta{flex:1!important;min-width:0!important}
+  html body #settingsForm .settings-qr-meta b{display:block!important;font-size:13px!important;color:#123d37!important}
+  html body #settingsForm .settings-qr-meta small{display:block!important;font-size:11px!important;margin-top:2px!important;line-height:1.35!important}
+  html body #settingsForm .settings-qr-actions{display:flex!important;flex-wrap:wrap!important;gap:8px!important;margin-top:8px!important}
+  html body #settingsForm .settings-qr-upload-label{display:inline-flex!important;align-items:center!important;justify-content:center!important;min-height:36px!important;margin:0!important;padding:7px 12px!important;border-radius:9px!important;background:#1c5a4f!important;color:#fff!important;font-size:12px!important;font-weight:650!important;cursor:pointer!important}
+  html body #settingsForm #settingsQrRemove{width:auto!important;min-height:36px!important;margin:0!important;padding:7px 11px!important;font-size:12px!important}
+  html body #settingsForm #settingsQrThumb{width:68px!important;height:68px!important;object-fit:contain!important;border-radius:10px!important;border:1px solid #cddbd3!important;background:#fff!important;flex:none!important}
+  html:not([data-ui-theme=dark]) body :is(#homePage .classic-hero,#ledgerPage .ledger-head,#ledgerStatementView .statement-header):not(#uiControlGuard0):not(#uiControlGuard1):not(#uiControlGuard2):not(#uiControlGuard3){background:linear-gradient(128deg,#113c37 0%,#1c5a4f 58%,#218873 100%)!important;box-shadow:0 12px 26px -8px #113c3736!important}
+  html:not([data-ui-theme=dark]) body #homePage .classic-hero .classic-mark:not(#uiControlGuard0){color:#f5ce79!important}
+  html:not([data-ui-theme=dark]) body .app-shell-top{background:#f7fbf8f5!important;border-color:#dce8e0!important}
+  html:not([data-ui-theme=dark]) body .app-shell-brand-mark svg rect:first-child{fill:#123d37!important}
+  html:not([data-ui-theme=dark]) body .app-shell-bottom{background:rgba(255,255,255,.97)!important;border-color:#dce6e0!important}
+  html:not([data-ui-theme=dark]) body .app-shell-bottom button[aria-current="page"]{background:#dff3e9!important;color:#123d37!important}
+  html:not([data-ui-theme=dark]) body .app-shell-bottom button[aria-current="page"]>span:last-child:not(#uiControlGuard0){color:#123d37!important;font-weight:700!important}
+  html:not([data-ui-theme=dark]) body #homePage .app-shell-quick-grid{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px!important}
+  html:not([data-ui-theme=dark]) body #homePage .app-shell-quick-grid .classic-tile-icon{background:#dff3e9!important;color:#1c5a4f!important}
+  html:not([data-ui-theme=dark]) body :is(#f,#billForm,#customerForm,#settingsForm,#ledgerPartyFormInner) button[type=submit]:not(#uiControlGuard0):not(#uiControlGuard1):not(#uiControlGuard2):not(#uiControlGuard3),html:not([data-ui-theme=dark]) body #b:not(#uiControlGuard0){background:#1c5a4f!important;border-color:#1c5a4f!important;color:#fff!important}
+  html body #homePage .classic-hero{position:relative!important}
+  html body #homePage .ll-hero-search-btn{position:absolute!important;top:14px!important;right:14px!important;width:36px!important;height:36px!important;min-height:0!important;margin:0!important;padding:0!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;border-radius:10px!important;border:1px solid rgba(255,255,255,.22)!important;background:rgba(255,255,255,.14)!important;color:#fff!important;box-shadow:none!important}
+  html body #homePage .ll-profit-strip{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:8px!important;width:100%!important;min-height:0!important;margin:-6px 0 12px!important;padding:9px 12px!important;border:1px solid #d5e8de!important;border-radius:12px!important;background:#f4fbf7!important;color:#123d37!important;font-size:11px!important;box-shadow:none!important;text-align:left!important}
+  html body #homePage .ll-profit-strip span{font-weight:650!important;color:#4a655b!important;text-transform:uppercase!important;letter-spacing:.03em!important;font-size:10px!important}
+  html body #homePage .ll-profit-strip strong{font-size:11.5px!important;font-weight:750!important;color:#087e5e!important;font-variant-numeric:tabular-nums!important}
+  html[data-ui-theme=dark] body #homePage .ll-profit-strip{background:#181818!important;border-color:#3b3b3b!important}
+  html[data-ui-theme=dark] body #homePage .ll-profit-strip span{color:#bdbdbd!important}
+  html[data-ui-theme=dark] body #homePage .ll-profit-strip strong{color:#70dcb2!important}
+  html[data-ui-theme=dark] body #settingsForm .settings-qr-box{background:#181818!important;border-color:#3b3b3b!important}
+  html[data-ui-theme=dark] body #settingsForm .settings-qr-meta b{color:#f0f0f0!important}
+  html[data-ui-theme=dark] body #settingsForm .settings-qr-upload-label{background:#2c5e54!important;color:#fff!important}
+  html[data-ui-theme=dark] body #homePage .ll-activity-row{background:#181818!important;background-image:none!important;border-color:#404040!important;box-shadow:none!important}
+  html[data-ui-theme=dark] body .bill-filter-pills{background:#181818!important;border-color:#3a3a3a!important}
+  html[data-ui-theme=dark] body .bill-filter-pills button{color:#bdbdbd!important}
+  html[data-ui-theme=dark] body .bill-filter-pills button.is-active{background:#343434!important;color:#fff!important;box-shadow:none!important}
+  html[data-ui-theme=dark] body .bill-kpi-strip>div,html[data-ui-theme=dark] body #billsPage .sales-table-summary.bill-kpi-strip>div{background:#1a1a1a!important;background-image:none!important;border-color:#3d3d3d!important;color:#b8b8b8!important;box-shadow:none!important}
+  html[data-ui-theme=dark] body .bill-kpi-strip>div strong,html[data-ui-theme=dark] body #billsPage .sales-table-summary.bill-kpi-strip>div strong{color:#f2f2f2!important}
+  html[data-ui-theme=dark] body .bill-kpi-strip>div:nth-child(2) strong,html[data-ui-theme=dark] body #billsPage .sales-table-summary.bill-kpi-strip>div:nth-child(2) strong{color:#70dcb2!important}
+  html[data-ui-theme=dark] body .bill-kpi-strip>div:nth-child(3) strong,html[data-ui-theme=dark] body #billsPage .sales-table-summary.bill-kpi-strip>div:nth-child(3) strong{color:#ff8c9c!important}
+  html[data-ui-theme=dark] body .bill-status-pill.is-paid{background:#113a2d!important;color:#7ee6be!important}
+  html[data-ui-theme=dark] body .bill-status-pill.is-partial{background:#3d2b0d!important;color:#ffd07b!important}
+  html[data-ui-theme=dark] body .bill-status-pill.is-unpaid{background:#421822!important;color:#ff9cae!important}
+  html[data-ui-theme=dark] body #homePage .ll-activity-icon.is-in{background:#113a2d!important;color:#7ee6be!important}
+  html[data-ui-theme=dark] body #homePage .ll-activity-icon.is-out{background:#421822!important;color:#ff9cae!important}
+  html[data-ui-theme=dark] body #homePage .ll-activity-icon.is-bill{background:#1b2c44!important;color:#9cc7ff!important}
+  html[data-ui-theme=dark] body #homePage .ll-activity-badge{background:#282828!important;color:#7ee6be!important}
+  html[data-ui-theme=dark] body #homePage .ll-activity-badge.is-out{background:#3a1d24!important;color:#ff9cae!important}
+  html[data-ui-theme=dark] body #homePage .ll-activity-badge.is-bill{background:#1d2b3e!important;color:#9cc7ff!important}
+  html[data-ui-theme=dark] body #homePage .ll-activity-amount.is-in{color:#7ee6be!important}
+  html[data-ui-theme=dark] body #homePage .ll-activity-amount.is-out{color:#ff9cae!important}
+  html[data-ui-theme=dark] body #upiPayDialog .upi-qr-box{background:#1c1c1c!important;background-image:none!important;border-color:#3d3d3d!important}
+  html[data-ui-theme=dark] body #upiPayDialog #upiQrIdLabel{color:#f0f0f0!important}
+  /* Home Stats Bar, Sales Overdue & Avatars, Ledger Remind All, Settings QR/Theme & Day Book */
+  html body #homePage .ll-home-stats-bar{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:8px!important;margin:10px 0 14px!important}
+  html body #homePage .ll-home-stat{margin:0!important;padding:10px 10px!important;border:1px solid #dfe7ef!important;border-radius:14px!important;background:#fff!important;color:#5a6e85!important;text-align:left!important;box-shadow:0 4px 14px #14324e0a!important;display:flex!important;flex-direction:column!important;gap:3px!important;min-height:0!important}
+  html body #homePage .ll-home-stat span{font-size:10px!important;font-weight:650!important;text-transform:uppercase!important;letter-spacing:.04em!important;color:#62758a!important}
+  html body #homePage .ll-home-stat strong{font-size:14px!important;font-weight:750!important;color:#123d37!important;font-variant-numeric:tabular-nums!important}
+  html body #homePage .ll-home-stat[data-stat-go="ledger"] strong{color:#175096!important}
+  html body #homePage .ll-home-stat[data-stat-go="bills"] strong{color:#b0263e!important}
+  html body .bill-party-avatar{display:inline-flex!important;align-items:center!important;justify-content:center!important;width:18px!important;height:18px!important;border-radius:999px!important;background:#e6f0fc!important;color:#175096!important;font-size:9px!important;font-weight:750!important;flex:none!important}
+  html body .bill-overdue-badge{display:inline-flex!important;align-items:center!important;padding:2px 6px!important;border-radius:999px!important;background:#fde9ec!important;color:#a81931!important;font-size:9px!important;font-weight:750!important}
+  html body .ll-empty-state{display:grid!important;place-items:center!important;gap:4px!important;padding:24px 16px!important;margin:10px 0!important;border:1px dashed #cfdbe6!important;border-radius:14px!important;background:#f8fbfe!important;text-align:center!important;color:#4a6076!important}
+  html body .ll-empty-state span{font-size:26px!important;line-height:1!important}
+  html body .ll-empty-state strong{font-size:14px!important;color:#183e6b!important}
+  html body .ll-empty-state small{font-size:12px!important;color:#62758a!important}
+  html body #ledgerPage.ledger-detail-open .ledger-remind-all-bar{display:none!important}
+  html body #ledgerPage .ledger-remind-all-bar{margin:0 10px 8px!important}
+  html body #ledgerPage #ledgerRemindAllOpen{width:100%!important;min-height:38px!important;margin:0!important;padding:8px 12px!important;border:1px solid #d5e5f7!important;border-radius:11px!important;background:#eef5fe!important;color:#175096!important;font-size:12px!important;font-weight:650!important;box-shadow:none!important}
+  html body #ledgerPage .ledger-last-activity{display:block!important;margin-top:2px!important;font-size:10px!important;color:#6b7e94!important;font-weight:500!important}
+  html body #ledgerRemindAllDialog .remind-all-list,html body #dayBookDialog .daybook-rows{list-style:none!important;margin:10px 0 0!important;padding:0!important;display:grid!important;gap:8px!important}
+  html body #ledgerRemindAllDialog .remind-all-row,html body #dayBookDialog .daybook-row{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:10px!important;padding:10px 12px!important;border:1px solid #dfe7ef!important;border-radius:12px!important;background:#fff!important}
+  html body #ledgerRemindAllDialog .remind-all-row strong,html body #dayBookDialog .daybook-row>div strong{display:block!important;font-size:13px!important;color:#183e6b!important}
+  html body #ledgerRemindAllDialog .remind-all-row small,html body #dayBookDialog .daybook-row>div small{display:block!important;font-size:11px!important;color:#5a6e85!important;margin-top:2px!important}
+  html body #ledgerRemindAllDialog .remind-all-row button,html body #customerAgeingDialog .ageing-remind-btn{width:auto!important;min-height:32px!important;margin:4px 0 0!important;padding:5px 10px!important;border-radius:8px!important;background:#087e5e!important;color:#fff!important;font-size:11px!important;font-weight:650!important;box-shadow:none!important}
+  html body #dayBookDialog .daybook-amt{font-size:13px!important;font-variant-numeric:tabular-nums!important;white-space:nowrap!important}
+  html body #dayBookDialog .daybook-amt.is-in{color:#087e5e!important}
+  html body #dayBookDialog .daybook-amt.is-out{color:#b0263e!important}
+  html body #settingsForm .settings-upi-row{display:flex!important;gap:8px!important;align-items:center!important;margin-top:4px!important}
+  html body #settingsForm .settings-upi-row input{flex:1!important;margin:0!important}
+  html body #settingsForm #settingsUpiQrBtn{width:auto!important;flex:none!important;margin:0!important;padding:8px 12px!important;min-height:40px!important;white-space:nowrap!important}
+  html[data-ui-theme=dark] body #homePage .ll-home-stat{background:#181818!important;border-color:#3b3b3b!important;box-shadow:none!important}
+  html[data-ui-theme=dark] body #homePage .ll-home-stat span{color:#bdbdbd!important}
+  html[data-ui-theme=dark] body #homePage .ll-home-stat strong{color:#70dcb2!important}
+  html[data-ui-theme=dark] body #homePage .ll-home-stat[data-stat-go="ledger"] strong{color:#8ebfff!important}
+  html[data-ui-theme=dark] body #homePage .ll-home-stat[data-stat-go="bills"] strong{color:#ff8c9c!important}
+  html[data-ui-theme=dark] body .bill-party-avatar{background:#223147!important;color:#9cc7ff!important}
+  html[data-ui-theme=dark] body .bill-overdue-badge{background:#471622!important;color:#ff9cae!important}
+  html[data-ui-theme=dark] body .ll-empty-state{background:#181818!important;border-color:#444!important;color:#c8c8c8!important}
+  html[data-ui-theme=dark] body #ledgerPage #ledgerRemindAllOpen{background:#1f2b3d!important;border-color:#3a4f6b!important;color:#9cc7ff!important}
+  html[data-ui-theme=dark] body #ledgerPage .ledger-last-activity{color:#a8a8a8!important}
+  html[data-ui-theme=dark] body #ledgerRemindAllDialog .remind-all-row,html[data-ui-theme=dark] body #dayBookDialog .daybook-row{background:#181818!important;border-color:#3b3b3b!important}
+  html[data-ui-theme=dark] body #ledgerRemindAllDialog .remind-all-row strong,html[data-ui-theme=dark] body #dayBookDialog .daybook-row>div strong{color:#f0f0f0!important}
+  html[data-ui-theme=dark] body #ledgerRemindAllDialog .remind-all-row small,html[data-ui-theme=dark] body #dayBookDialog .daybook-row>div small{color:#bdbdbd!important}
+  html[data-ui-theme=dark] body #dayBookDialog .daybook-amt.is-in{color:#70dcb2!important}
+  html[data-ui-theme=dark] body #dayBookDialog .daybook-amt.is-out{color:#ff8c9c!important}
+  /* Dedicated #upiSettingsPage & Shared QR Upload Box Styling */
+  html body #accountQrUpload,html body #settingsQrUpload,html body .account-qr-box input[type="file"],html body .settings-qr-box input[type="file"]{display:none!important;position:absolute!important;width:0!important;height:0!important;opacity:0!important;pointer-events:none!important}
+  html body #upiSettingsPage .settings-upi-row,html body #settingsForm .settings-upi-row{display:flex!important;gap:8px!important;align-items:center!important;margin-top:5px!important}
+  html body #upiSettingsPage .settings-upi-row input{flex:1!important;min-width:0!important;margin:0!important}
+  html body #upiSettingsPage #accountUpiViewQr{width:auto!important;flex:none!important;min-height:40px!important;margin:0!important;padding:8px 14px!important;white-space:nowrap!important}
+  html body #upiSettingsPage .settings-qr-box{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:12px!important;margin-top:12px!important;padding:12px!important;border:1px solid #dce5df!important;border-radius:12px!important;background:#f7fbf9!important}
+  html body #upiSettingsPage .settings-qr-meta{flex:1!important;min-width:0!important}
+  html body #upiSettingsPage .settings-qr-meta b{display:block!important;font-size:13px!important;color:#123d37!important}
+  html body #upiSettingsPage .settings-qr-meta small{display:block!important;font-size:11px!important;margin-top:2px!important;line-height:1.35!important}
+  html body #upiSettingsPage .settings-qr-actions{display:flex!important;flex-wrap:wrap!important;gap:8px!important;margin-top:8px!important}
+  html body #upiSettingsPage .upi-settings-back{display:inline-flex!important;align-items:center!important;width:auto!important;min-height:36px!important;margin:0 0 12px!important;padding:7px 12px!important;border-radius:10px!important;border:1px solid #d5e5dc!important;background:#f2faf6!important;color:#123d37!important;font-size:13px!important;font-weight:650!important;box-shadow:none!important}
+  html body #upiSettingsPage .settings-qr-upload-label,
+  html body #upiSettingsPage .settings-qr-upload-label span,
+  html body #settingsForm .settings-qr-upload-label,
+  html body #settingsForm .settings-qr-upload-label span{display:inline-flex!important;align-items:center!important;justify-content:center!important;min-height:36px!important;margin:0!important;padding:7px 14px!important;border-radius:9px!important;background:#1c5a4f!important;color:#ffffff!important;font-size:12px!important;font-weight:700!important;cursor:pointer!important}
+  html body #upiSettingsPage .settings-qr-upload-label span,
+  html body #settingsForm .settings-qr-upload-label span{min-height:0!important;padding:0!important;background:transparent!important}
+  html body #upiSettingsPage #accountQrRemove{width:auto!important;min-height:36px!important;margin:0!important;padding:7px 12px!important;font-size:12px!important}
+  html body #upiSettingsPage #accountQrThumb{width:68px!important;height:68px!important;object-fit:contain!important;border-radius:10px!important;border:1px solid #cddbd3!important;background:#fff!important;flex:none!important}
+  html body #upiSettingsPage #accountUpiSaveBtn{background:#1c5a4f!important;border-color:#1c5a4f!important;color:#ffffff!important}
+  html[data-ui-theme=dark] body #upiSettingsPage .settings-qr-box{background:#181818!important;border-color:#3b3b3b!important}
+  html[data-ui-theme=dark] body #upiSettingsPage .settings-qr-meta b{color:#f0f0f0!important}
+  /* High-Contrast Text on Emerald Forest Dark Green Ledger & Statement Headers */
+  html:not([data-ui-theme=dark]) body #ledgerPage:not(.ledger-detail-open) .ledger-head,
+  html:not([data-ui-theme=dark]) body #ledgerPage:not(.ledger-detail-open) #ledgerBrandName{color:#ffffff!important}
+  html:not([data-ui-theme=dark]) body #ledgerPage:not(.ledger-detail-open) #ledgerRefresh{color:#ffffff!important;border-color:rgba(255,255,255,.45)!important;background:rgba(255,255,255,.16)!important}
+  html:not([data-ui-theme=dark]) body #ledgerPage:not(.ledger-detail-open) :is(#ledgerCustomerTab,#ledgerSupplierTab):not(#uiControlGuard0):not(#uiControlGuard1):not(#uiControlGuard2):not(#uiControlGuard3),
+  html:not([data-ui-theme=dark]) body #ledgerPage:not(.ledger-detail-open) :is(#ledgerCustomerTab,#ledgerSupplierTab) span{color:#dff5ec!important;font-weight:650!important;opacity:1!important}
+  html:not([data-ui-theme=dark]) body #ledgerPage:not(.ledger-detail-open) :is(#ledgerCustomerTab,#ledgerSupplierTab).active:not(#uiControlGuard0):not(#uiControlGuard1):not(#uiControlGuard2):not(#uiControlGuard3),
+  html:not([data-ui-theme=dark]) body #ledgerPage:not(.ledger-detail-open) :is(#ledgerCustomerTab,#ledgerSupplierTab).active span{color:#ffffff!important;font-weight:750!important;background:rgba(255,255,255,.16)!important;border-bottom-color:#f5ce79!important;opacity:1!important}
+  html:not([data-ui-theme=dark]) body #ledgerPage.ledger-detail-open #ledgerStatementView.ledger-reference .statement-header,
+  html:not([data-ui-theme=dark]) body #ledgerPage.ledger-detail-open #ledgerStatementView .statement-header{color:#ffffff!important}
+  html:not([data-ui-theme=dark]) body #ledgerPage.ledger-detail-open #ledgerStatementView.ledger-reference :is(#statementName,#statementBalance,#statementBack,#statementBack svg,#statementBack svg path){color:#ffffff!important;stroke:#ffffff!important}
+  html:not([data-ui-theme=dark]) body #ledgerPage.ledger-detail-open #ledgerStatementView.ledger-reference #statementViewSettings{background:rgba(255,255,255,.18)!important;color:#ffffff!important;border:1px solid rgba(255,255,255,.35)!important;padding:3px 9px!important;border-radius:8px!important;text-decoration:none!important}
+  html:not([data-ui-theme=dark]) body #ledgerPage.ledger-detail-open #ledgerStatementView.ledger-reference .statement-header :is(#statementPartyType,#statementBalanceLabel,.statement-flow-summary span,.statement-reminder span,small,label):not(#uiControlGuard0):not(#uiControlGuard1):not(#uiControlGuard2):not(#uiControlGuard3){color:#d7efe5!important}
+  html:not([data-ui-theme=dark]) body #ledgerPage.ledger-detail-open #ledgerStatementView.ledger-reference .statement-header :is(.statement-brand,.statement-top-brand,h2,b,strong):not(#uiControlGuard0):not(#uiControlGuard1):not(#uiControlGuard2):not(#uiControlGuard3){color:#ffffff!important}
+  html:not([data-ui-theme=dark]) body #ledgerPage.ledger-detail-open #ledgerStatementView.ledger-reference #statementAvatar{background:rgba(255,255,255,.2)!important;color:#ffffff!important}
+  html:not([data-ui-theme=dark]) body #ledgerPage.ledger-detail-open #ledgerStatementView.ledger-reference .statement-balance,
+  html:not([data-ui-theme=dark]) body #ledgerPage.ledger-detail-open #ledgerStatementView.ledger-reference .statement-reminder{border-top-color:rgba(255,255,255,.2)!important}
+  html:not([data-ui-theme=dark]) body #ledgerPage.ledger-detail-open #ledgerStatementView.ledger-reference .statement-flow-summary>div:first-child{border-right-color:rgba(255,255,255,.2)!important}
+  html:not([data-ui-theme=dark]) body #ledgerPage.ledger-detail-open #ledgerStatementView.ledger-reference .statement-flow-summary>div:first-child strong{color:#ffc2cb!important}
+  html:not([data-ui-theme=dark]) body #ledgerPage.ledger-detail-open #ledgerStatementView.ledger-reference .statement-flow-summary>div:last-child strong{color:#8df2cd!important}
+  html:not([data-ui-theme=dark]) body #ledgerPage.ledger-detail-open #ledgerStatementView.ledger-reference #statementReminderDate{background:rgba(255,255,255,.94)!important;color:#123d37!important;border-color:rgba(255,255,255,.4)!important}
+  html body #upiPayDialog .upi-action-btn{background:#1c5a4f!important;color:#ffffff!important}
+  html body #upiPayDialog #upiPayClose{width:auto!important;min-height:34px!important;margin:0!important;padding:6px 12px!important;border-radius:8px!important;background:#eef3f0!important;color:#123d37!important}
+}

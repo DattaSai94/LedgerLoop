@@ -70,7 +70,14 @@ final class PhoneInvoicePdf {
   String[] labels={"Supplier's Ref.","Other Reference(s)","Buyer's Order No.","Dated","Dispatch Document No.","Delivery Note Date","Dispatch through","Destination","Terms of Delivery"};
   float[] ys=supply?new float[]{121.3f,121.3f,147.4f,147.4f,175.7f,175.7f,202.5f,202.5f,230}:new float[]{154.8f,154.8f,190.5f,190.5f,223.9f,223.9f,258.7f,258.7f,293.2f};
   for(int i=0;i<labels.length;i++)fit(labels[i],i%2==0?split:right,ys[i],i%2==0?right-split-4:592-right,size,false);
-  if(supply){text("ARC",split,215.9f,size,false,false);fit(invoice.optString("city",""),right,215.9f,592-right,size,false);}
+  String transport=invoice.optString("transport","").trim();
+  if(supply){
+   String bosTransport=!transport.isEmpty()?transport:(primary?"ARC":"");
+   if(!bosTransport.isEmpty())fit(bosTransport,split,215.9f,right-split-4,size,false);
+   fit(invoice.optString("city",""),right,215.9f,592-right,size,false);
+  }else if(!transport.isEmpty()){
+   fit(transport,split,272.5f,right-split-4,size,true);
+  }
   float buyer=supply?162.4f:190.3f,step=supply?13.4f:17.4f;
   fit(invoice.optString("clientName","Customer"),20,buyer,split-24,supply?9.2f:12.2f,true);
   fit(invoice.optString("clientAddress1","").replace('\n',' '),20,buyer+step,split-24,size,false);
@@ -85,7 +92,8 @@ final class PhoneInvoicePdf {
  private byte[] write(String amountWords,String taxWords)throws Exception{
   JSONArray source=invoice.optJSONArray("items");if(source==null||source.length()==0)source=new JSONArray().put(new JSONObject().put("itemName",invoice.optString("itemName","Goods / services")).put("quantity",invoice.optDouble("quantity",0)).put("rate",invoice.optDouble("rate",0)));
   int at=0,pageNo=0,descriptionOffset=0;do{
-   page=pdf.startPage(new PdfDocument.PageInfo.Builder(612,792,++pageNo).create());canvas=page.getCanvas();header();
+   page=pdf.startPage(new PdfDocument.PageInfo.Builder(595,842,++pageNo).create());canvas=page.getCanvas();
+   float a4Scale=595f/612f;canvas.save();canvas.translate(0f,(842f-792f*a4Scale)/2f);canvas.scale(a4Scale,a4Scale);header();
    float y=supply?269.5f:328.3f,limit=supply?382f:404f,fs=supply?8.3f:11.3f,descX=supply?47:69,descWidth=supply?190:112;
    do{JSONObject item=source.getJSONObject(at);List<String> description=lines(item.optString("itemName",item.optString("description","Goods")),descWidth,fs,false);int available=Math.max(0,(int)((limit-y)/(fs+2))+1),take=Math.min(description.size()-descriptionOffset,available);
     if(take==0)break;
@@ -106,6 +114,7 @@ final class PhoneInvoicePdf {
    }while(at<source.length());
    if(at==source.length())totals(amountWords,taxWords,source);else text("Continued on next page",20,supply?407.2f:495.9f,fs,true,false);
    if(pageNo>1||at<source.length())text("Page "+pageNo,592,supply?580:782,8,false,true);
+   canvas.restore();
    pdf.finishPage(page);page=null;
   }while(at<source.length());
   ByteArrayOutputStream bytes=new ByteArrayOutputStream();pdf.writeTo(bytes);return bytes.toByteArray();
@@ -133,8 +142,52 @@ final class PhoneInvoicePdf {
   float val=supply?387.9f:326.4f;
   String[] labels={"Bank Name :","A/c No:","Branch & IFSC:"},values={bank,account,branch};float[] ys=supply?new float[]{476.4f,490.5f,505.3f}:new float[]{649.4f,666.8f,684.2f};
   for(int i=0;i<3;i++){fit(labels[i],split,ys[i],val-split-3,fs,false);fit(values[i],val,ys[i],592-val,fs,true);}
+  String upiId=setting("businessUpiId","");
+  Bitmap qrBmp=decodeQrBitmap(settings.optString("businessUpiQrData","").trim());
+  if(qrBmp!=null||!upiId.isEmpty())drawUpiQr(qrBmp,upiId,total,supply);
   text("Customers's Seal and Signature",20,supply?524.4f:715.4f,fs,false,false);text("for "+business(),592,supply?524.4f:715.4f,fs,true,true);
   text("Authorised Signatory",592,supply?553.8f:747.1f,fs,false,true);center("This is a Computer Generated Invoice",18,594,supply?566.7f:764.5f,fs,false);
+ }
+ private void drawUpiQr(Bitmap qrBmp,String upiId,double totalAmt,boolean isSupply){
+  if(qrBmp==null&&upiId.isEmpty())return;
+  float cardLeft=isSupply?486f:460f,cardRight=591f,cardTop=isSupply?457f:636f,cardBot=isSupply?507f:699f;
+  Paint bg=new Paint(Paint.ANTI_ALIAS_FLAG);
+  bg.setColor(Color.rgb(244,251,248));
+  RectF cardRect=new RectF(cardLeft,pageY(cardTop),cardRight,pageY(cardBot));
+  canvas.drawRoundRect(cardRect,4f,4f,bg);
+  Paint border=new Paint(Paint.ANTI_ALIAS_FLAG);
+  border.setStyle(Paint.Style.STROKE);border.setColor(Color.rgb(185,208,198));border.setStrokeWidth(.65f);
+  border.setPathEffect(new DashPathEffect(new float[]{3f,2f},0f));
+  canvas.drawLine(cardLeft+2f,pageY(cardTop),cardRight-2f,pageY(cardTop),border);
+  float pad=3.5f,textX=cardLeft+pad;
+  if(qrBmp!=null){
+   float qrSide=(cardBot-cardTop)-pad*2f;
+   float top=pageY(cardTop+pad),bottom=pageY(cardTop+pad+qrSide);
+   RectF dst=new RectF(cardLeft+pad,top,cardLeft+pad+(bottom-top),bottom);
+   Paint frame=new Paint(Paint.ANTI_ALIAS_FLAG);
+   frame.setColor(Color.WHITE);canvas.drawRect(dst,frame);
+   canvas.drawBitmap(qrBmp,null,dst,ink);
+   frame.setStyle(Paint.Style.STROKE);frame.setColor(Color.rgb(203,213,225));frame.setStrokeWidth(.5f);
+   canvas.drawRect(dst,frame);
+   qrBmp.recycle();
+   textX=dst.right+4f;
+  }
+  float maxW=cardRight-textX-3f;
+  if(maxW>18f){
+   float y1=cardTop+(isSupply?15f:20f),y2=cardTop+(isSupply?27f:35f),y3=cardTop+(isSupply?39f:50f);
+   fit("Scan & Pay via UPI",textX,y1,maxW,isSupply?6.2f:7.8f,true);
+   if(!upiId.isEmpty())fit("UPI ID: "+upiId,textX,y2,maxW,isSupply?5.9f:7.3f,false);
+   if(totalAmt>0)fit("Amount: ₹"+money(totalAmt),textX,y3,maxW,isSupply?5.7f:7.0f,false);
+  }
+ }
+ private Bitmap decodeQrBitmap(String dataUrl){
+  if(dataUrl==null||dataUrl.isEmpty()||!dataUrl.startsWith("data:image/"))return null;
+  int comma=dataUrl.indexOf(',');
+  String b64=comma>=0?dataUrl.substring(comma+1):dataUrl;
+  try{
+   byte[] raw=android.util.Base64.decode(b64,android.util.Base64.DEFAULT);
+   return BitmapFactory.decodeByteArray(raw,0,raw.length);
+  }catch(Exception ignored){return null;}
  }
  private void taxSummary(double amount,double tax,boolean local){
   text("HSN /SAC",78.9f,530.7f,11.3f,false,false);center("Taxable Value",184.24f,256.49f,530.7f,10,false);center("Total",526.77f,594.33f,531,11.3f,false);center("Tax",526.77f,594.33f,548.4f,11.3f,false);

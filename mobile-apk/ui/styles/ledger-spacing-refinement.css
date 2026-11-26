@@ -26,7 +26,7 @@ html body #ledgerPage:not(.ledger-detail-open) .ledger-overview-totals strong{ma
 html body #ledgerPage:not(.ledger-detail-open) .ledger-icon-toolbar{margin:4px 10px!important;gap:6px!important}
 html body #ledgerPage:not(.ledger-detail-open) .ledger-searchbar{margin:4px 10px!important;gap:6px!important;display:flex!important;align-items:center!important}
 html body #ledgerPage:not(.ledger-detail-open) .ledger-searchbar input{min-width:0!important;flex:1!important;min-height:40px!important;margin:0!important;padding:7px 9px!important}
-html body #ledgerPage:not(.ledger-detail-open) .ledger-searchbar select{width:90px!important;min-height:40px!important;padding:6px!important;margin:0!important}
+html body #ledgerPage:not(.ledger-detail-open) .ledger-searchbar select{width:auto!important;min-width:124px!important;max-width:146px!important;min-height:40px!important;padding:6px 28px 6px 9px!important;margin:0!important}
 html body #ledgerPage:not(.ledger-detail-open) .ledger-add-party-control{margin:0!important;flex:none!important}
 html body #ledgerPage:not(.ledger-detail-open) .ledger-party-card{min-height:56px!important}
 html body #ledgerPage:not(.ledger-detail-open) .ledger-open{min-height:56px!important;padding:7px 10px!important}
@@ -53,8 +53,8 @@ html body #ledgerPage:not(.ledger-detail-open) .ledger-tabs button.active{color:
 html body #homePage .classic-hero{box-sizing:border-box!important;margin:0 0 14px!important;padding:20px!important;border-radius:18px!important;box-shadow:0 5px 16px #163e7012!important}
 html body #homePage .classic-hero h1{font-size:25px!important;letter-spacing:-.025em!important;margin:8px 0!important}
 html body #homePage .ll-home-cloud{margin-top:14px!important;padding-top:12px!important;border-top:1px solid #ffffff26!important}
-html body #homePage .app-shell-quick-grid{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:8px!important}
-html body #homePage .app-shell-quick-grid button{display:flex!important;flex-direction:column!important;align-items:flex-start!important;justify-content:space-between!important;min-width:0!important;min-height:100px!important;padding:12px 10px!important;border-radius:14px!important;font-size:12px!important;line-height:1.35!important;text-align:left!important}
+html body #homePage .app-shell-quick-grid{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important}
+html body #homePage .app-shell-quick-grid button{display:flex!important;flex-direction:column!important;align-items:flex-start!important;justify-content:space-between!important;min-width:0!important;min-height:84px!important;padding:12px!important;border-radius:14px!important;font-size:12px!important;line-height:1.35!important;text-align:left!important}
 html body #homePage .ll-activity-row{margin:6px 0!important;border:1px solid var(--ll-line)!important;border-radius:12px!important;padding:12px!important}
 html body #accountPage .account-feature-group button{border-radius:9px!important;padding:9px 6px!important}
 html body #accountPage .account-feature-icon{width:34px!important;height:34px!important;min-width:34px!important;border-radius:10px!important}

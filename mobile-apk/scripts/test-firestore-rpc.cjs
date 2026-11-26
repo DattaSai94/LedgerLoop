@@ -276,3 +276,12 @@ test('Offline ageing and recovery operations stay local and refresh records afte
  await h.call('saveLedgerCustomer',{name:'Ageing',partyType:'Customer'});await h.call('saveLedgerEntry',{customer:'Ageing',kind:'gave',amount:50,date:'2026-07-01'});const aged=await h.call('getCustomerAgeing',{asOf:'2026-10-31'});assert.equal(aged.totals[3],50);
  const reads=h.calls.filter(c=>c.method==='read').length;assert.equal((await h.call('undoRecordChange','CHANGE_SYNTH')).undone,true);assert.ok(h.calls.filter(c=>c.method==='read').length>reads);assert.equal(seen[1],'CHANGE_SYNTH');assert.equal(h.calls.filter(c=>c.kind==='remote').length,0);
 });
+
+test('Cashbook saves into Settings cleanly and transient retry warnings do not flash error status',async()=>{
+ const h=harness({},new Map(),{localFirst:true});
+ const saved=await h.call('saveCashbookEntry',{kind:'in',amount:250,date:'2026-11-26',category:'Cash Sale',note:'Opening'});
+ assert.equal(saved.cashbook.summary.balance,250);
+ assert.equal(h.state.Settings.some(([k])=>k==='cb:'+saved.entryId),true);
+ h.c.__localSyncChanged({localFirst:true,pendingCount:1,error:'Saved on phone · background sync will retry. Timeout',lastSync:0,syncRunning:false});
+ assert.equal(h.c.ledgerSyncState.status,'pending');
+});

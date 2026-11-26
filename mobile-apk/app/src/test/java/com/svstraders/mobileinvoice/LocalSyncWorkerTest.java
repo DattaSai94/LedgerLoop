@@ -120,4 +120,16 @@ public class LocalSyncWorkerTest {
   }
  }
 
+ @Test public void incrementalReadPreservesUnchangedCloudTablesAndClearsStaleError()throws Exception{
+  try(LocalRecordStore phone=new LocalRecordStore(RuntimeEnvironment.getApplication())){phone.initialize("account_A",snapshot());phone.error("account_A","Saved on phone · background sync will retry. Timeout");}
+  FirebaseAuth auth=signedInAuth();
+  try(MockedStatic<FirebaseAuth> singleton=mockStatic(FirebaseAuth.class);MockedConstruction<FirebaseRecordStore> remote=mockConstruction(FirebaseRecordStore.class,(store,context)->when(store.execute(anyString(),anyString())).thenAnswer(call->{
+   JSONObject req=new JSONObject((String)call.getArgument(1));assertTrue(req.has("knownRevisions"));JSONArray tables=new JSONArray();for(String table:LocalRecordJournal.TABLES)tables.put(new JSONObject().put("table",table).put("revision",2).put("unchanged",true));return new JSONObject().put("tables",tables);
+  }))){
+   singleton.when(FirebaseAuth::getInstance).thenReturn(auth);
+   assertTrue(LocalSyncWorker.synchronize(RuntimeEnvironment.getApplication(),"account_A",false,()->false) instanceof ListenableWorker.Result.Success);
+   try(LocalRecordStore phone=new LocalRecordStore(RuntimeEnvironment.getApplication())){assertEquals("",phone.status("account_A").getString("error"));assertEquals(1,phone.journal("account_A").getJSONObject("local").getJSONArray("Ledger").length());}
+  }
+ }
+
 }

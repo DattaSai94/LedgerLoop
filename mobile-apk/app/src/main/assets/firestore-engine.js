@@ -9,10 +9,10 @@ function sheet(name){return {getName:()=>name,getLastRow:()=>rowsFor(name).lengt
 const SpreadsheetApp={openById:()=>({getSheetByName:name=>tables[name]?sheet(name):null,insertSheet:name=>{tables[name]=[];dirty.add(name);return sheet(name);}}),flush(){}};
 const LockService={getScriptLock:()=>({waitLock(){},releaseLock(){},hasLock:()=>true})};
 const Session={getScriptTimeZone:()=> 'Asia/Kolkata',getActiveUser:()=>({getEmail:()=>''}),getEffectiveUser:()=>({getEmail:()=>''})};
-const PropertiesService={getScriptProperties:()=>({getProperties:()=>({...settings}),getProperty:key=>settings[key]||null,setProperties(values){Object.assign(settings,values);dirty.add('Settings');}})};
+const PropertiesService={getScriptProperties:()=>({getProperties:()=>({...settings}),getProperty:key=>settings[key]||null,setProperties(values){Object.assign(settings,values);dirty.add('Settings');},deleteProperty(key){if(Object.prototype.hasOwnProperty.call(settings,key)){delete settings[key];dirty.add('Settings');}}})};
 const Utilities={getUuid:()=>root.crypto?.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2),formatDate(value,zone,format){const date=dateValue(value);if(!(date instanceof Date)||isNaN(date.getTime()))return '';const iso=new Date(date.getTime()+19800000).toISOString();if(format==='yyyy-MM-dd')return iso.slice(0,10);if(format==='yyyy-MM')return iso.slice(0,7);return iso.replace(/[-:TZ.]/g,'').slice(0,14);}};
 const DriveApp={getFileById:()=>({setTrashed(){}})};
-const MASTER_TEMPLATE_ID="local-firestore", INVOICE_DATA_SHEET_NAME="InvoiceData"; const C={invoiceNumber:1,invoiceDate:2,clientName:3,clientAddress1:4,cellNo:5,gstNumber:6,city:7,state:8,quantity:9,rate:10,amount:11,tax18:12,totalValue:13,fileName:15,fileUrl:16,documentType:17,nonTaxableAmount:19,itemName:22,hsnSac:23,itemsJson:25};let mobileTenant_=null;function tenantSpreadsheetId_(){return MASTER_TEMPLATE_ID;}function tenantProperties_(){return PropertiesService.getScriptProperties();}function createInvoiceFile(data){return {name:invoicePdfFileName_(data.invoiceNumber,data.clientName,data.documentType),url:invoiceArchiveUrl,previewUrl:"",downloadUrl:"",pdf:null};}function saveLedgerPicture_(form){return form._uploadedPictureUrl||"";}const RESTORABLE_DATA_SHEETS_=[{name:"InvoiceData",key:r=>[String(r[16]||"Tax Invoice").toLowerCase(),String(r[0]||"").toLowerCase()]},...[["Customers",0],["Ledger Parties",0],["Ledger",0],["Bills",0]].map(([name,col])=>({name,key:r=>[String(r[col]||"").toLowerCase()]}))];function getNextInvoiceNumber(invoiceDate) {
+const MASTER_TEMPLATE_ID="local-firestore", INVOICE_DATA_SHEET_NAME="InvoiceData"; const C={invoiceNumber:1,invoiceDate:2,clientName:3,clientAddress1:4,cellNo:5,gstNumber:6,city:7,state:8,quantity:9,rate:10,amount:11,tax18:12,totalValue:13,transport:14,fileName:15,fileUrl:16,documentType:17,nonTaxableAmount:19,itemName:22,hsnSac:23,itemsJson:25};let mobileTenant_=null;function tenantSpreadsheetId_(){return MASTER_TEMPLATE_ID;}function tenantProperties_(){return PropertiesService.getScriptProperties();}function createInvoiceFile(data){return {name:invoicePdfFileName_(data.invoiceNumber,data.clientName,data.documentType),url:invoiceArchiveUrl,previewUrl:"",downloadUrl:"",pdf:null};}function saveLedgerPicture_(form){return form._uploadedPictureUrl||"";}const RESTORABLE_DATA_SHEETS_=[{name:"InvoiceData",key:r=>[String(r[16]||"Tax Invoice").toLowerCase(),String(r[0]||"").toLowerCase()]},...[["Customers",0],["Ledger Parties",0],["Ledger",0],["Bills",0]].map(([name,col])=>({name,key:r=>[String(r[col]||"").toLowerCase()]}))];function getNextInvoiceNumber(invoiceDate) {
   const text = /^\d{4}-\d{2}-\d{2}$/.test(String(invoiceDate || '')) ? String(invoiceDate) : Utilities.formatDate(new Date(), 'Asia/Kolkata', 'yyyy-MM-dd');
   const year = Number(text.slice(0, 4)), month = Number(text.slice(5, 7));
   const first = month >= 4 ? year : year - 1;
@@ -134,7 +134,7 @@ function listInvoices(filters) {
     const d = r[1] instanceof Date ? r[1] : new Date(r[1]);
     return { invoiceNumber: r[0], date: display[i][1], dateMs: d.getTime(), clientName: r[2],
       address: r[3], cellNo: r[4], gstNumber: r[5], city: r[6], state: r[7], quantity: r[8],
-      rate: r[9], amount: r[10], tax18: r[11], totalValue: r[12], fileName: r[14], fileUrl: r[15],
+      rate: r[9], amount: r[10], tax18: r[11], totalValue: r[12], transport: r[C.transport - 1] || '', fileName: r[14], fileUrl: r[15],
       itemName: r[C.itemName - 1] || '', hsnSac: r[C.hsnSac - 1] || '',
       documentType: r[16] || 'Tax Invoice', nonTaxableAmount: Number(r[18]) || 0, deleted: r[19] === true || String(r[19]).toLowerCase() === 'true' };
   }).filter(x => x.invoiceNumber && !x.deleted && (!from || x.dateMs >= from) && (!to || x.dateMs <= to) && (!q || String(x.clientName).toLowerCase().includes(q)))
@@ -281,8 +281,81 @@ function getWorkspaceSearch(options) {
   workspaceRows_('Ledger').filter(r=>r[0]).forEach(r=>add({type:'ledger',id:String(r[0]),customer:String(r[2]||''),date:workspaceDate_(r[1]),description:String(r[3]||'').slice(0,500),reference:String(r[6]||''),amount:Number(r[4]||0)-Number(r[5]||0),direction:Number(r[4])>0?'You gave':'You got'}));
   workspaceRows_('Bills').filter(r=>r[0]).forEach(r=>add({type:'bill',id:String(r[0]),customer:String(r[3]||''),date:workspaceDate_(r[2]),reference:String(r[1]||''),description:'Sales Bill',amount:Number(r[10]!==''&&r[10]!=null?r[10]:r[4])}));
   workspaceRows_('InvoiceData').filter(r=>r[0]&&String(r[19]).toLowerCase()!=='true').forEach(r=>add({type:'invoice',id:String(r[0]),customer:String(r[2]||''),date:workspaceDate_(r[1]),reference:String(r[0]),documentType:String(r[16]||'Tax Invoice'),description:String(r[16]||'Tax Invoice'),amount:Number(r[12]||0)}));
-  const rank={customer:0,bill:1,invoice:2,ledger:3};result.sort((a,b)=>rank[a.type]-rank[b.type]||b.date.localeCompare(a.date)||a.id.localeCompare(b.id));
+  const cbProps=tenantProperties_().getProperties();
+  Object.keys(cbProps).forEach(key=>{if(key.indexOf('cb:')!==0)return;try{const item=JSON.parse(cbProps[key]);if(!item||!item.entryId)return;const kindLabel=item.kind==='in'?'Cash In':'Cash Out';add({type:'cashbook',id:String(item.entryId),customer:String(item.name||item.category||'Cashbook'),date:workspaceDate_(item.date)||String(item.date||''),reference:[item.category||'General',item.paymentMode||'Cash'].filter(Boolean).join(' · '),documentType:kindLabel,description:String(item.note||item.category||kindLabel),amount:Number(item.amount||0),direction:kindLabel,kind:item.kind==='in'?'in':'out'});}catch(ignored){}});
+  const rank={customer:0,bill:1,invoice:2,ledger:3,cashbook:4};result.sort((a,b)=>(rank[a.type]??9)-(rank[b.type]??9)||b.date.localeCompare(a.date)||a.id.localeCompare(b.id));
   return {rows:result.slice(0,60),total:result.length};
+}
+function getHomeActivity(limit) {
+  const max = Math.min(20, Math.max(1, Number(limit) || 6));
+  const items = [];
+  const billLedgerIds = new Set();
+  listBills().forEach(b => {
+    if (b.billId) billLedgerIds.add(String(b.billId));
+    items.push({ activityType:'bill', id:String(b.billId||''), title:'Sales Bill #'+(b.billNumber||''), subtitle:String(b.party||'Customer'), customer:String(b.party||''), billId:String(b.billId||''), billNumber:String(b.billNumber||''), date:String(b.date||''), ts:0, amount:Math.round((Number(b.netAmount??b.amount)||0)*100)/100 });
+  });
+  workspaceRows_('InvoiceData').filter(r => r[0] && String(r[19]).toLowerCase() !== 'true').forEach(r => {
+    const docType = String(r[16] || 'Tax Invoice');
+    items.push({ activityType:'invoice', id:String(r[0]), documentType:docType, invoiceNumber:String(r[0]), clientName:String(r[2]||'Customer'), customer:String(r[2]||''), title:docType+' #'+r[0], subtitle:String(r[2]||'Customer'), date:workspaceDate_(r[1]), ts:0, amount:Math.round((Number(r[12]||0))*100)/100, totalValue:Number(r[12]||0) });
+  });
+  workspaceRows_('Ledger').filter(r => r[0] && String(r[8]||'') !== 'Bill' && !billLedgerIds.has(String(r[0]))).forEach(r => {
+    const gave = Number(r[4]) || 0, got = Number(r[5]) || 0, isGave = gave > 0;
+    const ts = r[7] instanceof Date ? r[7].getTime() : (Date.parse(String(r[7]||'')) || 0);
+    items.push({ activityType:'ledger', id:String(r[0]), kind:isGave?'gave':'got', customer:String(r[2]||'Party'), title:(isGave?'You gave · ':'You got · ')+String(r[2]||'Party'), subtitle:[String(r[8]||'Cash'),String(r[3]||'')].filter(Boolean).join(' · ').slice(0,80), date:workspaceDate_(r[1]), ts:Number.isFinite(ts)?ts:0, amount:Math.round((isGave?gave:got)*100)/100 });
+  });
+  const props = tenantProperties_().getProperties();
+  Object.keys(props).forEach(key => {
+    if (key.indexOf('cb:') !== 0) return;
+    try {
+      const item = JSON.parse(props[key]);
+      if (!item || !item.entryId) return;
+      const kind = item.kind === 'in' ? 'in' : 'out';
+      items.push({ activityType:'cashbook', id:String(item.entryId), kind, customer:String(item.name||item.category||'Cashbook'), title:(kind==='in'?'Cash In':'Cash Out')+(item.name?' · '+item.name:''), subtitle:[item.category||'General',item.paymentMode||'Cash',item.note||''].filter(Boolean).join(' · ').slice(0,80), date:String(item.date||''), ts:Number(item.createdAt)||0, amount:Math.round((Number(item.amount)||0)*100)/100 });
+    } catch (ignored) {}
+  });
+  items.sort((a,b) => String(b.date||'').localeCompare(String(a.date||'')) || (b.ts||0)-(a.ts||0) || String(b.id||'').localeCompare(String(a.id||'')));
+  return items.slice(0, max);
+}
+function getDayBook(dateStr) {
+  const today = Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'Asia/Kolkata', 'yyyy-MM-dd');
+  const rawDate = String(dateStr || '').trim();
+  const targetDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : today;
+  const rows = [];
+  const billLedgerIds = new Set();
+  listBills().forEach(b => {
+    if (b.billId) billLedgerIds.add(String(b.billId));
+    if (String(b.date || '') !== targetDate) return;
+    const amt = Math.round((Number(b.netAmount ?? b.amount) || 0) * 100) / 100;
+    rows.push({ activityType:'bill', direction:'in', id:String(b.billId||''), billId:String(b.billId||''), billNumber:String(b.billNumber||''), customer:String(b.party||'Customer'), title:'Sales Bill #'+(b.billNumber||''), subtitle:String(b.party||'Customer'), date:targetDate, ts:0, amount:amt });
+  });
+  workspaceRows_('InvoiceData').filter(r => r[0] && String(r[19]).toLowerCase() !== 'true' && workspaceDate_(r[1]) === targetDate).forEach(r => {
+    const docType = String(r[16] || 'Tax Invoice');
+    const amt = Math.round((Number(r[12] || 0)) * 100) / 100;
+    rows.push({ activityType:'invoice', direction:'in', id:String(r[0]), documentType:docType, invoiceNumber:String(r[0]), customer:String(r[2]||'Customer'), title:docType+' #'+r[0], subtitle:String(r[2]||'Customer'), date:targetDate, ts:0, amount:amt });
+  });
+  workspaceRows_('Ledger').filter(r => r[0] && String(r[8]||'') !== 'Bill' && !billLedgerIds.has(String(r[0])) && workspaceDate_(r[1]) === targetDate).forEach(r => {
+    const gave = Number(r[4]) || 0, got = Number(r[5]) || 0, isGave = gave > 0;
+    const ts = r[7] instanceof Date ? r[7].getTime() : (Date.parse(String(r[7]||'')) || 0);
+    rows.push({ activityType:'ledger', direction:isGave?'out':'in', kind:isGave?'gave':'got', id:String(r[0]), customer:String(r[2]||'Party'), title:(isGave?'Gave · ':'Got · ')+String(r[2]||'Party'), subtitle:[String(r[8]||'Cash'),String(r[3]||'')].filter(Boolean).join(' · ').slice(0,80), date:targetDate, ts:Number.isFinite(ts)?ts:0, amount:Math.round((isGave?gave:got)*100)/100 });
+  });
+  const props = tenantProperties_().getProperties();
+  Object.keys(props).forEach(key => {
+    if (key.indexOf('cb:') !== 0) return;
+    try {
+      const item = JSON.parse(props[key]);
+      if (!item || !item.entryId || String(item.date || '') !== targetDate) return;
+      const isIn = item.kind === 'in';
+      rows.push({ activityType:'cashbook', direction:isIn?'in':'out', kind:isIn?'in':'out', id:String(item.entryId), customer:String(item.name||item.category||'Cashbook'), title:(isIn?'Cash In':'Cash Out')+(item.name?' · '+item.name:''), subtitle:[item.category||'General',item.paymentMode||'Cash',item.note||''].filter(Boolean).join(' · ').slice(0,80), date:targetDate, ts:Number(item.createdAt)||0, amount:Math.round((Number(item.amount)||0)*100)/100 });
+    } catch (ignored) {}
+  });
+  rows.sort((a,b) => (b.ts||0)-(a.ts||0) || String(b.id||'').localeCompare(String(a.id||'')));
+  let totalInCents = 0, totalOutCents = 0;
+  rows.forEach(r => {
+    const c = Math.round((Number(r.amount) || 0) * 100);
+    if (r.direction === 'out') totalOutCents += c;
+    else totalInCents += c;
+  });
+  return { date: targetDate, totalIn: totalInCents / 100, totalOut: totalOutCents / 100, netFlow: (totalInCents - totalOutCents) / 100, count: rows.length, rows };
 }
 // Receivable ageing uses the ledger once; bills/invoices are not added again.
 function getCustomerAgeing(options) {
@@ -393,10 +466,11 @@ function getLedgerOverview(filters) {
 }
 function ledgerOverviewFromRows_(parties, entries, filters) {
   filters = filters || {};
-  const totals = {}, period = {}, active = {};
+  const totals = {}, period = {}, active = {}, lastDate = {};
   const from = filters.fromDate || '', to = filters.toDate || '';
   entries.forEach(r => {
     const key=String(r[2]||'').trim().toLowerCase(),date=workspaceDate_(r[1]);if(!key)return;
+    if(date&&(!lastDate[key]||date>lastDate[key]))lastDate[key]=date;
     if(date&&(!from||date>=from)&&(!to||date<=to)){
       active[key]=true;if(!period[key])period[key]={gave:0,got:0};
       period[key].gave+=Math.round((Number(r[4])||0)*100);period[key].got+=Math.round((Number(r[5])||0)*100);
@@ -404,7 +478,7 @@ function ledgerOverviewFromRows_(parties, entries, filters) {
     if(to&&date>to)return;if(!totals[key])totals[key]={gave:0,got:0};
     totals[key].gave+=Number(r[4])||0;totals[key].got+=Number(r[5])||0;
   });
-  return parties.map(p => {const key=String(p.name).trim().toLowerCase(),t=totals[key]||{gave:0,got:0},v=period[key]||{gave:0,got:0};return {name:p.name,mobile:p.mobile,notes:p.notes,photoData:p.photoData||'',hidden:!!p.hidden,active:!!active[key],gave:Math.round(t.gave*100)/100,got:Math.round(t.got*100)/100,balance:Math.round((t.gave-t.got)*100)/100,periodGave:v.gave/100,periodGot:v.got/100};});
+  return parties.map(p => {const key=String(p.name).trim().toLowerCase(),t=totals[key]||{gave:0,got:0},v=period[key]||{gave:0,got:0};return {name:p.name,mobile:p.mobile,notes:p.notes,photoData:p.photoData||'',hidden:!!p.hidden,active:!!active[key],lastDate:lastDate[key]||'',gave:Math.round(t.gave*100)/100,got:Math.round(t.got*100)/100,balance:Math.round((t.gave-t.got)*100)/100,periodGave:v.gave/100,periodGot:v.got/100};});
 }
 
 function getLedgerSnapshot(filters) {
@@ -588,14 +662,111 @@ function updateLedgerEntry(form, overviewFilters) {
 
 function getSettings() {
   const p = tenantProperties_().getProperties();
-  return { businessName:p.businessName || (mobileTenant_ && !mobileTenant_.legacy ? 'Your business' : 'SVS SLATES & ENAMEL TRADERS'), businessAddress:p.businessAddress || '', businessPhone:p.businessPhone || '', businessGstin:p.businessGstin || '', businessEmail:p.businessEmail || '', invoicePrefix:p.invoicePrefix || 'INV', invoiceStartNumber:p.invoiceStartNumber || '1', invoiceSeriesYear:p.invoiceSeriesYear || '' };
+  return { businessName:p.businessName || (mobileTenant_ && !mobileTenant_.legacy ? 'Your business' : 'SVS SLATES & ENAMEL TRADERS'), businessAddress:p.businessAddress || '', businessPhone:p.businessPhone || '', businessGstin:p.businessGstin || '', businessEmail:p.businessEmail || '', businessUpiId:p.businessUpiId || '', businessUpiQrData:p.businessUpiQrData || '', invoicePrefix:p.invoicePrefix || 'INV', invoiceStartNumber:p.invoiceStartNumber || '1', invoiceSeriesYear:p.invoiceSeriesYear || '' };
 }
 
 function saveSettings(settings) {
-  const allowed = ['businessName','businessAddress','businessPhone','businessGstin','businessEmail','invoicePrefix','invoiceStartNumber','invoiceSeriesYear'];
-  const p = {}; allowed.forEach(k => { if (settings[k] !== undefined) p[k] = String(settings[k] || '').trim(); });
+  const allowed = ['businessName','businessAddress','businessPhone','businessGstin','businessEmail','businessUpiId','businessUpiQrData','invoicePrefix','invoiceStartNumber','invoiceSeriesYear'];
+  const p = {}; allowed.forEach(k => {
+    if (settings[k] === undefined) return;
+    if (k === 'businessUpiId') p[k] = String(settings[k] || '').trim().replace(/\s+/g, '');
+    else if (k === 'businessUpiQrData') {
+      const raw = String(settings[k] || '').trim();
+      p[k] = (!raw || (/^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/.test(raw) && raw.length <= 300000)) ? raw : '';
+    } else p[k] = String(settings[k] || '').trim();
+  });
   tenantProperties_().setProperties(p, false);
   return getSettings();
+}
+
+function getCashbook(filters) {
+  const f = filters || {};
+  const props = tenantProperties_().getProperties();
+  const entries = [];
+  Object.keys(props).forEach(key => {
+    if (key.indexOf('cb:') !== 0) return;
+    try {
+      const item = JSON.parse(props[key]);
+      if (!item || !item.entryId) return;
+      entries.push({
+        entryId: String(item.entryId),
+        date: String(item.date || ''),
+        kind: item.kind === 'in' ? 'in' : 'out',
+        amount: Math.round((Number(item.amount) || 0) * 100) / 100,
+        name: String(item.name || ''),
+        category: String(item.category || 'General'),
+        note: String(item.note || ''),
+        paymentMode: String(item.paymentMode || 'Cash'),
+        createdAt: Number(item.createdAt) || 0,
+        updatedAt: Number(item.updatedAt) || 0
+      });
+    } catch (ignored) {}
+  });
+  entries.sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt - a.createdAt));
+  let totalInCents = 0, totalOutCents = 0, periodInCents = 0, periodOutCents = 0;
+  const from = String(f.fromDate || '').trim();
+  const to = String(f.toDate || '').trim();
+  const kind = String(f.kind || '').trim();
+  const q = String(f.query || '').trim().toLowerCase();
+  const filtered = [];
+  entries.forEach(item => {
+    const cents = Math.round(item.amount * 100);
+    if (item.kind === 'in') totalInCents += cents; else totalOutCents += cents;
+    if (from && item.date < from) return;
+    if (to && item.date > to) return;
+    if (kind && kind !== 'all' && item.kind !== kind) return;
+    if (q && ![item.name, item.category, item.note, item.date, item.paymentMode, item.amount.toFixed(2)].join(' ').toLowerCase().includes(q)) return;
+    if (item.kind === 'in') periodInCents += cents; else periodOutCents += cents;
+    filtered.push(item);
+  });
+  return {
+    entries: filtered,
+    summary: {
+      totalIn: totalInCents / 100,
+      totalOut: totalOutCents / 100,
+      balance: (totalInCents - totalOutCents) / 100,
+      periodIn: periodInCents / 100,
+      periodOut: periodOutCents / 100,
+      periodNet: (periodInCents - periodOutCents) / 100,
+      count: filtered.length,
+      totalCount: entries.length
+    }
+  };
+}
+
+function saveCashbookEntry(form, filters) {
+  const f = form || {};
+  const kind = f.kind === 'in' ? 'in' : f.kind === 'out' ? 'out' : '';
+  if (!kind) throw new Error('Choose Cash In or Cash Out.');
+  const amount = Math.round((Number(f.amount) || 0) * 100) / 100;
+  if (!Number.isFinite(amount) || amount <= 0) throw new Error('Enter an amount greater than zero.');
+  const date = String(f.date || '').trim() || Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('Enter a valid date (YYYY-MM-DD).');
+  const name = String(f.name || '').trim().slice(0, 120);
+  const category = String(f.category || '').trim().slice(0, 60) || (kind === 'in' ? 'Cash In' : 'Expense');
+  const note = String(f.note || '').trim().slice(0, 240);
+  const paymentMode = String(f.paymentMode || 'Cash').trim().slice(0, 32) || 'Cash';
+  const existingId = String(f.entryId || '').trim();
+  if (existingId && !/^CB-[A-Za-z0-9-]+$/.test(existingId)) throw new Error('Invalid cashbook entry ID.');
+  const entryId = existingId || ('CB-' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyyMMdd-HHmmss') + '-' + Utilities.getUuid());
+  const props = tenantProperties_();
+  let createdAt = Date.now();
+  const prevRaw = props.getProperty('cb:' + entryId);
+  if (prevRaw) {
+    try { const prev = JSON.parse(prevRaw); if (prev && Number(prev.createdAt)) createdAt = Number(prev.createdAt); } catch (ignored) {}
+  }
+  const record = { entryId, date, kind, amount, name, category, note, paymentMode, createdAt, updatedAt: Date.now() };
+  props.setProperties({ ['cb:' + entryId]: JSON.stringify(record) }, false);
+  return { entryId, updated: !!prevRaw, entry: record, cashbook: getCashbook(filters || {}) };
+}
+
+function deleteCashbookEntry(entryId, filters) {
+  const id = String(entryId || '').trim();
+  if (!/^CB-[A-Za-z0-9-]+$/.test(id)) throw new Error('Invalid cashbook entry ID.');
+  const props = tenantProperties_();
+  const existed = !!props.getProperty('cb:' + id);
+  if (existed) props.deleteProperty('cb:' + id);
+  return { deleted: true, entryId: id, alreadyDeleted: !existed, cashbook: getCashbook(filters || {}) };
 }
 
 function restoreSheetPlan_(destination, source, keyFn) {
@@ -683,6 +854,7 @@ function saveInvoice(form) {
     row[C.city - 1] = form.city || ''; row[C.state - 1] = form.state || '';
     row[C.quantity - 1] = quantity; row[C.rate - 1] = rate; row[C.amount - 1] = amount;
     row[C.tax18 - 1] = tax18; row[C.totalValue - 1] = totalValue;
+    row[C.transport - 1] = String(form.transport || '').trim();
     row[C.itemName - 1] = billItems.length ? billItems[0].itemName : String(form.itemName || '').trim();
     row[C.hsnSac - 1] = documentType === 'Bill of Supply' ? '' : String(form.hsnSac || '').trim();
     row[C.itemsJson - 1] = billItems.length ? JSON.stringify(billItems) : '';
@@ -703,13 +875,13 @@ function saveInvoice(form) {
     if (!targetRow) { dataSheet.appendRow(row); targetRow = dataSheet.getLastRow(); }
     const file = createInvoiceFile({ invoiceNumber: n, invoiceDate: date, clientName: form.clientName,
       clientAddress1: form.clientAddress1, cellNo: form.cellNo, gstNumber: form.gstNumber,
-      city: form.city, state: form.state, itemName: row[C.itemName - 1], hsnSac: documentType === 'Bill of Supply' ? '' : form.hsnSac,
+      city: form.city, state: form.state, transport: row[C.transport - 1], itemName: row[C.itemName - 1], hsnSac: documentType === 'Bill of Supply' ? '' : form.hsnSac,
       items: billItems, quantity, rate, amount, nonTaxableAmount, tax18, totalValue, localTax, documentType, includePdf: true });
     dataSheet.getRange(targetRow, 15, 1, 2).setValues([[file.name, file.url]]);
     if (!dataSheet.getRange(1, 24).getValue()) dataSheet.getRange(1, 24).setValue('PDF Layout Version');
     dataSheet.getRange(targetRow, 24).setValue(documentType === 'Bill of Supply' ? 'BOS-ORIGINAL-V6' : 'TAX-NUMBERONLY-V2');
     return { invoiceNumber: n, amount, nonTaxableAmount, tax18, totalValue, documentType, name: file.name, url: file.url, previewUrl: file.previewUrl, downloadUrl: file.downloadUrl, pdf: file.pdf || null,
-      invoice: { invoiceNumber: n, invoiceDate: form.invoiceDate || Utilities.formatDate(date, Session.getScriptTimeZone(), 'yyyy-MM-dd'), clientName: row[2], clientAddress1: row[3], cellNo: row[4], gstNumber: row[5], city: row[6], state: row[7], quantity, rate, amount, nonTaxableAmount, tax18, totalValue, documentType, fileUrl: file.url, itemName: row[C.itemName - 1], hsnSac: row[C.hsnSac - 1], items: billItems, pdfLayoutVersion: documentType === 'Bill of Supply' ? 'BOS-ORIGINAL-V6' : 'TAX-NUMBERONLY-V2' } };
+      invoice: { invoiceNumber: n, invoiceDate: form.invoiceDate || Utilities.formatDate(date, Session.getScriptTimeZone(), 'yyyy-MM-dd'), clientName: row[2], clientAddress1: row[3], cellNo: row[4], gstNumber: row[5], city: row[6], state: row[7], transport: row[C.transport - 1] || '', quantity, rate, amount, nonTaxableAmount, tax18, totalValue, documentType, fileUrl: file.url, itemName: row[C.itemName - 1], hsnSac: row[C.hsnSac - 1], items: billItems, pdfLayoutVersion: documentType === 'Bill of Supply' ? 'BOS-ORIGINAL-V6' : 'TAX-NUMBERONLY-V2' } };
   } finally { lock.releaseLock(); }
 }
 
@@ -897,7 +1069,7 @@ function safeFirestoreCell_(value){return typeof value==='string'&&/^[=+\-@]/.te
 
 
 saveLedgerPicture_=form=>form._uploadedPictureUrl||'';
-function mergeFirebaseBackup(snapshot,apply){const report=[];for(const definition of RESTORABLE_DATA_SHEETS_){const name=definition.name,rows=snapshot[name];if(!rows?.length){report.push({sheet:name,missing:0,restored:0,enriched:0});continue;}const sourceSheet={getLastRow:()=>rows.length,getLastColumn:()=>Math.max(...rows.map(r=>r.length)),getRange:(row,col,height,width)=>({getValues:()=>Array.from({length:height},(_,r)=>Array.from({length:width},(_,c)=>rows[row+r-1]?.[col+c-1]??''))})};if(!tables[name])tables[name]=[rows[0]];const plan=restoreSheetPlan_(sheet(name),sourceSheet,definition.key);report.push({sheet:name,missing:plan.missing,restored:plan.missing,enriched:plan.enriched,status:'ready'});if(apply){for(const update of plan.updates||[])sheet(name).getRange(update.row,update.column).setValue(update.value);for(const row of plan.rows||[])sheet(name).appendRow(row);}}let restoredSettings=0;if(apply)for(const [key,value]of snapshot.Settings||[]){if(!settings[key]&&value){settings[key]=value;restoredSettings++;dirty.add('Settings');}}return {sheets:report,restored:report,restoredSettings,mode:'merge'};}
-const methods={previewFirebaseBackup:snapshot=>mergeFirebaseBackup(snapshot,false),restoreFirebaseBackup:snapshot=>mergeFirebaseBackup(snapshot,true),saveInvoice,getNextInvoiceNumber,getNextBillOfSupplyNumber,getCustomers,saveCustomer,deleteCustomer,listInvoices,listRecycleBin,restoreInvoice,permanentlyDeleteInvoice,emptyRecycleBin,getDashboard,getWorkspaceSearch,getCustomerAgeing,getCustomerReconciliation,getLedger,listLedgerCustomers,getLedgerOverview,getLedgerSnapshot,saveLedgerCustomer,setLedgerCustomerHidden,deleteLedgerCustomer,importLedgerCustomers,saveLedgerEntry,deleteLedgerEntry,updateLedgerEntry,getSettings,saveSettings,deleteInvoice,getLedgerBackup,listBills,saveBill,deleteBill,getBillPayments,saveBillPayment,getUnallocatedBillPayments,setBillPaymentAllocation};
+function mergeFirebaseBackup(snapshot,apply){const report=[];for(const definition of RESTORABLE_DATA_SHEETS_){const name=definition.name,rows=snapshot[name];if(!rows?.length){report.push({sheet:name,missing:0,restored:0,enriched:0});continue;}const sourceSheet={getLastRow:()=>rows.length,getLastColumn:()=>Math.max(...rows.map(r=>r.length)),getRange:(row,col,height,width)=>({getValues:()=>Array.from({length:height},(_,r)=>Array.from({length:width},(_,c)=>rows[row+r-1]?.[col+c-1]??''))})};if(!tables[name])tables[name]=[rows[0]];const plan=restoreSheetPlan_(sheet(name),sourceSheet,definition.key);report.push({sheet:name,missing:plan.missing,restored:plan.missing,enriched:plan.enriched,status:'ready'});if(apply){for(const update of plan.updates||[])sheet(name).getRange(update.row,update.column).setValue(update.value);for(const row of plan.rows||[])sheet(name).appendRow(row);}}let restoredSettings=0,cashbookEntriesInBackup=0,missingCashbookEntries=0;for(const [key,value]of snapshot.Settings||[]){const isCb=String(key||'').indexOf('cb:')===0;if(isCb&&value)cashbookEntriesInBackup++;if(!settings[key]&&value){if(isCb)missingCashbookEntries++;if(apply){settings[key]=value;restoredSettings++;dirty.add('Settings');}}}return {sheets:report,restored:report,restoredSettings,cashbookEntriesInBackup,missingCashbookEntries,mode:'merge'};}
+const methods={previewFirebaseBackup:snapshot=>mergeFirebaseBackup(snapshot,false),restoreFirebaseBackup:snapshot=>mergeFirebaseBackup(snapshot,true),saveInvoice,getNextInvoiceNumber,getNextBillOfSupplyNumber,getCustomers,saveCustomer,deleteCustomer,listInvoices,listRecycleBin,restoreInvoice,permanentlyDeleteInvoice,emptyRecycleBin,getDashboard,getWorkspaceSearch,getHomeActivity,getDayBook,getCustomerAgeing,getCustomerReconciliation,getLedger,listLedgerCustomers,getLedgerOverview,getLedgerSnapshot,saveLedgerCustomer,setLedgerCustomerHidden,deleteLedgerCustomer,importLedgerCustomers,saveLedgerEntry,deleteLedgerEntry,updateLedgerEntry,getSettings,saveSettings,getCashbook,saveCashbookEntry,deleteCashbookEntry,deleteInvoice,getLedgerBackup,listBills,saveBill,deleteBill,getBillPayments,saveBillPayment,getUnallocatedBillPayments,setBillPaymentAllocation};
 root.LedgerFirestoreEngine={names:Object.keys(methods),run(method,args,state){if(!methods[method])throw Error('Unsupported record operation');tables=structuredClone(state);settings=Object.fromEntries(tables.Settings||[]);dirty=new Set();const form=args?.[0];invoiceArchiveUrl=method==='saveInvoice'&&form?.editingInvoiceNumber?String(tables.InvoiceData?.find((row,index)=>index>0&&String(row[0]).trim()===String(form.editingInvoiceNumber).trim()&&String(row[16]||'Tax Invoice')===String(form.documentType||'Tax Invoice'))?.[15]||''):'';const result=methods[method](...(args||[]));tables.Settings=Object.entries(settings);return {result,changes:[...dirty].map(table=>({table,rows:tables[table]}))};}};
 })(typeof window==='undefined'?globalThis:window);

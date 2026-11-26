@@ -26,18 +26,21 @@ final class StartupDiagnostics {
     }
     static String read(Context context){
         File path=file(context);if(!path.isFile())return "";
+        String details;
         try(FileInputStream input=new FileInputStream(path)){
             byte[] bytes=new byte[32768];int count=0,n;
             while(count<bytes.length&&(n=input.read(bytes,count,bytes.length-count))>0)count+=n;
-            String details=new String(bytes,0,count,StandardCharsets.UTF_8);
-            if(!details.startsWith("LedgerLoop build "+BuildConfig.VERSION_CODE+"\n")){
-                // An update must retry corrected startup, rather than displaying
-                // an older build's error forever. Retain its private trace.
-                path.renameTo(new File(context.getFilesDir(),"ledgerloop-startup-error.previous.txt"));
-                return "";
-            }
-            return details;
+            details=new String(bytes,0,count,StandardCharsets.UTF_8);
         }catch(IOException ignored){return "";}
+        if(!details.startsWith("LedgerLoop build "+BuildConfig.VERSION_CODE+"\n")){
+            // An update must retry corrected startup, rather than displaying
+            // an older build's error forever. Retain its private trace.
+            File archive=new File(context.getFilesDir(),"ledgerloop-startup-error.previous.txt");
+            if(archive.exists())archive.delete();
+            path.renameTo(archive);
+            return "";
+        }
+        return details;
     }
     static void clear(Context context){file(context).delete();}
 }

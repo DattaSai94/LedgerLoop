@@ -49,9 +49,16 @@ public final class LocalSyncWorker extends Worker {
    if(phone.journal(uid)==null)return Result.success();FirebaseRecordStore remote=null;
    for(int count=0;count<100&&!stopped.getAsBoolean();count++){
     if(!same(auth,uid))return Result.success();JSONObject head=phone.head(uid);
+    if(head==null&&!refresh&&!phone.status(uid).optString("error").isEmpty())refresh=true;
     if(head==null&&(count>0||!refresh))return Result.success();
     if(remote==null){remote=new FirebaseRecordStore(auth);phone.attemptStarted(uid);phone.notifyChanged();}
-    JSONObject fresh=remote.execute("read",new JSONObject().put("tables",new JSONArray(LocalRecordJournal.TABLES)).put("server",true).put("expectedUid",uid).toString());
+    JSONObject knownRevisions=phone.cloudRevisions(uid);
+    JSONObject readRequest=new JSONObject().put("tables",new JSONArray(LocalRecordJournal.TABLES)).put("server",true).put("expectedUid",uid);
+    if(knownRevisions.length()>0)readRequest.put("knownRevisions",knownRevisions);
+    JSONObject fresh=remote.execute("read",readRequest.toString());
+    JSONObject cachedCloud=phone.cloudTables(uid);
+    JSONArray freshTables=fresh.getJSONArray("tables");
+    for(int i=0;i<freshTables.length();i++){JSONObject table=freshTables.getJSONObject(i);if(table.optBoolean("unchanged")&&!table.has("rows")){table.put("rows",LocalRecordJournal.rows(cachedCloud,table.getString("table")));table.remove("unchanged");}}
     if(head!=null){
      // Upload only media referenced by this operation; the saved financial row is already on phone.
      Set<String> photos=localPhotoReferences(head);
