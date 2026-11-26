@@ -205,10 +205,10 @@ html body #ledgerReportDialog #ledgerReportPhotos{width:18px!important;min-width
   html body #invoicePrintDocument .original-bank-col,html body .original-invoice-sheet .original-bank-col{display:flex!important;align-items:flex-start!important;justify-content:space-between!important;gap:10px!important}
   html body #invoicePrintDocument .original-bank-info,html body .original-invoice-sheet .original-bank-info{flex:1!important;min-width:0!important}
   html body #invoicePrintDocument .original-upi-row,html body .original-invoice-sheet .original-upi-row{display:flex!important;align-items:center!important;gap:7px!important;margin:0!important;padding:5px 7px!important;border:1px dashed #64748b!important;border-radius:4px!important;background:#f4fbf8!important;color:#111!important;flex:none!important}
-  html body #invoicePrintDocument .original-upi-row svg,html body #invoicePrintDocument .original-upi-row img,html body .original-invoice-sheet .original-upi-row svg,html body .original-invoice-sheet .original-upi-row img{flex:none!important;width:54px!important;height:54px!important;object-fit:contain!important;border:1px solid #cbd5e1!important;border-radius:3px!important;background:#fff!important}
-  html body #invoicePrintDocument .original-upi-row b:first-child,html body .original-invoice-sheet .original-upi-row b:first-child{color:#123d37!important;font-size:9px!important}
-  html body #invoicePrintDocument .original-upi-row span,html body .original-invoice-sheet .original-upi-row span{font-size:8px!important}
-  html body #invoicePrintDocument .original-upi-row .original-upi-amt,html body .original-invoice-sheet .original-upi-row .original-upi-amt{color:#475569!important;font-size:7.5px!important}
+  html body #invoicePrintDocument .original-upi-row svg,html body #invoicePrintDocument .original-upi-row img,html body .original-invoice-sheet .original-upi-row svg,html body .original-invoice-sheet .original-upi-row img{flex:none!important;width:68px!important;height:68px!important;object-fit:contain!important;border:1px solid #cbd5e1!important;border-radius:3px!important;background:#fff!important}
+  html body #invoicePrintDocument .original-upi-row b:first-child,html body .original-invoice-sheet .original-upi-row b:first-child{color:#123d37!important;font-size:10.5px!important}
+  html body #invoicePrintDocument .original-upi-row span,html body .original-invoice-sheet .original-upi-row span{font-size:10px!important}
+  html body #invoicePrintDocument .original-upi-row .original-upi-amt,html body .original-invoice-sheet .original-upi-row .original-upi-amt{color:#123d37!important;font-size:9.5px!important;font-weight:700!important}
   /* QR Upload in Settings & Emerald Forest Premium UI */
   html body #settingsForm .settings-qr-box{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:12px!important;margin-top:10px!important;padding:12px!important;border:1px solid #dce5df!important;border-radius:12px!important;background:#f7fbf9!important}
   html body #settingsForm .settings-qr-meta{flex:1!important;min-width:0!important}
@@ -221,6 +221,9 @@ html body #ledgerReportDialog #ledgerReportPhotos{width:18px!important;min-width
   html:not([data-ui-theme=dark]) body :is(#homePage .classic-hero,#ledgerPage .ledger-head,#ledgerStatementView .statement-header):not(#uiControlGuard0):not(#uiControlGuard1):not(#uiControlGuard2):not(#uiControlGuard3){background:linear-gradient(128deg,#113c37 0%,#1c5a4f 58%,#218873 100%)!important;box-shadow:0 12px 26px -8px #113c3736!important}
   html:not([data-ui-theme=dark]) body #homePage .classic-hero .classic-mark:not(#uiControlGuard0){color:#f5ce79!important}
   html:not([data-ui-theme=dark]) body .app-shell-top{background:#f7fbf8f5!important;border-color:#dce8e0!important}
+  html:not([data-ui-theme=dark]) body .app-shell-top .app-shell-brand-copy strong:not(#uiControlGuard0):not(#uiControlGuard1):not(#uiControlGuard2):not(#uiControlGuard3){color:#123d37!important;font-weight:750!important}
+  html:not([data-ui-theme=dark]) body .app-shell-top .app-shell-brand-copy small:not(#uiControlGuard0):not(#uiControlGuard1):not(#uiControlGuard2):not(#uiControlGuard3){color:#476259!important}
+  html:not([data-ui-theme=dark]) body .app-shell-top #workspaceSearchOpen:not(#uiControlGuard0):not(#uiControlGuard1):not(#uiControlGuard2):not(#uiControlGuard3){background:#1c5a4f!important;color:#ffffff!important;border-color:#1c5a4f!important}
   html:not([data-ui-theme=dark]) body .app-shell-brand-mark svg rect:first-child{fill:#123d37!important}
   html:not([data-ui-theme=dark]) body .app-shell-bottom{background:rgba(255,255,255,.97)!important;border-color:#dce6e0!important}
   html:not([data-ui-theme=dark]) body .app-shell-bottom button[aria-current="page"]{background:#dff3e9!important;color:#123d37!important}
@@ -313,7 +316,24 @@ html body #ledgerReportDialog #ledgerReportPhotos{width:18px!important;min-width
   html body #upiSettingsPage .settings-qr-meta b{display:block!important;font-size:13px!important;color:#123d37!important}
   html body #upiSettingsPage .settings-qr-meta small{display:block!important;font-size:11px!important;margin-top:2px!important;line-height:1.35!important}
   html body #upiSettingsPage .settings-qr-actions{display:flex!important;flex-wrap:wrap!important;gap:8px!important;margin-top:8px!important}
-  html body #upiSettingsPage .upi-settings-back{display:inline-flex!important;align-items:center!important;width:auto!important;min-height:36px!important;margin:0 0 12px!important;padding:7px 12px!important;border-radius:10px!important;border:1px solid #d5e5dc!important;background:#f2faf6!important;color:#123d37!important;font-size:13px!important;font-weight:650!important;box-shadow:none!important}
+  html body #upiSettingsPage .upi-settings-back,
+  html body #supplierPage .upi-settings-back{display:inline-flex!important;align-items:center!important;width:auto!important;min-height:36px!important;margin:0 0 12px!important;padding:7px 12px!important;border-radius:10px!important;border:1px solid #d5e5dc!important;background:#f2faf6!important;color:#123d37!important;font-size:13px!important;font-weight:650!important;box-shadow:none!important}
+  html body #supplierPage #supplierSubmitBtn{background:#1c5a4f!important;border-color:#1c5a4f!important;color:#ffffff!important}
+  /* Cashbook Photo Upload Box */
+  html body #cashbookPage .cb-photo-box{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:12px!important;margin:10px 0 4px!important;padding:11px!important;border:1px solid #dce5df!important;border-radius:12px!important;background:#f7fbf9!important}
+  html body #cashbookPage .cb-photo-box .settings-qr-meta{flex:1!important;min-width:0!important}
+  html body #cashbookPage .cb-photo-box .settings-qr-meta b{display:block!important;font-size:13px!important;color:#123d37!important}
+  html body #cashbookPage .cb-photo-box .settings-qr-meta small{display:block!important;font-size:11px!important;margin-top:2px!important;color:#5a6e68!important}
+  html body #cashbookPage .cb-photo-box .settings-qr-actions{display:flex!important;flex-wrap:wrap!important;gap:8px!important;margin-top:8px!important}
+  html body #cashbookPage .cb-photo-upload,html body #cashbookPage .cb-photo-upload span{display:inline-flex!important;align-items:center!important;justify-content:center!important;min-height:36px!important;margin:0!important;padding:7px 14px!important;border-radius:9px!important;background:#1c5a4f!important;color:#ffffff!important;font-size:12px!important;font-weight:700!important;cursor:pointer!important}
+  html body #cashbookPage .cb-photo-upload span{min-height:0!important;padding:0!important;background:transparent!important}
+  html body #cashbookPage #cashbookPhotoInput{display:none!important}
+  html body #cashbookPage #cashbookPhotoRemove{width:auto!important;min-height:36px!important;margin:0!important;padding:7px 12px!important;font-size:12px!important;background:#fff!important;color:#354a45!important;border:1px solid #d5dfe8!important;border-radius:9px!important}
+  html body #cashbookPage #cashbookPhotoThumb{width:64px!important;height:64px!important;object-fit:cover!important;border-radius:10px!important;border:1px solid #cddbd3!important;background:#fff!important;flex:none!important}
+  html body #cashbookPage .cb-view-photo-btn{background:#e6f4ee!important;border-color:#bfe0d2!important;color:#123d37!important}
+  html[data-ui-theme=dark] body #cashbookPage .cb-photo-box{background:#181818!important;border-color:#3b3b3b!important}
+  html[data-ui-theme=dark] body #cashbookPage .cb-photo-box .settings-qr-meta b{color:#f0f0f0!important}
+  html[data-ui-theme=dark] body #cashbookPage .cb-photo-box .settings-qr-meta small{color:#bdbdbd!important}
   html body #upiSettingsPage .settings-qr-upload-label,
   html body #upiSettingsPage .settings-qr-upload-label span,
   html body #settingsForm .settings-qr-upload-label,

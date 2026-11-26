@@ -150,7 +150,7 @@ final class PhoneInvoicePdf {
  }
  private void drawUpiQr(Bitmap qrBmp,String upiId,double totalAmt,boolean isSupply){
   if(qrBmp==null&&upiId.isEmpty())return;
-  float cardLeft=isSupply?486f:460f,cardRight=591f,cardTop=isSupply?457f:636f,cardBot=isSupply?507f:699f;
+  float cardLeft=isSupply?474f:445f,cardRight=592f,cardTop=isSupply?451f:618f,cardBot=isSupply?511f:700f;
   Paint bg=new Paint(Paint.ANTI_ALIAS_FLAG);
   bg.setColor(Color.rgb(244,251,248));
   RectF cardRect=new RectF(cardLeft,pageY(cardTop),cardRight,pageY(cardBot));
@@ -161,8 +161,9 @@ final class PhoneInvoicePdf {
   canvas.drawLine(cardLeft+2f,pageY(cardTop),cardRight-2f,pageY(cardTop),border);
   float pad=3.5f,textX=cardLeft+pad;
   if(qrBmp!=null){
-   float qrSide=(cardBot-cardTop)-pad*2f;
-   float top=pageY(cardTop+pad),bottom=pageY(cardTop+pad+qrSide);
+   float qrSide=Math.min(isSupply?52f:68f,(cardBot-cardTop)-pad*2f);
+   float qrTopY=cardTop+((cardBot-cardTop)-qrSide)/2f;
+   float top=pageY(qrTopY),bottom=pageY(qrTopY+qrSide);
    RectF dst=new RectF(cardLeft+pad,top,cardLeft+pad+(bottom-top),bottom);
    Paint frame=new Paint(Paint.ANTI_ALIAS_FLAG);
    frame.setColor(Color.WHITE);canvas.drawRect(dst,frame);
@@ -170,14 +171,29 @@ final class PhoneInvoicePdf {
    frame.setStyle(Paint.Style.STROKE);frame.setColor(Color.rgb(203,213,225));frame.setStrokeWidth(.5f);
    canvas.drawRect(dst,frame);
    qrBmp.recycle();
-   textX=dst.right+4f;
+   textX=dst.right+4.5f;
   }
   float maxW=cardRight-textX-3f;
   if(maxW>18f){
-   float y1=cardTop+(isSupply?15f:20f),y2=cardTop+(isSupply?27f:35f),y3=cardTop+(isSupply?39f:50f);
-   fit("Scan & Pay via UPI",textX,y1,maxW,isSupply?6.2f:7.8f,true);
-   if(!upiId.isEmpty())fit("UPI ID: "+upiId,textX,y2,maxW,isSupply?5.9f:7.3f,false);
-   if(totalAmt>0)fit("Amount: ₹"+money(totalAmt),textX,y3,maxW,isSupply?5.7f:7.0f,false);
+   float headFs=isSupply?7.2f:9.2f,lblFs=isSupply?6.2f:8.0f,idFs=isSupply?7.0f:9.2f,amtFs=isSupply?6.8f:9.0f;
+   float curY=cardTop+(isSupply?12f:16f);
+   fit("Scan & Pay via UPI",textX,curY,maxW,headFs,true);
+   curY+=isSupply?10.5f:13.5f;
+   if(!upiId.isEmpty()){
+    fit("UPI ID:",textX,curY,maxW,lblFs,false);
+    curY+=isSupply?9.5f:12.5f;
+    pen(idFs,true);
+    int atIdx=upiId.indexOf('@');
+    if(ink.measureText(upiId)>maxW&&atIdx>2){
+     fit(upiId.substring(0,atIdx),textX,curY,maxW,idFs,true);
+     curY+=isSupply?8.5f:11.5f;
+     fit(upiId.substring(atIdx),textX,curY,maxW,idFs,true);
+    }else{
+     fit(upiId,textX,curY,maxW,idFs,true);
+    }
+    curY+=isSupply?10f:14f;
+   }
+   if(totalAmt>0)fit("Amt: ₹"+money(totalAmt),textX,Math.min(cardBot-(isSupply?5f:7f),curY),maxW,amtFs,true);
   }
  }
  private Bitmap decodeQrBitmap(String dataUrl){

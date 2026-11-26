@@ -1400,34 +1400,39 @@ const now=new Date();form.elements.date.value=[now.getFullYear(),String(now.getM
     const quantityLines=wrap('Total quantity: '+number(items.reduce((sum,item)=>sum+Number(item.itemQuantity),0)),560,32),totalLines=wrap('Total amount: ₹ '+money(amount),580,32),lessLines=wrap('Transport less: ₹ '+money(less),580,32),netLines=wrap('Net amount: ₹ '+money(net),1180,44,true);
     const totalsTop=tableBottom+20,lessTop=totalsTop+totalLines.length*42+8,netTop=Math.max(totalsTop+quantityLines.length*42,less>0?lessTop+lessLines.length*42:totalsTop+totalLines.length*42)+20,thanksTop=netTop+netLines.length*54+22;
     const upiId=window.LedgerLoopUpi?.getId?.()||'',upiUri=upiId&&net>0?window.LedgerLoopUpi.buildUri({upiId,amount:net,note:'Bill '+(data.billNumber||'')}):'',qrImg=window.LedgerLoopUpi?.getQrImage?.()||null;
-    const hasQr=!!(qrImg||(upiUri&&window.LedgerLoopQr)),height=thanksTop+88+(hasQr?212:0);
+    const hasQr=!!(qrImg||(upiUri&&window.LedgerLoopQr)),height=thanksTop+88+(hasQr?224:0);
     canvas.width=width;canvas.height=height;ctx.fillStyle='#fff';ctx.fillRect(0,0,width,height);
     ctx.fillStyle='#145146';ctx.fillRect(0,0,width,headerBottom);
-    text(brand,margin,brandTop,42,true,'#fff');text(['BILL'],margin,billTitleTop,32,false,'#fff');
-    text(customer,margin,customerTop,38,true);text(billNumber,margin,metaTop,32);text(['Date: '+dateText],right,metaTop,32,false,'#34393e','right');
+    ctx.fillStyle='#e5be6b';ctx.fillRect(0,headerBottom-5,width,5);
+    text(brand,margin,brandTop,42,true,'#fff');text(['BILL'],margin,billTitleTop,32,false,'#f4d88c');
+    text(customer,margin,customerTop,38,true,'#143b34');text(billNumber,margin,metaTop,32);text(['Date: '+dateText],right,metaTop,32,false,'#34393e','right');
     ctx.fillStyle='#eaf3ed';ctx.fillRect(margin,tableTop,1180,64);
     text(['ITEM'],60,tableTop+17,30,true,'#24705d');text(['QTY'],680,tableTop+17,30,true,'#24705d','center');text(['PCS'],800,tableTop+17,30,true,'#24705d','center');text(['PRICE'],1020,tableTop+17,30,true,'#24705d','right');text(['AMOUNT'],1220,tableTop+17,30,true,'#24705d','right');
     let y=tableTop+64;
     for(const [index,row] of rows.entries()){
       ctx.fillStyle=index%2?'#f3f8f5':'#fffefa';ctx.fillRect(margin,y,1180,row.height);
       text(row.name,60,y+20,34);text(row.quantity,680,y+20,34,false,'#252a2d','center');text(row.pieces,800,y+20,34,false,'#252a2d','center');text(row.rate,1020,y+20,34,false,'#252a2d','right');text(row.total,1220,y+20,34,false,'#252a2d','right');y+=row.height;
+      if(index<rows.length-1){ctx.fillStyle='#e1ece6';ctx.fillRect(margin,y-1,1180,1);}
     }
+    ctx.strokeStyle='#c9ded3';ctx.lineWidth=2;ctx.strokeRect(margin+1,tableTop+1,1178,tableBottom-tableTop-2);
     text(quantityLines,margin,totalsTop,32);
     text(totalLines,right,totalsTop,32,false,'#252a2d','right');
     if(less>0)text(lessLines,right,lessTop,32,false,'#252a2d','right');
-    text(netLines,right,netTop,44,true,'#20282d','right');
+    ctx.fillStyle='#edf7f2';ctx.fillRect(margin,netTop-10,1180,netLines.length*54+8);
+    ctx.fillStyle='#1c5a4f';ctx.fillRect(margin,netTop-10,6,netLines.length*54+8);
+    text(netLines,right-16,netTop,44,true,'#143b34','right');
     const thanks='Thank you for your order!';font(34,true);const thanksWidth=ctx.measureText(thanks).width;font(28);const emojiWidth=ctx.measureText('🤝').width,thanksLeft=(width-emojiWidth-10-thanksWidth)/2;
     text(['🤝'],thanksLeft,thanksTop+3,28,false,'#24705d');text([thanks],thanksLeft+emojiWidth+10,thanksTop,34,true,'#24705d');
     if(hasQr){
-      const qrY=thanksTop+66,boxH=194,qrSize=156;
+      const qrY=thanksTop+66,boxH=208,qrSize=166;
       ctx.fillStyle='#f2faf6';ctx.fillRect(margin,qrY,1180,boxH);
-      ctx.strokeStyle='#cde2d8';ctx.lineWidth=2;ctx.strokeRect(margin+1,qrY+1,1178,boxH-2);
-      if(qrImg){ctx.fillStyle='#fff';ctx.fillRect(margin+20,qrY+19,qrSize,qrSize);ctx.drawImage(qrImg,margin+20,qrY+19,qrSize,qrSize);}
-      else if(upiUri&&window.LedgerLoopQr){window.LedgerLoopQr.drawCanvas(ctx,upiUri,margin+20,qrY+19,qrSize);}
-      const tx=margin+20+qrSize+28;
-      text(['Scan & Pay via UPI'],tx,qrY+24,32,true,'#145146');
-      text(['₹ '+money(net)],tx,qrY+72,38,true,'#1d262b');
-      if(upiId)text(['UPI ID: '+upiId],tx,qrY+124,28,false,'#34465a');
+      ctx.strokeStyle='#9ecbb8';ctx.lineWidth=2;ctx.strokeRect(margin+1,qrY+1,1178,boxH-2);
+      if(qrImg){ctx.fillStyle='#fff';ctx.fillRect(margin+20,qrY+21,qrSize,qrSize);ctx.drawImage(qrImg,margin+20,qrY+21,qrSize,qrSize);ctx.strokeStyle='#cbd5e1';ctx.strokeRect(margin+20,qrY+21,qrSize,qrSize);}
+      else if(upiUri&&window.LedgerLoopQr){window.LedgerLoopQr.drawCanvas(ctx,upiUri,margin+20,qrY+21,qrSize);ctx.strokeStyle='#cbd5e1';ctx.strokeRect(margin+20,qrY+21,qrSize,qrSize);}
+      const tx=margin+20+qrSize+28,txMax=width-margin-20-tx;
+      text(['Scan & Pay via UPI'],tx,qrY+20,32,true,'#145146');
+      text(['₹ '+money(net)],tx,qrY+68,40,true,'#143b34');
+      if(upiId)text(wrap('UPI ID: '+upiId,txMax,30,true),tx,qrY+124,30,true,'#1d262b');
     }
     return canvas;
   }
@@ -2370,8 +2375,94 @@ main table{border-collapse:separate!important;border-spacing:0!important}main th
  const groups=document.createElement('div');groups.id='accountFeatureGroups';groups.innerHTML='<section class="account-feature-group" id="accountBusinessSettingsGroup"><h3>Business profile</h3><button type="button" data-account-setting="businessName"><span class="account-feature-icon">▧</span><span><b>Company details</b><small>Business name, GSTIN, address and phone</small></span><span class="account-feature-chevron">›</span></button><button type="button" data-account-setting="invoicePrefix"><span class="account-feature-icon">№</span><span><b>Invoice numbering</b><small>Set the prefix for new tax invoices</small></span><span class="account-feature-chevron">›</span></button><button type="button" id="accountOpenUpiSettings"><span class="account-feature-icon">₹</span><span><b>UPI settings</b><small>UPI ID and QR upload image</small></span><span class="account-feature-chevron">›</span></button></section><section class="account-feature-group"><h3>Data &amp; security</h3><button type="button" id="accountRefreshData"><span class="account-feature-icon">⟳</span><span><b>Refresh saved data</b><small>Reload the latest Drive records</small></span><span class="account-feature-chevron">›</span></button><button type="button" id="accountCreateBackup"><span class="account-feature-icon">↥</span><span><b>Back up records</b><small>Create a separate spreadsheet copy in Drive</small></span><span class="account-feature-chevron">›</span></button><button type="button" id="accountOpenRecycleBin"><span class="account-feature-icon">♲</span><span><b>Recycle bin</b><small>Restore deleted invoices and bills</small></span><span class="account-feature-chevron">›</span></button><p id="accountFeatureStatus" role="status" aria-live="polite"></p><small class="account-security-note">Google session is encrypted on this device.</small></section>';
   const customerPage=document.querySelector('#customerPage'),homeCustomerButton=document.querySelector('#goAddCustomer');
   if(homeCustomerButton)homeCustomerButton.hidden=true;
-  const customerGroup=document.createElement('section');customerGroup.className='account-feature-group';customerGroup.innerHTML='<h3>Customers</h3><button type="button" id="accountManageCustomers"><span class="account-feature-icon" aria-hidden="true">♙</span><span><b>Manage customers</b><small>Create, edit or delete saved customers</small></span><span class="account-feature-chevron" aria-hidden="true">›</span></button>';
+  const customerGroup=document.createElement('section');customerGroup.className='account-feature-group';customerGroup.innerHTML='<h3>Customers &amp; Suppliers</h3><button type="button" id="accountManageCustomers"><span class="account-feature-icon" aria-hidden="true">♙</span><span><b>Manage customers</b><small>Create, edit or delete saved customers</small></span><span class="account-feature-chevron" aria-hidden="true">›</span></button><button type="button" id="accountManageSuppliers"><span class="account-feature-icon" aria-hidden="true">🚚</span><span><b>Manage suppliers</b><small>Create, edit or delete suppliers (syncs to Suppliers &amp; Cashbook)</small></span><span class="account-feature-chevron" aria-hidden="true">›</span></button>';
   groups.insertBefore(customerGroup,groups.firstChild);
+  const escSup=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const mainForSup=document.querySelector('main');
+  if(mainForSup&&!document.querySelector('#supplierPage')){
+    const supPage=document.createElement('div');supPage.id='supplierPage';supPage.hidden=true;supPage.className='card';
+    supPage.innerHTML='<button class="upi-settings-back" id="accountFromSuppliers" type="button">← Back to Account</button><h2>Manage Suppliers</h2><p class="hint" style="margin:0 0 12px">Saved suppliers automatically sync with Ledger → Suppliers and Cashbook.</p><form id="supplierForm"><input type="hidden" name="originalName"><label>Supplier name<input name="name" required placeholder="Supplier or transport company name"></label><div class="grid"><label>Mobile / WhatsApp<input name="mobile" type="tel" placeholder="Phone number"></label><label>GSTIN<input name="gstNumber" autocapitalize="characters" placeholder="Optional GSTIN"></label></div><label>Address<input name="address" placeholder="Street / area"></label><div class="grid"><label>City<input name="city" placeholder="City"></label><label>State<input name="state" placeholder="State"></label></div><label>Notes<input name="notes" placeholder="Optional payment terms or notes"></label><div class="grid"><button type="submit" id="supplierSubmitBtn">Save Supplier</button><button type="button" id="supplierCancelEdit" class="settings-secondary" hidden>Cancel edit</button></div></form><div id="supplierMsg" class="settings-message" role="status" aria-live="polite"></div><div id="supplierManagerList" style="margin-top:16px"></div>';
+    mainForSup.appendChild(supPage);
+    const supForm=supPage.querySelector('#supplierForm'),supMsg=supPage.querySelector('#supplierMsg'),supListEl=supPage.querySelector('#supplierManagerList'),supSubmit=supPage.querySelector('#supplierSubmitBtn'),supCancel=supPage.querySelector('#supplierCancelEdit');
+    const PREVIEW_SUP_KEY='llPreviewSuppliersV1';
+    let suppliersList=[];
+    function readPreviewSuppliers(){try{const raw=JSON.parse(localStorage.getItem(PREVIEW_SUP_KEY)||'[]');return Array.isArray(raw)?raw:[];}catch(_){return [];}}
+    function writePreviewSuppliers(rows){try{localStorage.setItem(PREVIEW_SUP_KEY,JSON.stringify(rows));}catch(_){}}
+    function resetSupplierForm(){
+      supForm.reset();supForm.elements.originalName.value='';
+      supSubmit.textContent='Save Supplier';supCancel.hidden=true;
+    }
+    supCancel.onclick=()=>{resetSupplierForm();supMsg.textContent='Edit cancelled.';};
+    function renderSuppliers(){
+      if(!suppliersList.length){supListEl.innerHTML='<p class="hint">No suppliers saved yet. Add your first supplier above.</p>';return;}
+      supListEl.innerHTML='<h3>Saved suppliers ('+suppliersList.length+')</h3>'+suppliersList.map(s=>'<div class="customer-row"><div><strong>'+escSup(s.name)+'</strong>'+(s.mobile?'<br><small>'+escSup(s.mobile)+(s.city?' · '+escSup(s.city):'')+'</small>':(s.city?'<br><small>'+escSup(s.city)+'</small>':''))+'</div><span class="customer-actions"><button class="edit" type="button" data-sup-edit="'+escSup(s.name)+'">Edit</button><button type="button" data-sup-del="'+escSup(s.name)+'">Delete</button></span></div>').join('');
+      supListEl.querySelectorAll('[data-sup-edit]').forEach(btn=>btn.onclick=()=>{
+        const s=suppliersList.find(x=>x.name===btn.dataset.supEdit);if(!s)return;
+        supForm.elements.originalName.value=s.name;supForm.elements.name.value=s.name||'';
+        supForm.elements.mobile.value=s.mobile||'';supForm.elements.gstNumber.value=s.gstNumber||'';
+        supForm.elements.address.value=s.address||'';supForm.elements.city.value=s.city||'';
+        supForm.elements.state.value=s.state||'';supForm.elements.notes.value=s.notes||'';
+        supSubmit.textContent='Update Supplier';supCancel.hidden=false;
+        supMsg.textContent='Editing supplier: '+s.name;window.scrollTo({top:0,behavior:'instant'});
+      });
+      supListEl.querySelectorAll('[data-sup-del]').forEach(btn=>btn.onclick=()=>{
+        const targetName=btn.dataset.supDel;
+        if(!confirm('Delete supplier "'+targetName+'"? If they have ledger transactions, their history will be kept.'))return;
+        if(!(window.google&&google.script&&google.script.run)){
+          const next=readPreviewSuppliers().filter(x=>x.name!==targetName);writePreviewSuppliers(next);
+          suppliersList=next;renderSuppliers();supMsg.textContent='Supplier removed (local preview).';
+          window.dispatchEvent(new CustomEvent('suppliers-updated'));return;
+        }
+        supMsg.textContent='Removing supplier…';
+        google.script.run.withSuccessHandler(res=>{
+          supMsg.textContent=res?.hidden?'Supplier hidden from active list (ledger history kept).':'Supplier deleted.';
+          loadSuppliers();window.dispatchEvent(new CustomEvent('suppliers-updated'));window.dispatchEvent(new CustomEvent('phone-records-updated'));
+          document.querySelector('#ledgerRefresh')?.click();
+        }).withFailureHandler(err=>{supMsg.textContent='Error: '+(err?.message||err);}).deleteLedgerCustomer(targetName);
+      });
+    }
+    function loadSuppliers(){
+      if(!(window.google&&google.script&&google.script.run)){
+        suppliersList=readPreviewSuppliers();renderSuppliers();return;
+      }
+      supMsg.textContent='Loading suppliers…';
+      google.script.run.withSuccessHandler(list=>{
+        suppliersList=(list||[]).filter(p=>(p.partyType||'Customer')==='Supplier'&&!p.hidden).sort((a,b)=>String(a.name||'').localeCompare(String(b.name||'')));
+        if(supMsg.textContent==='Loading suppliers…')supMsg.textContent='';
+        renderSuppliers();
+      }).withFailureHandler(err=>{supMsg.textContent='Could not load suppliers: '+(err?.message||err);}).listLedgerCustomers();
+    }
+    supForm.onsubmit=e=>{
+      e.preventDefault();
+      const fd=Object.fromEntries(new FormData(supForm));
+      const name=String(fd.name||'').trim(),originalName=String(fd.originalName||'').trim();
+      if(!name){supMsg.textContent='Supplier name is required.';return;}
+      const payload={name,originalName:originalName||name,mobile:String(fd.mobile||'').trim(),address:String(fd.address||'').trim(),gstNumber:String(fd.gstNumber||'').trim(),city:String(fd.city||'').trim(),state:String(fd.state||'').trim(),notes:String(fd.notes||'').trim(),partyType:'Supplier'};
+      if(!(window.google&&google.script&&google.script.run)){
+        const list=readPreviewSuppliers(),idx=list.findIndex(x=>x.name.toLowerCase()===(originalName||name).toLowerCase());
+        if(list.some((x,i)=>i!==idx&&x.name.toLowerCase()===name.toLowerCase())){supMsg.textContent='A supplier with this name already exists.';return;}
+        if(idx>=0)list[idx]=payload;else list.push(payload);
+        writePreviewSuppliers(list);suppliersList=list;renderSuppliers();resetSupplierForm();
+        supMsg.textContent='Supplier saved & synced to Suppliers & Cashbook (local preview).';
+        window.dispatchEvent(new CustomEvent('suppliers-updated'));return;
+      }
+      supSubmit.disabled=true;supMsg.textContent='Saving supplier…';
+      google.script.run.withSuccessHandler(()=>{
+        supSubmit.disabled=false;resetSupplierForm();
+        supMsg.textContent='Supplier saved & synced to Ledger Suppliers & Cashbook.';
+        loadSuppliers();window.dispatchEvent(new CustomEvent('suppliers-updated'));window.dispatchEvent(new CustomEvent('phone-records-updated'));
+        document.querySelector('#ledgerRefresh')?.click();
+      }).withFailureHandler(err=>{supSubmit.disabled=false;supMsg.textContent='Error: '+(err?.message||err);}).saveLedgerCustomer(payload);
+    };
+    customerGroup.querySelector('#accountManageSuppliers').addEventListener('click',()=>{
+      Array.from(mainForSup.children).forEach(node=>{if(node!==supPage&&node.tagName!=='SCRIPT')node.hidden=true;});
+      supPage.hidden=false;resetSupplierForm();supMsg.textContent='';loadSuppliers();
+      window.scrollTo({top:0,behavior:'instant'});
+    });
+    supPage.querySelector('#accountFromSuppliers').onclick=()=>{supPage.hidden=true;page.hidden=false;window.scrollTo({top:0,behavior:'instant'});};
+    new MutationObserver(records=>{if(supPage.hidden)return;for(const r of records){const t=r.target;if(t!==supPage&&t.parentElement===mainForSup&&t.tagName!=='SCRIPT'&&!t.hidden){supPage.hidden=true;break;}}}).observe(mainForSup,{subtree:true,attributes:true,attributeFilter:['hidden']});
+    window.addEventListener('phone-records-updated',()=>{if(!supPage.hidden)loadSuppliers();});
+  }
   customerGroup.querySelector('#accountManageCustomers').addEventListener('click',()=>{
     if(!customerPage){featureStatus.textContent='Customer management is unavailable. Reopen the app and try again.';return;}
     window.__customerManagerOrigin='account';
@@ -5521,10 +5612,10 @@ html body #ledgerReportDialog #ledgerReportPhotos{width:18px!important;min-width
   html body #invoicePrintDocument .original-bank-col,html body .original-invoice-sheet .original-bank-col{display:flex!important;align-items:flex-start!important;justify-content:space-between!important;gap:10px!important}
   html body #invoicePrintDocument .original-bank-info,html body .original-invoice-sheet .original-bank-info{flex:1!important;min-width:0!important}
   html body #invoicePrintDocument .original-upi-row,html body .original-invoice-sheet .original-upi-row{display:flex!important;align-items:center!important;gap:7px!important;margin:0!important;padding:5px 7px!important;border:1px dashed #64748b!important;border-radius:4px!important;background:#f4fbf8!important;color:#111!important;flex:none!important}
-  html body #invoicePrintDocument .original-upi-row svg,html body #invoicePrintDocument .original-upi-row img,html body .original-invoice-sheet .original-upi-row svg,html body .original-invoice-sheet .original-upi-row img{flex:none!important;width:54px!important;height:54px!important;object-fit:contain!important;border:1px solid #cbd5e1!important;border-radius:3px!important;background:#fff!important}
-  html body #invoicePrintDocument .original-upi-row b:first-child,html body .original-invoice-sheet .original-upi-row b:first-child{color:#123d37!important;font-size:9px!important}
-  html body #invoicePrintDocument .original-upi-row span,html body .original-invoice-sheet .original-upi-row span{font-size:8px!important}
-  html body #invoicePrintDocument .original-upi-row .original-upi-amt,html body .original-invoice-sheet .original-upi-row .original-upi-amt{color:#475569!important;font-size:7.5px!important}
+  html body #invoicePrintDocument .original-upi-row svg,html body #invoicePrintDocument .original-upi-row img,html body .original-invoice-sheet .original-upi-row svg,html body .original-invoice-sheet .original-upi-row img{flex:none!important;width:68px!important;height:68px!important;object-fit:contain!important;border:1px solid #cbd5e1!important;border-radius:3px!important;background:#fff!important}
+  html body #invoicePrintDocument .original-upi-row b:first-child,html body .original-invoice-sheet .original-upi-row b:first-child{color:#123d37!important;font-size:10.5px!important}
+  html body #invoicePrintDocument .original-upi-row span,html body .original-invoice-sheet .original-upi-row span{font-size:10px!important}
+  html body #invoicePrintDocument .original-upi-row .original-upi-amt,html body .original-invoice-sheet .original-upi-row .original-upi-amt{color:#123d37!important;font-size:9.5px!important;font-weight:700!important}
   /* QR Upload in Settings & Emerald Forest Premium UI */
   html body #settingsForm .settings-qr-box{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:12px!important;margin-top:10px!important;padding:12px!important;border:1px solid #dce5df!important;border-radius:12px!important;background:#f7fbf9!important}
   html body #settingsForm .settings-qr-meta{flex:1!important;min-width:0!important}
@@ -5537,6 +5628,9 @@ html body #ledgerReportDialog #ledgerReportPhotos{width:18px!important;min-width
   html:not([data-ui-theme=dark]) body :is(#homePage .classic-hero,#ledgerPage .ledger-head,#ledgerStatementView .statement-header):not(#uiControlGuard0):not(#uiControlGuard1):not(#uiControlGuard2):not(#uiControlGuard3){background:linear-gradient(128deg,#113c37 0%,#1c5a4f 58%,#218873 100%)!important;box-shadow:0 12px 26px -8px #113c3736!important}
   html:not([data-ui-theme=dark]) body #homePage .classic-hero .classic-mark:not(#uiControlGuard0){color:#f5ce79!important}
   html:not([data-ui-theme=dark]) body .app-shell-top{background:#f7fbf8f5!important;border-color:#dce8e0!important}
+  html:not([data-ui-theme=dark]) body .app-shell-top .app-shell-brand-copy strong:not(#uiControlGuard0):not(#uiControlGuard1):not(#uiControlGuard2):not(#uiControlGuard3){color:#123d37!important;font-weight:750!important}
+  html:not([data-ui-theme=dark]) body .app-shell-top .app-shell-brand-copy small:not(#uiControlGuard0):not(#uiControlGuard1):not(#uiControlGuard2):not(#uiControlGuard3){color:#476259!important}
+  html:not([data-ui-theme=dark]) body .app-shell-top #workspaceSearchOpen:not(#uiControlGuard0):not(#uiControlGuard1):not(#uiControlGuard2):not(#uiControlGuard3){background:#1c5a4f!important;color:#ffffff!important;border-color:#1c5a4f!important}
   html:not([data-ui-theme=dark]) body .app-shell-brand-mark svg rect:first-child{fill:#123d37!important}
   html:not([data-ui-theme=dark]) body .app-shell-bottom{background:rgba(255,255,255,.97)!important;border-color:#dce6e0!important}
   html:not([data-ui-theme=dark]) body .app-shell-bottom button[aria-current="page"]{background:#dff3e9!important;color:#123d37!important}
@@ -5629,7 +5723,24 @@ html body #ledgerReportDialog #ledgerReportPhotos{width:18px!important;min-width
   html body #upiSettingsPage .settings-qr-meta b{display:block!important;font-size:13px!important;color:#123d37!important}
   html body #upiSettingsPage .settings-qr-meta small{display:block!important;font-size:11px!important;margin-top:2px!important;line-height:1.35!important}
   html body #upiSettingsPage .settings-qr-actions{display:flex!important;flex-wrap:wrap!important;gap:8px!important;margin-top:8px!important}
-  html body #upiSettingsPage .upi-settings-back{display:inline-flex!important;align-items:center!important;width:auto!important;min-height:36px!important;margin:0 0 12px!important;padding:7px 12px!important;border-radius:10px!important;border:1px solid #d5e5dc!important;background:#f2faf6!important;color:#123d37!important;font-size:13px!important;font-weight:650!important;box-shadow:none!important}
+  html body #upiSettingsPage .upi-settings-back,
+  html body #supplierPage .upi-settings-back{display:inline-flex!important;align-items:center!important;width:auto!important;min-height:36px!important;margin:0 0 12px!important;padding:7px 12px!important;border-radius:10px!important;border:1px solid #d5e5dc!important;background:#f2faf6!important;color:#123d37!important;font-size:13px!important;font-weight:650!important;box-shadow:none!important}
+  html body #supplierPage #supplierSubmitBtn{background:#1c5a4f!important;border-color:#1c5a4f!important;color:#ffffff!important}
+  /* Cashbook Photo Upload Box */
+  html body #cashbookPage .cb-photo-box{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:12px!important;margin:10px 0 4px!important;padding:11px!important;border:1px solid #dce5df!important;border-radius:12px!important;background:#f7fbf9!important}
+  html body #cashbookPage .cb-photo-box .settings-qr-meta{flex:1!important;min-width:0!important}
+  html body #cashbookPage .cb-photo-box .settings-qr-meta b{display:block!important;font-size:13px!important;color:#123d37!important}
+  html body #cashbookPage .cb-photo-box .settings-qr-meta small{display:block!important;font-size:11px!important;margin-top:2px!important;color:#5a6e68!important}
+  html body #cashbookPage .cb-photo-box .settings-qr-actions{display:flex!important;flex-wrap:wrap!important;gap:8px!important;margin-top:8px!important}
+  html body #cashbookPage .cb-photo-upload,html body #cashbookPage .cb-photo-upload span{display:inline-flex!important;align-items:center!important;justify-content:center!important;min-height:36px!important;margin:0!important;padding:7px 14px!important;border-radius:9px!important;background:#1c5a4f!important;color:#ffffff!important;font-size:12px!important;font-weight:700!important;cursor:pointer!important}
+  html body #cashbookPage .cb-photo-upload span{min-height:0!important;padding:0!important;background:transparent!important}
+  html body #cashbookPage #cashbookPhotoInput{display:none!important}
+  html body #cashbookPage #cashbookPhotoRemove{width:auto!important;min-height:36px!important;margin:0!important;padding:7px 12px!important;font-size:12px!important;background:#fff!important;color:#354a45!important;border:1px solid #d5dfe8!important;border-radius:9px!important}
+  html body #cashbookPage #cashbookPhotoThumb{width:64px!important;height:64px!important;object-fit:cover!important;border-radius:10px!important;border:1px solid #cddbd3!important;background:#fff!important;flex:none!important}
+  html body #cashbookPage .cb-view-photo-btn{background:#e6f4ee!important;border-color:#bfe0d2!important;color:#123d37!important}
+  html[data-ui-theme=dark] body #cashbookPage .cb-photo-box{background:#181818!important;border-color:#3b3b3b!important}
+  html[data-ui-theme=dark] body #cashbookPage .cb-photo-box .settings-qr-meta b{color:#f0f0f0!important}
+  html[data-ui-theme=dark] body #cashbookPage .cb-photo-box .settings-qr-meta small{color:#bdbdbd!important}
   html body #upiSettingsPage .settings-qr-upload-label,
   html body #upiSettingsPage .settings-qr-upload-label span,
   html body #settingsForm .settings-qr-upload-label,
@@ -5865,11 +5976,107 @@ html[data-ui-theme=dark] body #cashbookPage .cb-kind-tabs #cashbookTypeOut.activ
  const todayIst=()=>new Date(Date.now()+19800000).toISOString().slice(0,10);
  const money=n=>'₹'+Number(n||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
  const page=document.createElement('div');page.id='cashbookPage';page.className='card';page.hidden=true;
- page.innerHTML='<button class="homeButton" id="homeFromCashbook" type="button">← Back</button><div class="cb-head"><h2>Cashbook</h2></div><p class="cb-subtitle">Standalone daily Cash In &amp; Cash Out register (independent of customer Ledger).</p><div class="cb-summary"><div class="cb-stat in"><small>Cash In</small><strong id="cashbookTotalIn">₹0.00</strong></div><div class="cb-stat out"><small>Cash Out</small><strong id="cashbookTotalOut">₹0.00</strong></div><div class="cb-stat"><small>Cash Balance</small><strong id="cashbookBalance">₹0.00</strong></div></div><form id="cashbookForm" class="cb-card"><input type="hidden" name="entryId"><input type="hidden" name="kind" value="in"><div class="cb-kind-tabs"><button type="button" id="cashbookTypeIn" class="active">Cash In (+)</button><button type="button" id="cashbookTypeOut">Cash Out (-)</button></div><label>Name<input name="name" type="text" maxlength="120" placeholder="Person, shop or expense name"></label><div class="grid"><label>Amount (₹)<input name="amount" type="number" step="0.01" min="0.01" placeholder="0.00" required></label><label>Date<input name="date" type="date" required></label></div><div class="grid"><label>Category<select name="category"><option value="Cash Sale">Cash Sale</option><option value="Opening Balance">Opening Balance</option><option value="Other Income">Other Income</option><option value="Expense">Expense</option><option value="Transport">Transport</option><option value="Tea &amp; Snacks">Tea &amp; Snacks</option><option value="Salary">Salary</option><option value="Rent">Rent</option><option value="Supplier Cash">Supplier Cash</option><option value="Owner Draw">Owner Draw</option><option value="Bank Deposit">Bank Deposit</option><option value="Other">Other</option></select></label><label>Mode<select name="paymentMode"><option value="Cash">Cash</option><option value="UPI">UPI</option><option value="Bank">Bank</option></select></label></div><label>Note<input name="note" type="text" maxlength="240" placeholder="Optional description or bill reference"></label><div class="cb-form-actions"><button type="submit" id="cashbookSubmit">Save Cash In</button><button type="button" id="cashbookCancelEdit" hidden>Cancel</button></div><p id="cashbookFormStatus" role="status" aria-live="polite"></p></form><section class="cb-card"><div class="grid"><label>From date<input id="cashbookFrom" type="date"></label><label>To date<input id="cashbookTo" type="date"></label></div><div class="grid"><label>Type<select id="cashbookFilterKind"><option value="all">All entries</option><option value="in">Cash In only</option><option value="out">Cash Out only</option></select></label><label>Search<input id="cashbookSearch" type="search" placeholder="Name, category or note"></label></div><div class="cb-filter-actions"><button type="button" id="cashbookRefresh">Refresh</button><button type="button" id="cashbookClearFilters">Clear filters</button><button type="button" id="cashbookExportCsv">Export CSV</button></div><p id="cashbookStatus" role="status" aria-live="polite"></p><div id="cashbookList" class="cb-list"></div></section>';
+ page.innerHTML='<button class="homeButton" id="homeFromCashbook" type="button">← Back</button><div class="cb-head"><h2>Cashbook</h2></div><p class="cb-subtitle">Standalone daily Cash In &amp; Cash Out register (independent of customer Ledger).</p><div class="cb-summary"><div class="cb-stat in"><small>Cash In</small><strong id="cashbookTotalIn">₹0.00</strong></div><div class="cb-stat out"><small>Cash Out</small><strong id="cashbookTotalOut">₹0.00</strong></div><div class="cb-stat"><small>Cash Balance</small><strong id="cashbookBalance">₹0.00</strong></div></div><form id="cashbookForm" class="cb-card"><input type="hidden" name="entryId"><input type="hidden" name="kind" value="in"><div class="cb-kind-tabs"><button type="button" id="cashbookTypeIn" class="active">Cash In (+)</button><button type="button" id="cashbookTypeOut">Cash Out (-)</button></div><label>Quick pick Supplier / Customer<select id="cashbookPartySelect"><option value="">Choose Supplier or Customer (optional)</option></select></label><label>Name<input name="name" type="text" list="cashbookParties" maxlength="120" placeholder="Supplier, customer or expense name"><datalist id="cashbookParties"></datalist></label><label>Invoice / Bill No.<input name="invoiceNo" type="text" maxlength="60" placeholder="Optional invoice or bill number"></label><div class="grid"><label>Amount (₹)<input name="amount" type="number" step="0.01" min="0.01" placeholder="0.00" required></label><label>Date<input name="date" type="date" required></label></div><div class="grid"><label>Category<select name="category"><option value="Cash Sale">Cash Sale</option><option value="Opening Balance">Opening Balance</option><option value="Other Income">Other Income</option><option value="Expense">Expense</option><option value="Transport">Transport</option><option value="Tea &amp; Snacks">Tea &amp; Snacks</option><option value="Salary">Salary</option><option value="Rent">Rent</option><option value="Supplier Cash">Supplier Cash</option><option value="Owner Draw">Owner Draw</option><option value="Bank Deposit">Bank Deposit</option><option value="Other">Other</option></select></label><label>Mode<select name="paymentMode"><option value="Cash">Cash</option><option value="UPI">UPI</option><option value="Bank">Bank</option></select></label></div><label>Note<input name="note" type="text" maxlength="240" placeholder="Optional description or bill reference"></label><div class="cb-photo-box"><div class="settings-qr-meta"><b>Bill / Receipt Photo</b><small id="cashbookPhotoHint">Optional JPG/PNG bill or voucher photo.</small><div class="settings-qr-actions"><label class="settings-qr-upload-label cb-photo-upload"><input type="file" id="cashbookPhotoInput" accept="image/*" hidden><span>Upload Photo</span></label><button type="button" id="cashbookPhotoRemove" hidden>Remove</button></div></div><img id="cashbookPhotoThumb" alt="Cashbook photo preview" hidden></div><div class="cb-form-actions"><button type="submit" id="cashbookSubmit">Save Cash In</button><button type="button" id="cashbookCancelEdit" hidden>Cancel</button></div><p id="cashbookFormStatus" role="status" aria-live="polite"></p></form><section class="cb-card"><div class="grid"><label>From date<input id="cashbookFrom" type="date"></label><label>To date<input id="cashbookTo" type="date"></label></div><div class="grid"><label>Type<select id="cashbookFilterKind"><option value="all">All entries</option><option value="in">Cash In only</option><option value="out">Cash Out only</option></select></label><label>Search<input id="cashbookSearch" type="search" placeholder="Name, category or note"></label></div><div class="cb-filter-actions"><button type="button" id="cashbookRefresh">Refresh</button><button type="button" id="cashbookClearFilters">Clear filters</button><button type="button" id="cashbookExportCsv">Export CSV</button></div><p id="cashbookStatus" role="status" aria-live="polite"></p><div id="cashbookList" class="cb-list"></div></section>';
  main.appendChild(page);
 
- const form=page.querySelector('#cashbookForm'),typeIn=page.querySelector('#cashbookTypeIn'),typeOut=page.querySelector('#cashbookTypeOut'),submitBtn=page.querySelector('#cashbookSubmit'),cancelEdit=page.querySelector('#cashbookCancelEdit'),formStatus=page.querySelector('#cashbookFormStatus'),listBox=page.querySelector('#cashbookList'),statusEl=page.querySelector('#cashbookStatus');
+ const form=page.querySelector('#cashbookForm'),partyPick=page.querySelector('#cashbookPartySelect'),partyDatalist=page.querySelector('#cashbookParties'),typeIn=page.querySelector('#cashbookTypeIn'),typeOut=page.querySelector('#cashbookTypeOut'),submitBtn=page.querySelector('#cashbookSubmit'),cancelEdit=page.querySelector('#cashbookCancelEdit'),formStatus=page.querySelector('#cashbookFormStatus'),listBox=page.querySelector('#cashbookList'),statusEl=page.querySelector('#cashbookStatus');
+ const photoIn=page.querySelector('#cashbookPhotoInput'),photoThumb=page.querySelector('#cashbookPhotoThumb'),photoRemove=page.querySelector('#cashbookPhotoRemove'),photoHint=page.querySelector('#cashbookPhotoHint');
+ let pendingPhotoData='',existingPhotoUrl='',removePhotoFlag=false;
+ function paintCashbookPhoto(dataUrl,existingUrl){
+  pendingPhotoData=String(dataUrl||'');
+  existingPhotoUrl=String(existingUrl||'');
+  const has=!!(pendingPhotoData||existingPhotoUrl);
+  if(photoThumb){
+   if(pendingPhotoData){photoThumb.hidden=false;photoThumb.src=pendingPhotoData;}
+   else if(/^data:image\//.test(existingPhotoUrl)){photoThumb.hidden=false;photoThumb.src=existingPhotoUrl;}
+   else{photoThumb.hidden=true;photoThumb.removeAttribute('src');}
+  }
+  if(photoRemove)photoRemove.hidden=!has;
+  if(photoHint)photoHint.textContent=pendingPhotoData?'Photo ready to save with entry.':(existingPhotoUrl?'Photo attached to this entry.':'Optional JPG/PNG bill or voucher photo.');
+ }
+ photoIn?.addEventListener('change',e=>{
+  const file=e.target.files?.[0];if(!file)return;
+  if(photoHint)photoHint.textContent='Preparing photo…';
+  const r=new FileReader();
+  r.onload=()=>{
+   const im=new Image();
+   im.onload=()=>{
+    const maxDim=1200,sc=Math.min(1,maxDim/Math.max(im.width||1,im.height||1));
+    const w=Math.max(40,Math.round(im.width*sc)),h=Math.max(40,Math.round(im.height*sc));
+    const c=document.createElement('canvas');c.width=w;c.height=h;
+    const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);ctx.drawImage(im,0,0,w,h);
+    let out=c.toDataURL('image/jpeg',0.86);
+    if(out.length>1500000)out=c.toDataURL('image/jpeg',0.72);
+    removePhotoFlag=false;
+    paintCashbookPhoto(out,'');
+   };
+   im.onerror=()=>{if(photoHint)photoHint.textContent='Could not read this photo. Try JPG or PNG.';};
+   im.src=String(r.result||'');
+  };
+  r.readAsDataURL(file);
+ });
+ photoRemove?.addEventListener('click',()=>{
+  if(photoIn)photoIn.value='';
+  removePhotoFlag=true;
+  paintCashbookPhoto('','');
+ });
+ let cbPhotoDialog=document.getElementById('cashbookPhotoDialog');
+ if(!cbPhotoDialog){
+  cbPhotoDialog=document.createElement('dialog');cbPhotoDialog.id='cashbookPhotoDialog';cbPhotoDialog.className='transaction-picture-dialog';
+  cbPhotoDialog.innerHTML='<header class="transaction-picture-header"><h3>Cashbook Photo</h3><button type="button" class="transaction-picture-close" aria-label="Close">×</button></header><div id="cashbookPhotoViewerStatus" style="font-size:12px;margin-bottom:8px"></div><img id="cashbookPhotoViewerImg" alt="Cashbook photo" style="width:100%;height:auto;border-radius:10px;display:block">';
+  document.body.appendChild(cbPhotoDialog);
+  cbPhotoDialog.querySelector('.transaction-picture-close').onclick=()=>cbPhotoDialog.close();
+ }
+ async function openCashbookPhoto(url){
+  const st=cbPhotoDialog.querySelector('#cashbookPhotoViewerStatus'),im=cbPhotoDialog.querySelector('#cashbookPhotoViewerImg');
+  if(im){im.hidden=true;im.removeAttribute('src');}
+  if(st)st.textContent='Loading photo…';
+  cbPhotoDialog.showModal();
+  try{
+   const src=/^data:image\//.test(url)?url:(await callBackend(window.AndroidBridge?'getCashbookPictureData':'getFirestorePicture',url));
+   if(im){im.src=src;im.hidden=false;}
+   if(st)st.textContent='';
+  }catch(err){if(st)st.textContent='Could not load photo: '+(err?.message||err);}
+ }
  form.date.value=todayIst();
+ async function refreshCashbookParties(){
+  if(!partyPick&&!partyDatalist)return;
+  let ledgerList=[],custList=[];
+  try{
+   if(hasRpc()){
+    const [lp,cs]=await Promise.all([callBackend('listLedgerCustomers').catch(()=>[]),callBackend('getCustomers').catch(()=>[])]);
+    ledgerList=Array.isArray(lp)?lp:[];custList=Array.isArray(cs)?cs:[];
+   }else{
+    try{const sup=JSON.parse(localStorage.getItem('llPreviewSuppliersV1')||'[]');if(Array.isArray(sup))ledgerList=sup;}catch(_){}
+    try{const cs=window.customers;if(Array.isArray(cs))custList=cs;}catch(_){}
+   }
+  }catch(_){}
+  const byName=new Map();
+  for(const p of ledgerList){
+   if(!p||!p.name||p.hidden)continue;
+   const type=(p.partyType||'Customer')==='Supplier'?'Supplier':'Customer';
+   byName.set(p.name.trim().toLowerCase(),{name:p.name.trim(),type});
+  }
+  for(const c of custList){
+   if(!c||!c.name)continue;
+   const k=c.name.trim().toLowerCase();
+   if(!byName.has(k))byName.set(k,{name:c.name.trim(),type:'Customer'});
+  }
+  const sorted=[...byName.values()].sort((a,b)=>(a.type===b.type?0:(a.type==='Supplier'?-1:1))||a.name.localeCompare(b.name));
+  if(partyDatalist){partyDatalist.replaceChildren(...sorted.map(p=>{const o=document.createElement('option');o.value=p.name;o.label=p.type;return o;}));}
+  if(partyPick){
+   const cur=partyPick.value;
+   const first=document.createElement('option');first.value='';first.textContent='Choose Supplier or Customer (optional)';
+   partyPick.replaceChildren(first,...sorted.map(p=>{const o=document.createElement('option');o.value=p.name;o.dataset.partyType=p.type;o.textContent=p.name+' ('+p.type+')';return o;}));
+   if(cur&&sorted.some(p=>p.name===cur))partyPick.value=cur;
+  }
+ }
+ partyPick?.addEventListener('change',()=>{
+  const sel=partyPick.options[partyPick.selectedIndex];
+  if(!sel||!sel.value)return;
+  form.name.value=sel.value;
+  if(sel.dataset.partyType==='Supplier'&&form.kind.value==='out')form.category.value='Supplier Cash';
+ });
 
  const DEMO_KEY='llDemoCashbook';
  function readDemo(){try{const raw=JSON.parse(localStorage.getItem(DEMO_KEY)||'[]');return Array.isArray(raw)?raw:[];}catch(_){return [];}}
@@ -5883,7 +6090,7 @@ html[data-ui-theme=dark] body #cashbookPage .cb-kind-tabs #cashbookTypeOut.activ
    if(f.fromDate&&item.date<f.fromDate)continue;
    if(f.toDate&&item.date>f.toDate)continue;
    if(f.kind&&f.kind!=='all'&&item.kind!==f.kind)continue;
-   if(q&&![item.name,item.category,item.note,item.date,item.paymentMode,Number(item.amount||0).toFixed(2)].join(' ').toLowerCase().includes(q))continue;
+   if(q&&![item.name,item.invoiceNo,item.category,item.note,item.date,item.paymentMode,Number(item.amount||0).toFixed(2)].join(' ').toLowerCase().includes(q))continue;
    if(item.kind==='in')periodIn+=cents;else periodOut+=cents;
    filtered.push(item);
   }
@@ -5901,7 +6108,7 @@ html[data-ui-theme=dark] body #cashbookPage .cb-kind-tabs #cashbookTypeOut.activ
    const date=String(f.date||'').trim()||todayIst();
    const entryId=String(f.entryId||'').trim()||('CB-'+date.replace(/-/g,'')+'-'+Math.random().toString(36).slice(2,8));
    const idx=rows.findIndex(r=>r.entryId===entryId);const now=Date.now();
-   const entry={entryId,date,kind,amount,name:String(f.name||'').trim(),category:String(f.category||'').trim()||(kind==='in'?'Cash In':'Expense'),note:String(f.note||'').trim(),paymentMode:String(f.paymentMode||'Cash').trim()||'Cash',createdAt:idx>=0?rows[idx].createdAt:now,updatedAt:now};
+   const entry={entryId,date,kind,amount,name:String(f.name||'').trim(),invoiceNo:String(f.invoiceNo||'').trim(),category:String(f.category||'').trim()||(kind==='in'?'Cash In':'Expense'),note:String(f.note||'').trim(),paymentMode:String(f.paymentMode||'Cash').trim()||'Cash',pictureUrl:f.removePhoto?'':(f.pictureData||rows[idx]?.pictureUrl||String(f.pictureUrl||'')),createdAt:idx>=0?rows[idx].createdAt:now,updatedAt:now};
    if(idx>=0)rows[idx]=entry;else rows.push(entry);writeDemo(rows);
    return Promise.resolve({entryId,updated:idx>=0,entry,cashbook:computeCashbook(rows,args[1]||{})});
   }
@@ -5926,6 +6133,7 @@ html[data-ui-theme=dark] body #cashbookPage .cb-kind-tabs #cashbookTypeOut.activ
 
  function resetForm(){
   form.reset();form.entryId.value='';form.date.value=todayIst();setKind('in');
+  if(photoIn)photoIn.value='';removePhotoFlag=false;paintCashbookPhoto('','');
   cancelEdit.hidden=true;submitBtn.textContent='Save Cash In';
  }
  cancelEdit.onclick=()=>{resetForm();formStatus.textContent='Edit cancelled.';};
@@ -5948,16 +6156,17 @@ html[data-ui-theme=dark] body #cashbookPage .cb-kind-tabs #cashbookTypeOut.activ
   for(const item of filtered){
    const row=document.createElement('div');row.className='cb-row';
    const left=document.createElement('div');left.className='cb-row-main';
-   const title=document.createElement('strong');title.textContent=(item.name?item.name+' · ':'')+(item.category||'General')+' · '+(item.paymentMode||'Cash');
+   const title=document.createElement('strong');title.textContent=(item.name?item.name+' · ':'')+(item.invoiceNo?'Inv #'+item.invoiceNo+' · ':'')+(item.category||'General')+' · '+(item.paymentMode||'Cash');
    const meta=document.createElement('small');meta.textContent=item.date+(item.note?' · '+item.note:'');
    left.append(title,meta);
    const right=document.createElement('div');right.className='cb-row-side';
    const amt=document.createElement('strong');amt.className=item.kind==='in'?'in':'out';amt.textContent=(item.kind==='in'?'+':'-')+money(item.amount);
    const acts=document.createElement('div');acts.className='cb-row-actions';
    const edit=document.createElement('button');edit.type='button';edit.textContent='Edit';
-   edit.onclick=()=>{form.entryId.value=item.entryId;setKind(item.kind);form.name.value=item.name||'';form.amount.value=item.amount;form.date.value=item.date;form.category.value=item.category||'Other';form.paymentMode.value=item.paymentMode||'Cash';form.note.value=item.note||'';submitBtn.textContent='Update Entry';cancelEdit.hidden=false;formStatus.textContent='Editing '+item.date+' entry';form.scrollIntoView({behavior:'smooth',block:'start'});};
+   edit.onclick=()=>{form.entryId.value=item.entryId;setKind(item.kind);form.name.value=item.name||'';if(form.invoiceNo)form.invoiceNo.value=item.invoiceNo||'';form.amount.value=item.amount;form.date.value=item.date;form.category.value=item.category||'Other';form.paymentMode.value=item.paymentMode||'Cash';form.note.value=item.note||'';if(photoIn)photoIn.value='';removePhotoFlag=false;paintCashbookPhoto('',item.pictureUrl||'');submitBtn.textContent='Update Entry';cancelEdit.hidden=false;formStatus.textContent='Editing '+item.date+' entry';form.scrollIntoView({behavior:'smooth',block:'start'});};
    const del=document.createElement('button');del.type='button';del.textContent='Delete';
    del.onclick=async()=>{if(!confirm('Delete this '+money(item.amount)+' cashbook entry?'))return;del.disabled=true;try{const res=await callBackend('deleteCashbookEntry',item.entryId,currentFilters());render(res.cashbook);window.dispatchEvent(new CustomEvent('cashbook-updated'));if(form.entryId.value===item.entryId)resetForm();formStatus.textContent='Entry deleted.';}catch(e){formStatus.textContent=e.message;del.disabled=false;}};
+   if(item.pictureUrl){const view=document.createElement('button');view.type='button';view.className='cb-view-photo-btn';view.textContent='Photo';view.onclick=()=>openCashbookPhoto(item.pictureUrl);acts.append(view);}
    acts.append(edit,del);right.append(amt,acts);row.append(left,right);listBox.appendChild(row);
   }
  }
@@ -5972,7 +6181,7 @@ html[data-ui-theme=dark] body #cashbookPage .cb-kind-tabs #cashbookTypeOut.activ
  form.onsubmit=async e=>{
   e.preventDefault();submitBtn.disabled=true;formStatus.textContent='Saving…';
   try{
-   const payload={entryId:form.entryId.value,kind:form.kind.value,name:form.name.value,amount:form.amount.value,date:form.date.value,category:form.category.value,paymentMode:form.paymentMode.value,note:form.note.value};
+   const payload={entryId:form.entryId.value,kind:form.kind.value,name:form.name.value,invoiceNo:form.invoiceNo?.value||'',amount:form.amount.value,date:form.date.value,category:form.category.value,paymentMode:form.paymentMode.value,note:form.note.value,pictureData:pendingPhotoData||'',pictureUrl:removePhotoFlag?'':existingPhotoUrl,removePhoto:removePhotoFlag};
    const res=await callBackend('saveCashbookEntry',payload,currentFilters());
    render(res.cashbook);window.dispatchEvent(new CustomEvent('cashbook-updated'));resetForm();formStatus.textContent=res.updated?'Cashbook entry updated.':'Cashbook entry saved.';
   }catch(err){formStatus.textContent='Error: '+err.message;}
@@ -5980,10 +6189,10 @@ html[data-ui-theme=dark] body #cashbookPage .cb-kind-tabs #cashbookTypeOut.activ
  };
 
  ['cashbookFrom','cashbookTo','cashbookFilterKind','cashbookSearch'].forEach(id=>page.querySelector('#'+id).addEventListener('input',refresh));
- page.querySelector('#cashbookRefresh').onclick=refresh;
+ page.querySelector('#cashbookRefresh').onclick=()=>{refresh();refreshCashbookParties();};
  page.querySelector('#cashbookClearFilters').onclick=()=>{page.querySelector('#cashbookFrom').value='';page.querySelector('#cashbookTo').value='';page.querySelector('#cashbookFilterKind').value='all';page.querySelector('#cashbookSearch').value='';refresh();};
  page.querySelector('#cashbookExportCsv').onclick=()=>{
-  const rows=[['Entry ID','Date','Type','Name','Category','Mode','Amount','Note'],...(lastData.entries||[]).map(r=>[r.entryId,r.date,r.kind==='in'?'Cash In':'Cash Out',r.name||'',r.category,r.paymentMode,r.amount,r.note])];
+  const rows=[['Entry ID','Date','Type','Name','Invoice No.','Category','Mode','Amount','Note'],...(lastData.entries||[]).map(r=>[r.entryId,r.date,r.kind==='in'?'Cash In':'Cash Out',r.name||'',r.invoiceNo||'',r.category,r.paymentMode,r.amount,r.note])];
   const csv=rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n');
   const blob=new Blob([csv],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');
   a.href=url;a.download='LedgerLoop-Cashbook-'+todayIst()+'.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
@@ -5992,7 +6201,7 @@ html[data-ui-theme=dark] body #cashbookPage .cb-kind-tabs #cashbookTypeOut.activ
  function openCashbook(){
   document.getElementById('appCreateSheet')?.close?.();
   Array.from(main.children).forEach(node=>{if(node!==page&&node.tagName!=='SCRIPT')node.hidden=true;});
-  page.hidden=false;window.scrollTo({top:0,left:0,behavior:'instant'});refresh();
+  page.hidden=false;window.scrollTo({top:0,left:0,behavior:'instant'});refresh();refreshCashbookParties();
  }
  new MutationObserver(records=>{
   if(page.hidden)return;
@@ -6002,6 +6211,10 @@ html[data-ui-theme=dark] body #cashbookPage .cb-kind-tabs #cashbookTypeOut.activ
   }
  }).observe(main,{subtree:true,attributes:true,attributeFilter:['hidden']});
  page.querySelector('#homeFromCashbook').onclick=()=>{page.hidden=true;const home=document.getElementById('homePage');if(home)home.hidden=false;window.scrollTo({top:0,left:0,behavior:'instant'});};
+ window.addEventListener('suppliers-updated',refreshCashbookParties);
+ window.addEventListener('ledger-updated',refreshCashbookParties);
+ const entrySheetEl=document.getElementById('ledgerEntrySheet'),entryDetailsEl=document.getElementById('ledgerEntryDetails');
+ if(entrySheetEl&&entryDetailsEl){new MutationObserver(()=>{if(!entrySheetEl.open)return;const isSupplier=document.querySelector('#statementPartyType')?.textContent?.trim()==='Supplier'||document.querySelector('#ledgerSupplierTab')?.classList.contains('active');if(isSupplier)entryDetailsEl.open=true;}).observe(entrySheetEl,{attributes:true,attributeFilter:['open']});}
 
  const quickGrid=document.querySelector('#homePage .app-shell-quick-grid');
  if(quickGrid&&!document.querySelector('#goCashbook')){

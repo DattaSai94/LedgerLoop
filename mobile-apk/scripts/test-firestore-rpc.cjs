@@ -279,9 +279,23 @@ test('Offline ageing and recovery operations stay local and refresh records afte
 
 test('Cashbook saves into Settings cleanly and transient retry warnings do not flash error status',async()=>{
  const h=harness({},new Map(),{localFirst:true});
- const saved=await h.call('saveCashbookEntry',{kind:'in',amount:250,date:'2026-11-26',category:'Cash Sale',note:'Opening'});
+ const saved=await h.call('saveCashbookEntry',{kind:'in',amount:250,date:'2026-11-26',invoiceNo:'INV-55',category:'Cash Sale',note:'Opening',pictureData:'data:image/jpeg;base64,QUJD'});
  assert.equal(saved.cashbook.summary.balance,250);
+ assert.equal(saved.entry.invoiceNo,'INV-55');
+ assert.match(saved.entry.pictureUrl,/^local-photo:\/\//);
+ assert.equal(await h.call('getCashbookPictureData',saved.entry.pictureUrl),'data:image/jpeg;base64,QUJD');
  assert.equal(h.state.Settings.some(([k])=>k==='cb:'+saved.entryId),true);
  h.c.__localSyncChanged({localFirst:true,pendingCount:1,error:'Saved on phone · background sync will retry. Timeout',lastSync:0,syncRunning:false});
  assert.equal(h.c.ledgerSyncState.status,'pending');
+});
+
+test('getInvoice and getInvoicePdfBase64 preserve transport field for Tax Invoice and Bill of Supply',async()=>{
+ const h=harness({},new Map(),{localFirst:true});
+ h.c.preparePhoneInvoicePdf=async(inv)=>({base64:'AA==',invoice:inv});
+ const saved=await h.call('saveInvoice',{invoiceNumber:'2026-27/810',invoiceDate:'2026-11-27',documentType:'Tax Invoice',clientName:'Alpha',transport:'ARC Parcel',quantity:1,rate:100});
+ assert.equal(saved.invoice.transport,'ARC Parcel');
+ const got=await h.call('getInvoice',saved.invoiceNumber,'','Tax Invoice');
+ assert.equal(got.transport,'ARC Parcel');
+ const pdfRes=await h.call('getInvoicePdfBase64',saved.invoiceNumber,'Tax Invoice');
+ assert.equal(pdfRes.invoice.transport,'ARC Parcel');
 });

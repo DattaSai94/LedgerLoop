@@ -694,9 +694,11 @@ function getCashbook(filters) {
         kind: item.kind === 'in' ? 'in' : 'out',
         amount: Math.round((Number(item.amount) || 0) * 100) / 100,
         name: String(item.name || ''),
+        invoiceNo: String(item.invoiceNo || ''),
         category: String(item.category || 'General'),
         note: String(item.note || ''),
         paymentMode: String(item.paymentMode || 'Cash'),
+        pictureUrl: String(item.pictureUrl || ''),
         createdAt: Number(item.createdAt) || 0,
         updatedAt: Number(item.updatedAt) || 0
       });
@@ -715,7 +717,7 @@ function getCashbook(filters) {
     if (from && item.date < from) return;
     if (to && item.date > to) return;
     if (kind && kind !== 'all' && item.kind !== kind) return;
-    if (q && ![item.name, item.category, item.note, item.date, item.paymentMode, item.amount.toFixed(2)].join(' ').toLowerCase().includes(q)) return;
+    if (q && ![item.name, item.invoiceNo, item.category, item.note, item.date, item.paymentMode, item.amount.toFixed(2)].join(' ').toLowerCase().includes(q)) return;
     if (item.kind === 'in') periodInCents += cents; else periodOutCents += cents;
     filtered.push(item);
   });
@@ -743,6 +745,7 @@ function saveCashbookEntry(form, filters) {
   const date = String(f.date || '').trim() || Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('Enter a valid date (YYYY-MM-DD).');
   const name = String(f.name || '').trim().slice(0, 120);
+  const invoiceNo = String(f.invoiceNo || '').trim().slice(0, 60);
   const category = String(f.category || '').trim().slice(0, 60) || (kind === 'in' ? 'Cash In' : 'Expense');
   const note = String(f.note || '').trim().slice(0, 240);
   const paymentMode = String(f.paymentMode || 'Cash').trim().slice(0, 32) || 'Cash';
@@ -750,12 +753,13 @@ function saveCashbookEntry(form, filters) {
   if (existingId && !/^CB-[A-Za-z0-9-]+$/.test(existingId)) throw new Error('Invalid cashbook entry ID.');
   const entryId = existingId || ('CB-' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyyMMdd-HHmmss') + '-' + Utilities.getUuid());
   const props = tenantProperties_();
-  let createdAt = Date.now();
+  let createdAt = Date.now(), prevPictureUrl = '';
   const prevRaw = props.getProperty('cb:' + entryId);
   if (prevRaw) {
-    try { const prev = JSON.parse(prevRaw); if (prev && Number(prev.createdAt)) createdAt = Number(prev.createdAt); } catch (ignored) {}
+    try { const prev = JSON.parse(prevRaw); if (prev && Number(prev.createdAt)) createdAt = Number(prev.createdAt); if (prev && prev.pictureUrl) prevPictureUrl = String(prev.pictureUrl); } catch (ignored) {}
   }
-  const record = { entryId, date, kind, amount, name, category, note, paymentMode, createdAt, updatedAt: Date.now() };
+  const pictureUrl = f.removePhoto ? '' : (f.pictureData ? saveLedgerPicture_(f) : (prevPictureUrl || String(f.pictureUrl || '')));
+  const record = { entryId, date, kind, amount, name, invoiceNo, category, note, paymentMode, pictureUrl, createdAt, updatedAt: Date.now() };
   props.setProperties({ ['cb:' + entryId]: JSON.stringify(record) }, false);
   return { entryId, updated: !!prevRaw, entry: record, cashbook: getCashbook(filters || {}) };
 }
