@@ -466,11 +466,15 @@ function getLedgerOverview(filters) {
 }
 function ledgerOverviewFromRows_(parties, entries, filters) {
   filters = filters || {};
-  const totals = {}, period = {}, active = {}, lastDate = {};
+  const totals = {}, period = {}, active = {}, lastDate = {}, lastTs = {};
   const from = filters.fromDate || '', to = filters.toDate || '';
   entries.forEach(r => {
     const key=String(r[2]||'').trim().toLowerCase(),date=workspaceDate_(r[1]);if(!key)return;
-    if(date&&(!lastDate[key]||date>lastDate[key]))lastDate[key]=date;
+    const ts = r[7] ? (new Date(r[7]).getTime() || 0) : 0;
+    if(date && (!lastDate[key] || date > lastDate[key] || (date === lastDate[key] && ts > (lastTs[key] || 0)))){
+      lastDate[key]=date;
+      lastTs[key]=ts;
+    }
     if(date&&(!from||date>=from)&&(!to||date<=to)){
       active[key]=true;if(!period[key])period[key]={gave:0,got:0};
       period[key].gave+=Math.round((Number(r[4])||0)*100);period[key].got+=Math.round((Number(r[5])||0)*100);
@@ -478,7 +482,11 @@ function ledgerOverviewFromRows_(parties, entries, filters) {
     if(to&&date>to)return;if(!totals[key])totals[key]={gave:0,got:0};
     totals[key].gave+=Number(r[4])||0;totals[key].got+=Number(r[5])||0;
   });
-  return parties.map(p => {const key=String(p.name).trim().toLowerCase(),t=totals[key]||{gave:0,got:0},v=period[key]||{gave:0,got:0};return {name:p.name,mobile:p.mobile,notes:p.notes,photoData:p.photoData||'',hidden:!!p.hidden,active:!!active[key],lastDate:lastDate[key]||'',gave:Math.round(t.gave*100)/100,got:Math.round(t.got*100)/100,balance:Math.round((t.gave-t.got)*100)/100,periodGave:v.gave/100,periodGot:v.got/100};});
+  return parties.map(p => {const key=String(p.name).trim().toLowerCase(),t=totals[key]||{gave:0,got:0},v=period[key]||{gave:0,got:0};return {name:p.name,mobile:p.mobile,notes:p.notes,photoData:p.photoData||'',hidden:!!p.hidden,active:!!active[key],lastDate:lastDate[key]||'',lastTs:lastTs[key]||0,gave:Math.round(t.gave*100)/100,got:Math.round(t.got*100)/100,balance:Math.round((t.gave-t.got)*100)/100,periodGave:v.gave/100,periodGot:v.got/100};}).sort((a,b)=>{
+    if(a.lastDate!==b.lastDate)return a.lastDate>b.lastDate?-1:1;
+    if(a.lastTs!==b.lastTs)return b.lastTs-a.lastTs;
+    return String(a.name||'').localeCompare(String(b.name||''),undefined,{sensitivity:'base'});
+  });
 }
 
 function getLedgerSnapshot(filters) {
@@ -490,7 +498,7 @@ function getLedgerSnapshot(filters) {
 // A lightweight ledger balance snapshot returned with saves so the app can
 // refresh the book and party cards without two additional mobile API calls.
 function getLedgerSyncOverview_(filters) {
-  return getLedgerOverview(filters || {}).map(p => ({ name:p.name, gave:p.gave, got:p.got, balance:p.balance, active:p.active, periodGave:p.periodGave, periodGot:p.periodGot }));
+  return getLedgerOverview(filters || {}).map(p => ({ name:p.name, gave:p.gave, got:p.got, balance:p.balance, active:p.active, lastDate:p.lastDate||'', lastTs:p.lastTs||0, periodGave:p.periodGave, periodGot:p.periodGot }));
 }
 
 function saveLedgerCustomer(form) {

@@ -63,6 +63,10 @@ assert.equal(supLed.rows[0].pictureUrl,'https://drive.google.com/file/d/cbpic/vi
 run('saveCashbookEntry',[{entryId:cbSup.entryId,kind:'in',name:'Hari Supplier',invoiceNo:'INV-56',amount:100,date:'2026-11-27',category:'Cash Sale',note:'Refund'}]);
 assert.equal(run('getLedger',[{customer:'Hari Supplier'}]).summary.closingBalance,-100);
 assert.equal(run('getLedger',[{customer:'Hari Supplier'}]).rows[0].reference,'INV-56');
+const sortedOv=run('getLedgerOverview',[{}]);
+const hariIdx=sortedOv.findIndex(r=>r.name==='Hari Supplier');
+const fbIdx=sortedOv.findIndex(r=>r.name==='Firebase Test');
+assert.ok(hariIdx>=0 && fbIdx>hariIdx,'Ledger overview sorted by latest lastDate first');
 run('deleteCashbookEntry',[cbSup.entryId]);
 assert.equal(run('getLedger',[{customer:'Hari Supplier'}]).rows.length,0);
-console.log('Firestore engine: Cashbook add/edit/delete, Supplier sync, search indexing, home activity, backup restore and UPI settings passed');
+console.log('Firestore engine: Cashbook add/edit/delete, Supplier sync, date-wise Ledger sorting, search indexing, home activity, backup restore and UPI settings passed');
