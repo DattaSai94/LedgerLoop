@@ -743,6 +743,7 @@ function getCashbook(filters) {
         note: String(item.note || ''),
         paymentMode: String(item.paymentMode || 'Cash'),
         pictureUrl: String(item.pictureUrl || ''),
+        ledgerEntryId: String(item.ledgerEntryId || ''),
         createdAt: Number(item.createdAt) || 0,
         updatedAt: Number(item.updatedAt) || 0
       });
@@ -780,6 +781,34 @@ function getCashbook(filters) {
   };
 }
 
+function syncCashbookEntryToSupplierLedger_(record, prevLedgerId) {
+  const targetName = String(record.name || '').trim();
+  const supplier = targetName ? listLedgerCustomers().find(p =>
+    String(p.partyType || 'Customer') === 'Supplier' &&
+    String(p.name || '').trim().toLowerCase() === targetName.toLowerCase()
+  ) : null;
+  const sheet = ensureLedgerSheet();
+  const ids = sheet.getLastRow() < 2 ? [] : sheet.getRange(2, 1, sheet.getLastRow() - 1, 1).getDisplayValues().flat();
+  const existingIdx = prevLedgerId ? ids.findIndex(id => id === prevLedgerId) : -1;
+  if (!supplier) {
+    if (existingIdx >= 0) sheet.deleteRow(existingIdx + 2);
+    return { ledgerEntryId: '', syncedSupplier: '' };
+  }
+  if (supplier.hidden) setLedgerCustomerHidden(supplier.name, false);
+  const ledgerKind = record.kind === 'out' ? 'gave' : 'got';
+  const desc = (ledgerKind === 'got' ? 'You got' : 'You gave') + (record.note ? ' · ' + record.note : ' · Cashbook');
+  const debit = ledgerKind === 'gave' ? record.amount : 0;
+  const credit = ledgerKind === 'got' ? record.amount : 0;
+  const ledgerDate = new Date(record.date + 'T00:00:00+05:30');
+  const ledgerEntryId = (existingIdx >= 0 && prevLedgerId)
+    ? prevLedgerId
+    : ('LED-' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyyMMdd-HHmmss') + '-' + Utilities.getUuid());
+  const rowValues = [ledgerEntryId, ledgerDate, supplier.name, desc, debit, credit, String(record.invoiceNo || '').trim(), new Date(), String(record.paymentMode || 'Cash'), String(record.pictureUrl || '')];
+  if (existingIdx >= 0) sheet.getRange(existingIdx + 2, 1, 1, 10).setValues([rowValues]);
+  else sheet.appendRow(rowValues);
+  return { ledgerEntryId, syncedSupplier: supplier.name };
+}
+
 function saveCashbookEntry(form, filters) {
   const f = form || {};
   const kind = f.kind === 'in' ? 'in' : f.kind === 'out' ? 'out' : '';
@@ -797,22 +826,43 @@ function saveCashbookEntry(form, filters) {
   if (existingId && !/^CB-[A-Za-z0-9-]+$/.test(existingId)) throw new Error('Invalid cashbook entry ID.');
   const entryId = existingId || ('CB-' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyyMMdd-HHmmss') + '-' + Utilities.getUuid());
   const props = tenantProperties_();
-  let createdAt = Date.now(), prevPictureUrl = '';
+  let createdAt = Date.now(), prevPictureUrl = '', prevLedgerId = '';
   const prevRaw = props.getProperty('cb:' + entryId);
   if (prevRaw) {
-    try { const prev = JSON.parse(prevRaw); if (prev && Number(prev.createdAt)) createdAt = Number(prev.createdAt); if (prev && prev.pictureUrl) prevPictureUrl = String(prev.pictureUrl); } catch (ignored) {}
+    try {
+      const prev = JSON.parse(prevRaw);
+      if (prev && Number(prev.createdAt)) createdAt = Number(prev.createdAt);
+      if (prev && prev.pictureUrl) prevPictureUrl = String(prev.pictureUrl);
+      if (prev && prev.ledgerEntryId) prevLedgerId = String(prev.ledgerEntryId);
+    } catch (ignored) {}
   }
   const pictureUrl = f.removePhoto ? '' : (f.pictureData ? saveLedgerPicture_(f) : (prevPictureUrl || String(f.pictureUrl || '')));
-  const record = { entryId, date, kind, amount, name, invoiceNo, category, note, paymentMode, pictureUrl, createdAt, updatedAt: Date.now() };
+  const record = { entryId, date, kind, amount, name, invoiceNo, category, note, paymentMode, pictureUrl, ledgerEntryId: prevLedgerId, createdAt, updatedAt: Date.now() };
+  const syncRes = syncCashbookEntryToSupplierLedger_(record, prevLedgerId);
+  record.ledgerEntryId = syncRes.ledgerEntryId;
   props.setProperties({ ['cb:' + entryId]: JSON.stringify(record) }, false);
-  return { entryId, updated: !!prevRaw, entry: record, cashbook: getCashbook(filters || {}) };
+  return { entryId, updated: !!prevRaw, entry: record, syncedSupplier: syncRes.syncedSupplier, cashbook: getCashbook(filters || {}) };
 }
 
 function deleteCashbookEntry(entryId, filters) {
   const id = String(entryId || '').trim();
   if (!/^CB-[A-Za-z0-9-]+$/.test(id)) throw new Error('Invalid cashbook entry ID.');
   const props = tenantProperties_();
-  const existed = !!props.getProperty('cb:' + id);
+  const prevRaw = props.getProperty('cb:' + id);
+  const existed = !!prevRaw;
+  if (prevRaw) {
+    try {
+      const prev = JSON.parse(prevRaw);
+      if (prev && prev.ledgerEntryId) {
+        const sheet = ensureLedgerSheet();
+        if (sheet.getLastRow() >= 2) {
+          const ids = sheet.getRange(2, 1, sheet.getLastRow() - 1, 1).getDisplayValues().flat();
+          const idx = ids.findIndex(v => v === prev.ledgerEntryId);
+          if (idx >= 0) sheet.deleteRow(idx + 2);
+        }
+      }
+    } catch (ignored) {}
+  }
   if (existed) props.deleteProperty('cb:' + id);
   return { deleted: true, entryId: id, alreadyDeleted: !existed, cashbook: getCashbook(filters || {}) };
 }
@@ -1238,7 +1288,7 @@ function getInvoicePdfBase64(invoiceNumber, documentType) {
     || !blob || blob.getContentType() !== 'application/pdf' || blob.getBytes().length < 4096)) {
     const regenerated = createBillOfSupplyFile_({
       invoiceNumber: row[0], invoiceDate: row[1], clientName: row[2], clientAddress1: row[3],
-      cellNo: row[4], gstNumber: row[5], city: row[6], state: row[7], quantity: row[8],
+      cellNo: row[4], gstNumber: row[5], city: row[6], state: row[7], transport: row[13] || '', quantity: row[8],
       rate: row[9], amount: row[10], itemName: row[21], hsnSac: row[22],
       items: (() => { try { return JSON.parse(row[24] || '[]'); } catch (error) { return []; } })(), totalValue: row[12]
     });
@@ -1252,7 +1302,7 @@ function getInvoicePdfBase64(invoiceNumber, documentType) {
     blob = fileId ? DriveApp.getFileById(fileId).getBlob() : null;
   }
   if (type === 'Tax Invoice' && /^\d{4}-\d{2}\//.test(String(row[0])) && row[23] !== 'TAX-NUMBERONLY-V2') {
-    const regenerated = createInvoiceFile({invoiceNumber:row[0],invoiceDate:row[1],clientName:row[2],clientAddress1:row[3],cellNo:row[4],gstNumber:row[5],city:row[6],state:row[7],quantity:row[8],rate:row[9],amount:row[10],tax18:row[11],totalValue:row[12],nonTaxableAmount:row[18]||0,itemName:row[21],hsnSac:row[22],documentType:type});
+    const regenerated = createInvoiceFile({invoiceNumber:row[0],invoiceDate:row[1],clientName:row[2],clientAddress1:row[3],cellNo:row[4],gstNumber:row[5],city:row[6],state:row[7],transport:row[13]||'',quantity:row[8],rate:row[9],amount:row[10],tax18:row[11],totalValue:row[12],nonTaxableAmount:row[18]||0,itemName:row[21],hsnSac:row[22],documentType:type});
     sheet.getRange(sheetRow,15,1,2).setValues([[regenerated.name,regenerated.url]]);sheet.getRange(sheetRow,24).setValue('TAX-NUMBERONLY-V2');
     row[14]=regenerated.name;row[15]=regenerated.url;row[23]='TAX-NUMBERONLY-V2';fileId=getFileId(regenerated.url);blob=fileId?DriveApp.getFileById(fileId).getBlob():null;
   }

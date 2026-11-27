@@ -73,7 +73,7 @@ final class PhoneInvoicePdf {
   String transport=invoice.optString("transport","").trim();
   if(supply){
    String bosTransport=!transport.isEmpty()?transport:(primary?"ARC":"");
-   if(!bosTransport.isEmpty())fit(bosTransport,split,215.9f,right-split-4,size,false);
+   if(!bosTransport.isEmpty())fit(bosTransport,split,215.9f,right-split-4,size,true);
    fit(invoice.optString("city",""),right,215.9f,592-right,size,false);
   }else if(!transport.isEmpty()){
    fit(transport,split,272.5f,right-split-4,size,true);

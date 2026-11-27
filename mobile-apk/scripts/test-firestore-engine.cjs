@@ -53,4 +53,16 @@ assert.ok(run('listInvoices',[{documentType:'Tax Invoice'}]).some(r=>String(r.in
 const bosWithTransport=run('saveInvoice',[{invoiceNumber:'BOS-TR-1',invoiceDate:'2026-11-27',documentType:'Bill of Supply',clientName:'Firebase Test',transport:'Navata',quantity:3,rate:100}]);
 assert.equal(bosWithTransport.invoice.transport,'Navata');
 assert.ok(run('listInvoices',[{documentType:'Bill of Supply'}]).some(r=>String(r.invoiceNumber)==='BOS-TR-1'&&r.transport==='Navata'));
-console.log('Firestore engine: standalone Cashbook add/edit/delete, search indexing, home activity, backup restore and UPI settings passed');
+run('saveLedgerCustomer',[{name:'Hari Supplier',partyType:'Supplier'}]);
+const cbSup=run('saveCashbookEntry',[{kind:'out',name:'Hari Supplier',invoiceNo:'INV-55',amount:250,date:'2026-11-27',category:'Supplier Cash',note:'Cash paid',paymentMode:'Cash',pictureData:'cb',_uploadedPictureUrl:'https://drive.google.com/file/d/cbpic/view'}]);
+assert.equal(cbSup.syncedSupplier,'Hari Supplier');
+const supLed=run('getLedger',[{customer:'Hari Supplier'}]);
+assert.equal(supLed.summary.closingBalance,250);
+assert.equal(supLed.rows[0].reference,'INV-55');
+assert.equal(supLed.rows[0].pictureUrl,'https://drive.google.com/file/d/cbpic/view');
+run('saveCashbookEntry',[{entryId:cbSup.entryId,kind:'in',name:'Hari Supplier',invoiceNo:'INV-56',amount:100,date:'2026-11-27',category:'Cash Sale',note:'Refund'}]);
+assert.equal(run('getLedger',[{customer:'Hari Supplier'}]).summary.closingBalance,-100);
+assert.equal(run('getLedger',[{customer:'Hari Supplier'}]).rows[0].reference,'INV-56');
+run('deleteCashbookEntry',[cbSup.entryId]);
+assert.equal(run('getLedger',[{customer:'Hari Supplier'}]).rows.length,0);
+console.log('Firestore engine: Cashbook add/edit/delete, Supplier sync, search indexing, home activity, backup restore and UPI settings passed');
