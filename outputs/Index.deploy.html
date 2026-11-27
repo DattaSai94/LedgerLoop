@@ -111,8 +111,8 @@ f.quantity.addEventListener('input',updateTotals);f.rate.addEventListener('input
 f.gstNumber.addEventListener('input',updateTotals);
 const appsScriptAvailable=!!(window.google&&google.script&&google.script.run);
 let demoMode=!appsScriptAvailable;
-function renderCustomerManager(){const box=document.querySelector('#customerManagerList');if(!customers.length){box.innerHTML='<p>No customers saved.</p>';return}box.innerHTML='<h3>Saved customers</h3>'+customers.map(c=>'<div class="customer-row"><span>'+escapeHtml(c.name)+'</span><span class="customer-actions"><button class="edit" type="button" data-edit="'+escapeHtml(c.name)+'">Edit</button><button type="button" data-delete="'+escapeHtml(c.name)+'">Delete</button></span></div>').join('');box.querySelectorAll('[data-edit]').forEach(btn=>btn.onclick=()=>{const c=customers.find(x=>x.name===btn.dataset.edit);if(!c)return;const form=document.querySelector('#customerForm');form.dataset.originalCustomerName=c.name;form.clientName.value=c.name;form.clientAddress1.value=c.address||'';form.cellNo.value=c.cellNo||'';form.gstNumber.value=c.gstNumber||'';form.city.value=c.city||'';form.state.value=c.state||'';setCustomerPhoto(c.photoData||'');document.querySelector('#customerMsg').textContent='Editing '+c.name;window.scrollTo({top:0,behavior:'instant'});});box.querySelectorAll('[data-delete]').forEach(btn=>btn.onclick=()=>{if(!confirm('Delete '+btn.dataset.delete+'?'))return;if(demoMode){document.querySelector('#customerMsg').textContent='Demo only: deploy the Web App to delete customers.';return}google.script.run.withSuccessHandler(()=>{document.querySelector('#customerMsg').textContent='Customer deleted.';google.script.run.withSuccessHandler(list=>{customers=list||[];customerList.innerHTML=customers.map(c=>'<option value="'+escapeHtml(c.name)+'">').join('');renderCustomerManager()}).getCustomers()}).withFailureHandler(err=>document.querySelector('#customerMsg').textContent='Error: '+err.message).deleteCustomer(btn.dataset.delete)});}
-document.querySelector('#customerForm').onsubmit=e=>{e.preventDefault();const form=e.target,data=Object.fromEntries(new FormData(form));const status=document.querySelector('#customerMsg');if(!window.reviewCustomerDuplicate(data,customers,form.dataset.originalCustomerName||'')){status.textContent='Review the matching customer before saving.';return;}if(demoMode){status.textContent='Demo only: deploy the Web App to save this customer.';return}status.textContent='Saving…';google.script.run.withSuccessHandler(r=>{status.textContent=r.updated?'Customer details updated.':'Customer saved.';form.reset();google.script.run.withSuccessHandler(list=>{customers=list||[];customerList.innerHTML=customers.map(c=>'<option value="'+escapeHtml(c.name)+'">').join('');renderCustomerManager()}).getCustomers()}).withFailureHandler(err=>status.textContent='Error: '+err.message).saveCustomer(data)};
+function renderCustomerManager(){const box=document.querySelector('#customerManagerList');if(!customers.length){box.innerHTML='<p>No customers saved.</p>';return}box.innerHTML='<h3>Saved customers</h3>'+customers.map(c=>'<div class="customer-row"><span>'+escapeHtml(c.name)+'</span><span class="customer-actions"><button class="edit" type="button" data-edit="'+escapeHtml(c.name)+'">Edit</button><button type="button" data-delete="'+escapeHtml(c.name)+'">Delete</button></span></div>').join('');box.querySelectorAll('[data-edit]').forEach(btn=>btn.onclick=()=>{const c=customers.find(x=>x.name===btn.dataset.edit);if(!c)return;const form=document.querySelector('#customerForm');form.dataset.originalCustomerName=c.name;form.clientName.value=c.name;form.clientAddress1.value=c.address||'';form.cellNo.value=c.cellNo||'';form.gstNumber.value=c.gstNumber||'';form.city.value=c.city||'';form.state.value=c.state||'';setCustomerPhoto(c.photoData||'');document.querySelector('#customerMsg').textContent='Editing '+c.name;window.scrollTo({top:0,behavior:'instant'});});box.querySelectorAll('[data-delete]').forEach(btn=>btn.onclick=()=>{if(!confirm('Delete '+btn.dataset.delete+'?'))return;if(demoMode){document.querySelector('#customerMsg').textContent='Demo only: deploy the Web App to delete customers.';return}google.script.run.withSuccessHandler(()=>{document.querySelector('#customerMsg').textContent='Customer deleted.';google.script.run.withSuccessHandler(list=>{customers=list||[];customerList.innerHTML=customers.map(c=>'<option value="'+escapeHtml(c.name)+'">').join('');renderCustomerManager();window.dispatchEvent(new CustomEvent('customers-updated'));}).getCustomers()}).withFailureHandler(err=>document.querySelector('#customerMsg').textContent='Error: '+err.message).deleteCustomer(btn.dataset.delete)});}
+document.querySelector('#customerForm').onsubmit=e=>{e.preventDefault();const form=e.target,data=Object.fromEntries(new FormData(form));const status=document.querySelector('#customerMsg');if(!window.reviewCustomerDuplicate(data,customers,form.dataset.originalCustomerName||'')){status.textContent='Review the matching customer before saving.';return;}if(demoMode){status.textContent='Demo only: deploy the Web App to save this customer.';return}status.textContent='Saving…';google.script.run.withSuccessHandler(r=>{status.textContent=r.updated?'Customer details updated.':'Customer saved.';form.reset();google.script.run.withSuccessHandler(list=>{customers=list||[];customerList.innerHTML=customers.map(c=>'<option value="'+escapeHtml(c.name)+'">').join('');renderCustomerManager();window.dispatchEvent(new CustomEvent('customers-updated'));}).getCustomers()}).withFailureHandler(err=>status.textContent='Error: '+err.message).saveCustomer(data)};
 if(!appsScriptAvailable){customers=[
  {name:'Jain Stores',address:'Krishna Giri Road',cellNo:'9443886029',gstNumber:'33AMQPK2132B1ZK',city:'Tirupattur',state:'Tamil Nadu'},
  {name:'MahaGurudev Chalk Industries',address:'Sivadhapuram',cellNo:'9894232924',gstNumber:'33ATWPN2154P2ZX',city:'Salem Kodlampatty',state:'Tamil Nadu'},
@@ -1398,8 +1398,7 @@ const now=new Date();form.elements.date.value=[now.getFullYear(),String(now.getM
     const amount=Number(data.amount)||0,less=Number(data.transportLess)||0,net=Math.round((amount-less)*100)/100;
     const quantityLines=wrap('Total quantity: '+number(items.reduce((sum,item)=>sum+Number(item.itemQuantity),0)),560,32),totalLines=wrap('Total amount: ₹ '+money(amount),580,32),lessLines=wrap('Transport less: ₹ '+money(less),580,32),netLines=wrap('Net amount: ₹ '+money(net),1180,44,true);
     const totalsTop=tableBottom+20,lessTop=totalsTop+totalLines.length*42+8,netTop=Math.max(totalsTop+quantityLines.length*42,less>0?lessTop+lessLines.length*42:totalsTop+totalLines.length*42)+20,thanksTop=netTop+netLines.length*54+22;
-    const upiId=window.LedgerLoopUpi?.getId?.()||'',upiUri=upiId&&net>0?window.LedgerLoopUpi.buildUri({upiId,amount:net,note:'Bill '+(data.billNumber||'')}):'',qrImg=window.LedgerLoopUpi?.getQrImage?.()||null;
-    const hasQr=!!(qrImg||(upiUri&&window.LedgerLoopQr)),height=thanksTop+88+(hasQr?224:0);
+    const height=thanksTop+88;
     canvas.width=width;canvas.height=height;ctx.fillStyle='#fff';ctx.fillRect(0,0,width,height);
     ctx.fillStyle='#145146';ctx.fillRect(0,0,width,headerBottom);
     ctx.fillStyle='#e5be6b';ctx.fillRect(0,headerBottom-5,width,5);
@@ -1422,17 +1421,6 @@ const now=new Date();form.elements.date.value=[now.getFullYear(),String(now.getM
     text(netLines,right-16,netTop,44,true,'#143b34','right');
     const thanks='Thank you for your order!';font(34,true);const thanksWidth=ctx.measureText(thanks).width;font(28);const emojiWidth=ctx.measureText('🤝').width,thanksLeft=(width-emojiWidth-10-thanksWidth)/2;
     text(['🤝'],thanksLeft,thanksTop+3,28,false,'#24705d');text([thanks],thanksLeft+emojiWidth+10,thanksTop,34,true,'#24705d');
-    if(hasQr){
-      const qrY=thanksTop+66,boxH=208,qrSize=166;
-      ctx.fillStyle='#f2faf6';ctx.fillRect(margin,qrY,1180,boxH);
-      ctx.strokeStyle='#9ecbb8';ctx.lineWidth=2;ctx.strokeRect(margin+1,qrY+1,1178,boxH-2);
-      if(qrImg){ctx.fillStyle='#fff';ctx.fillRect(margin+20,qrY+21,qrSize,qrSize);ctx.drawImage(qrImg,margin+20,qrY+21,qrSize,qrSize);ctx.strokeStyle='#cbd5e1';ctx.strokeRect(margin+20,qrY+21,qrSize,qrSize);}
-      else if(upiUri&&window.LedgerLoopQr){window.LedgerLoopQr.drawCanvas(ctx,upiUri,margin+20,qrY+21,qrSize);ctx.strokeStyle='#cbd5e1';ctx.strokeRect(margin+20,qrY+21,qrSize,qrSize);}
-      const tx=margin+20+qrSize+28,txMax=width-margin-20-tx;
-      text(['Scan & Pay via UPI'],tx,qrY+20,32,true,'#145146');
-      text(['₹ '+money(net)],tx,qrY+68,40,true,'#143b34');
-      if(upiId)text(wrap('UPI ID: '+upiId,txMax,30,true),tx,qrY+124,30,true,'#1d262b');
-    }
     return canvas;
   }
   async function downloadBillJpg(data){await prepareSalesBillFonts();const canvas=makeBillImage(data),name='Bill-'+String(data.billNumber||'Sales-Bill').replace(/[^a-zA-Z0-9_-]/g,'_')+'.jpg';if(window.AndroidBridge&&typeof window.AndroidBridge.saveImageBase64==='function'){try{const url=canvas.toDataURL('image/jpeg',0.94);window.AndroidBridge.saveImageBase64(url.slice(url.indexOf(',')+1),name,'image/jpeg');status.textContent='Saving JPG to Downloads…';}catch(error){status.textContent='Could not create JPG: '+(error.message||'Try again.');}return;}canvas.toBlob(blob=>{if(!blob){status.textContent='Could not generate JPG.';return;}const link=document.createElement('a'),url=URL.createObjectURL(blob);link.href=url;link.download=name;document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);},'image/jpeg',0.94);}async function shareBillJpg(data){await prepareSalesBillFonts();const canvas=makeBillImage(data),safeNumber=String(data.billNumber||'Sales-Bill').replace(/[^a-zA-Z0-9_-]/g,'_'),name='Bill-'+safeNumber+'.jpg';try{const jpeg=canvas.toDataURL('image/jpeg',0.94),base64=jpeg.split(',')[1];if(window.AndroidBridge&&typeof window.AndroidBridge.shareImageBase64==='function'){window.AndroidBridge.shareImageBase64(base64,name,'');status.textContent='Choose WhatsApp to share the Sales Bill JPG.';return;}const blob=await new Promise((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(new Error('Could not create the bill JPG.')),'image/jpeg',0.94)),file=new File([blob],name,{type:'image/jpeg'});if(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({title:'Sales Bill '+data.billNumber,files:[file]});status.textContent='Sales Bill JPG shared.';}else{const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(url),60000);status.textContent='JPG downloaded. Attach it in WhatsApp to send.';}}catch(error){if(error.name!=='AbortError')status.textContent='Could not share the bill JPG: '+(error.message||'Try Download JPG.');}}
@@ -3566,7 +3554,7 @@ main input:focus,main select:focus,main textarea:focus{border-color:#4e86c5!impo
         const remaining=(typeof customers!=='undefined'?customers:[]).filter(c=>keyOf(c.name)!==keyOf(name));
         renderCustomers(remaining);
         if(status)status.textContent='Customer deleted. Refreshing saved customers…';
-        google.script.run.withSuccessHandler(function(list){renderCustomers(list);if(status)status.textContent='Customer deleted.';})
+        google.script.run.withSuccessHandler(function(list){renderCustomers(list);window.dispatchEvent(new CustomEvent('customers-updated'));if(status)status.textContent='Customer deleted.';})
           .withFailureHandler(function(error){if(status)status.textContent='Customer deleted, but the list could not refresh: '+((error&&error.message)||'Please reopen Manage customers.');})
           .getCustomers();
       }).withFailureHandler(function(error){button.disabled=false;if(status)status.textContent='Could not delete customer: '+((error&&error.message)||'Check your connection and try again.');})
@@ -6040,34 +6028,52 @@ html[data-ui-theme=dark] body #cashbookPage .cb-kind-tabs #cashbookTypeOut.activ
  form.date.value=todayIst();
  async function refreshCashbookParties(){
   if(!partyPick&&!partyDatalist)return;
-  let ledgerList=[],custList=[];
+  let supplierList=[],custList=[];
   try{
    if(hasRpc()){
     const [lp,cs]=await Promise.all([callBackend('listLedgerCustomers').catch(()=>[]),callBackend('getCustomers').catch(()=>[])]);
-    ledgerList=Array.isArray(lp)?lp:[];custList=Array.isArray(cs)?cs:[];
+    supplierList=Array.isArray(lp)?lp:[];custList=Array.isArray(cs)?cs:[];
    }else{
-    try{const sup=JSON.parse(localStorage.getItem('llPreviewSuppliersV1')||'[]');if(Array.isArray(sup))ledgerList=sup;}catch(_){}
+    try{const sup=JSON.parse(localStorage.getItem('llPreviewSuppliersV1')||'[]');if(Array.isArray(sup))supplierList=sup;}catch(_){}
     try{const cs=window.customers;if(Array.isArray(cs))custList=cs;}catch(_){}
    }
   }catch(_){}
-  const byName=new Map();
-  for(const p of ledgerList){
-   if(!p||!p.name||p.hidden)continue;
-   const type=(p.partyType||'Customer')==='Supplier'?'Supplier':'Customer';
-   byName.set(p.name.trim().toLowerCase(),{name:p.name.trim(),type});
+  const suppliers=[],customersOnly=[],seenSup=new Set(),seenCust=new Set();
+  for(const p of supplierList){
+   if(!p||!p.name||p.hidden||(p.partyType||'Customer')!=='Supplier')continue;
+   const name=String(p.name).trim(),k=name.toLowerCase();
+   if(!name||seenSup.has(k))continue;
+   seenSup.add(k);
+   suppliers.push({name,type:'Supplier',mobile:String(p.mobile||'').trim(),city:String(p.city||'').trim()});
   }
   for(const c of custList){
    if(!c||!c.name)continue;
-   const k=c.name.trim().toLowerCase();
-   if(!byName.has(k))byName.set(k,{name:c.name.trim(),type:'Customer'});
+   const name=String(c.name).trim(),k=name.toLowerCase();
+   if(!name||seenCust.has(k))continue;
+   seenCust.add(k);
+   customersOnly.push({name,type:'Customer',mobile:String(c.cellNo||c.mobile||'').trim(),city:String(c.city||'').trim()});
   }
-  const sorted=[...byName.values()].sort((a,b)=>(a.type===b.type?0:(a.type==='Supplier'?-1:1))||a.name.localeCompare(b.name));
-  if(partyDatalist){partyDatalist.replaceChildren(...sorted.map(p=>{const o=document.createElement('option');o.value=p.name;o.label=p.type;return o;}));}
+  suppliers.sort((a,b)=>a.name.localeCompare(b.name));
+  customersOnly.sort((a,b)=>a.name.localeCompare(b.name));
+  const combined=[...suppliers,...customersOnly];
+  const formatOptLabel=p=>p.name+(p.mobile?' · '+p.mobile:'')+(p.city?' · '+p.city:'');
+  if(partyDatalist){partyDatalist.replaceChildren(...combined.map(p=>{const o=document.createElement('option');o.value=p.name;o.label=(p.mobile?p.mobile+' · ':'')+p.type;return o;}));}
   if(partyPick){
    const cur=partyPick.value;
-   const first=document.createElement('option');first.value='';first.textContent='Choose Supplier or Customer (optional)';
-   partyPick.replaceChildren(first,...sorted.map(p=>{const o=document.createElement('option');o.value=p.name;o.dataset.partyType=p.type;o.textContent=p.name+' ('+p.type+')';return o;}));
-   if(cur&&sorted.some(p=>p.name===cur))partyPick.value=cur;
+   const first=document.createElement('option');first.value='';first.textContent='Choose Manage Customer / Supplier (optional)';
+   const nodes=[first];
+   if(suppliers.length){
+    const g=document.createElement('optgroup');g.label='Manage Suppliers ('+suppliers.length+')';
+    for(const p of suppliers){const o=document.createElement('option');o.value=p.name;o.dataset.partyType='Supplier';o.textContent=formatOptLabel(p);g.appendChild(o);}
+    nodes.push(g);
+   }
+   if(customersOnly.length){
+    const g=document.createElement('optgroup');g.label='Manage Customers ('+customersOnly.length+')';
+    for(const p of customersOnly){const o=document.createElement('option');o.value=p.name;o.dataset.partyType='Customer';o.textContent=formatOptLabel(p);g.appendChild(o);}
+    nodes.push(g);
+   }
+   partyPick.replaceChildren(...nodes);
+   if(cur&&combined.some(p=>p.name===cur))partyPick.value=cur;
   }
  }
  partyPick?.addEventListener('change',()=>{
@@ -6211,6 +6217,7 @@ html[data-ui-theme=dark] body #cashbookPage .cb-kind-tabs #cashbookTypeOut.activ
  }).observe(main,{subtree:true,attributes:true,attributeFilter:['hidden']});
  page.querySelector('#homeFromCashbook').onclick=()=>{page.hidden=true;const home=document.getElementById('homePage');if(home)home.hidden=false;window.scrollTo({top:0,left:0,behavior:'instant'});};
  window.addEventListener('suppliers-updated',refreshCashbookParties);
+ window.addEventListener('customers-updated',refreshCashbookParties);
  window.addEventListener('ledger-updated',refreshCashbookParties);
  const entrySheetEl=document.getElementById('ledgerEntrySheet'),entryDetailsEl=document.getElementById('ledgerEntryDetails');
  if(entrySheetEl&&entryDetailsEl){new MutationObserver(()=>{if(!entrySheetEl.open)return;const isSupplier=document.querySelector('#statementPartyType')?.textContent?.trim()==='Supplier'||document.querySelector('#ledgerSupplierTab')?.classList.contains('active');if(isSupplier)entryDetailsEl.open=true;}).observe(entrySheetEl,{attributes:true,attributeFilter:['open']});}
