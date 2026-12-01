@@ -1181,6 +1181,73 @@ function saveBillPayment(form) {
     return {entryId:id,bills:listBills(),ledgerSync:getLedgerSnapshot({})};
   }finally{lock.releaseLock();}
 }
+function syncLedgerBillPayments(options) {
+  const lock=LockService.getScriptLock();lock.waitLock(30000);
+  try {
+    const opts=options&&typeof options==='object'?options:{};
+    const targetCustomer=String(opts.customer||'').trim().toLowerCase();
+    const settledOnly=!!opts.settledOnly;
+    const ledgerSheet=ensureLedgerSheet(),rows=billPaymentRows_(),billsSheet=ensureBillsSheet_();
+    const billRows=billsSheet.getLastRow()<2?[]:billsSheet.getRange(2,1,billsSheet.getLastRow()-1,14).getValues();
+    if(!rows.length||!billRows.length)return {linkedCount:0,skippedCount:0,bills:billRowsToObjects_(billRows),ledgerSync:getLedgerSnapshot({})};
+    const norm=v=>String(v||'').trim().toLowerCase(),entryById=new Map(),paidByBill=new Map(),balanceByCustomer=new Map(),unallocatedByCustomer=new Map();
+    rows.forEach((r,idx)=>{
+      const id=String(r[0]||'');if(!id)return;
+      entryById.set(id,{row:r,rowNum:idx+2});
+      const cust=norm(r[2]),debit=Math.round(Number(r[4]||0)*100),credit=Math.round(Number(r[5]||0)*100);
+      balanceByCustomer.set(cust,(balanceByCustomer.get(cust)||0)+debit-credit);
+      const alloc=String(r[11]||'').trim();
+      if(alloc){paidByBill.set(alloc,(paidByBill.get(alloc)||0)+credit);}
+      else if(debit===0&&credit>0){
+        if(!unallocatedByCustomer.has(cust))unallocatedByCustomer.set(cust,[]);
+        unallocatedByCustomer.get(cust).push({rowNum:idx+2,entryId:id,date:workspaceDate_(r[1])||'',reference:String(r[6]||'').trim().toLowerCase(),amountCents:credit});
+      }
+    });
+    const openBillsByCustomer=new Map();
+    billRows.forEach(b=>{
+      const billId=String(b[0]||'');if(!billId)return;
+      const cust=norm(b[3]);if(targetCustomer&&cust!==targetCustomer)return;
+      const totalCents=Math.round(Number(b[10]!==''?b[10]:b[4])*100),debitRow=entryById.get(String(b[13]||billId));
+      if(!debitRow||norm(debitRow.row[2])!==cust||Math.round(Number(debitRow.row[4]||0)*100)!==totalCents||Number(debitRow.row[5]||0))return;
+      const remainingCents=totalCents-(paidByBill.get(billId)||0);if(remainingCents<=0)return;
+      if(!openBillsByCustomer.has(cust))openBillsByCustomer.set(cust,[]);
+      openBillsByCustomer.get(cust).push({billId,billNumber:String(b[1]||'').trim().toLowerCase(),date:workspaceDate_(b[2])||'',remainingCents});
+    });
+    const assignments=[];let skippedCount=0;
+    openBillsByCustomer.forEach((bills,cust)=>{
+      const closingCents=balanceByCustomer.get(cust)||0;
+      if(settledOnly&&closingCents>1)return;
+      const receipts=(unallocatedByCustomer.get(cust)||[]).slice().sort((a,b)=>a.date.localeCompare(b.date)||a.rowNum-b.rowNum);
+      if(!receipts.length)return;
+      bills.sort((a,b)=>a.date.localeCompare(b.date)||a.billId.localeCompare(b.billId));
+      const used=new Set();
+      receipts.forEach(rec=>{
+        if(!rec.reference)return;
+        const match=bills.find(b=>b.billNumber&&b.billNumber===rec.reference&&rec.amountCents<=b.remainingCents);
+        if(match){used.add(rec.rowNum);match.remainingCents-=rec.amountCents;assignments.push({rowNum:rec.rowNum,billId:match.billId});}
+      });
+      receipts.forEach(rec=>{
+        if(used.has(rec.rowNum))return;
+        const match=bills.find(b=>b.remainingCents===rec.amountCents);
+        if(match){used.add(rec.rowNum);match.remainingCents-=rec.amountCents;assignments.push({rowNum:rec.rowNum,billId:match.billId});}
+      });
+      let totalOpenCents=bills.reduce((sum,b)=>sum+b.remainingCents,0);
+      receipts.forEach(rec=>{
+        if(used.has(rec.rowNum)||totalOpenCents<=0)return;
+        if(settledOnly&&closingCents>1)return;
+        if(!settledOnly&&closingCents>=totalOpenCents&&rec.date&&bills[0].date&&rec.date<bills[0].date){skippedCount++;return;}
+        const match=bills.find(b=>b.remainingCents>=rec.amountCents);
+        if(match){used.add(rec.rowNum);match.remainingCents-=rec.amountCents;totalOpenCents-=rec.amountCents;assignments.push({rowNum:rec.rowNum,billId:match.billId});}
+        else skippedCount++;
+      });
+    });
+    if(assignments.length){
+      const allocCol=ledgerAllocationCol_(ledgerSheet,true);
+      assignments.forEach(a=>ledgerSheet.getRange(a.rowNum,allocCol).setValue(a.billId));
+    }
+    return {linkedCount:assignments.length,skippedCount,bills:billRowsToObjects_(billRows),ledgerSync:getLedgerSnapshot({})};
+  }finally{lock.releaseLock();}
+}
 
 function listBills() {
   const sheet=ensureBillsSheet_();if(sheet.getLastRow()<2)return [];
@@ -1255,6 +1322,6 @@ function safeFirestoreCell_(value){return typeof value==='string'&&/^[=+\-@]/.te
 
 saveLedgerPicture_=form=>form._uploadedPictureUrl||'';
 function mergeFirebaseBackup(snapshot,apply){const report=[];for(const definition of RESTORABLE_DATA_SHEETS_){const name=definition.name,rows=snapshot[name];if(!rows?.length){report.push({sheet:name,missing:0,restored:0,enriched:0});continue;}const sourceSheet={getLastRow:()=>rows.length,getLastColumn:()=>Math.max(...rows.map(r=>r.length)),getRange:(row,col,height,width)=>({getValues:()=>Array.from({length:height},(_,r)=>Array.from({length:width},(_,c)=>rows[row+r-1]?.[col+c-1]??''))})};if(!tables[name])tables[name]=[rows[0]];const plan=restoreSheetPlan_(sheet(name),sourceSheet,definition.key);report.push({sheet:name,missing:plan.missing,restored:plan.missing,enriched:plan.enriched,status:'ready'});if(apply){for(const update of plan.updates||[])sheet(name).getRange(update.row,update.column).setValue(update.value);for(const row of plan.rows||[])sheet(name).appendRow(row);}}let restoredSettings=0,cashbookEntriesInBackup=0,missingCashbookEntries=0;for(const [key,value]of snapshot.Settings||[]){const isCb=String(key||'').indexOf('cb:')===0;if(isCb&&value)cashbookEntriesInBackup++;if(!settings[key]&&value){if(isCb)missingCashbookEntries++;if(apply){settings[key]=value;restoredSettings++;dirty.add('Settings');}}}return {sheets:report,restored:report,restoredSettings,cashbookEntriesInBackup,missingCashbookEntries,mode:'merge'};}
-const methods={previewFirebaseBackup:snapshot=>mergeFirebaseBackup(snapshot,false),restoreFirebaseBackup:snapshot=>mergeFirebaseBackup(snapshot,true),saveInvoice,getNextInvoiceNumber,getNextBillOfSupplyNumber,getCustomers,saveCustomer,deleteCustomer,listInvoices,listRecycleBin,restoreInvoice,permanentlyDeleteInvoice,emptyRecycleBin,getDashboard,getWorkspaceSearch,getHomeActivity,getDayBook,getCustomerAgeing,getCustomerReconciliation,getLedger,listLedgerCustomers,getLedgerOverview,getLedgerSnapshot,saveLedgerCustomer,setLedgerCustomerHidden,deleteLedgerCustomer,importLedgerCustomers,saveLedgerEntry,deleteLedgerEntry,updateLedgerEntry,getSettings,saveSettings,getCashbook,saveCashbookEntry,deleteCashbookEntry,deleteInvoice,getLedgerBackup,listBills,saveBill,deleteBill,getBillPayments,saveBillPayment,getUnallocatedBillPayments,setBillPaymentAllocation};
+const methods={previewFirebaseBackup:snapshot=>mergeFirebaseBackup(snapshot,false),restoreFirebaseBackup:snapshot=>mergeFirebaseBackup(snapshot,true),saveInvoice,getNextInvoiceNumber,getNextBillOfSupplyNumber,getCustomers,saveCustomer,deleteCustomer,listInvoices,listRecycleBin,restoreInvoice,permanentlyDeleteInvoice,emptyRecycleBin,getDashboard,getWorkspaceSearch,getHomeActivity,getDayBook,getCustomerAgeing,getCustomerReconciliation,getLedger,listLedgerCustomers,getLedgerOverview,getLedgerSnapshot,saveLedgerCustomer,setLedgerCustomerHidden,deleteLedgerCustomer,importLedgerCustomers,saveLedgerEntry,deleteLedgerEntry,updateLedgerEntry,getSettings,saveSettings,getCashbook,saveCashbookEntry,deleteCashbookEntry,deleteInvoice,getLedgerBackup,listBills,saveBill,deleteBill,getBillPayments,saveBillPayment,getUnallocatedBillPayments,setBillPaymentAllocation,syncLedgerBillPayments};
 root.LedgerFirestoreEngine={names:Object.keys(methods),run(method,args,state){if(!methods[method])throw Error('Unsupported record operation');tables=structuredClone(state);settings=Object.fromEntries(tables.Settings||[]);dirty=new Set();const form=args?.[0];invoiceArchiveUrl=method==='saveInvoice'&&form?.editingInvoiceNumber?String(tables.InvoiceData?.find((row,index)=>index>0&&String(row[0]).trim()===String(form.editingInvoiceNumber).trim()&&String(row[16]||'Tax Invoice')===String(form.documentType||'Tax Invoice'))?.[15]||''):'';const result=methods[method](...(args||[]));tables.Settings=Object.entries(settings);return {result,changes:[...dirty].map(table=>({table,rows:tables[table]}))};}};
 })(typeof window==='undefined'?globalThis:window);

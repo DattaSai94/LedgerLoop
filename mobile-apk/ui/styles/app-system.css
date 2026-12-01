@@ -481,4 +481,11 @@ html body #ledgerReportDialog #ledgerReportPhotos{width:18px!important;min-width
   html[data-ui-theme=dark] #billItemsSettingsPage .bill-preset-row small{color:#a8c3b9!important}
   html[data-ui-theme=dark] #billItemsSettingsPage .bill-preset-row-actions button[data-bill-preset-edit]{background:#17342d!important;color:#d6efe5!important;border-color:#346155!important}
   html[data-ui-theme=dark] #billItemsSettingsPage .bill-preset-delete{background:#34171d!important;color:#ffb4be!important;border-color:#5a2630!important}
+  html body #ledgerBillAllocLabel{display:block;margin:8px 0 6px!important;padding:9px 11px;border:1px solid #cce2d6;border-radius:10px;background:#f4faf7;color:#123d37!important;font-size:12px!important;font-weight:700!important}
+  html body #ledgerBillAllocLabel[hidden]{display:none!important}
+  html body #ledgerBillAllocSelect{margin-top:6px!important;border-color:#b6d6c7!important;background:#ffffff!important;color:#123d37!important;font-size:13.5px!important;font-weight:600!important}
+  html body .ll-bill-ledger-sync:not(#uiControlGuard0){width:100%!important;margin:6px 0 8px!important;padding:9px 12px!important;border:1px solid #b6d6c7!important;border-radius:10px!important;background:#edf7f2!important;color:#123d37!important;font-size:12.5px!important;font-weight:700!important;box-shadow:none!important}
+  html[data-ui-theme=dark] #ledgerBillAllocLabel{background:#122923!important;border-color:#2d554a!important;color:#d6efe5!important}
+  html[data-ui-theme=dark] #ledgerBillAllocSelect{background:#18362e!important;border-color:#346155!important;color:#eaf4ef!important}
+  html[data-ui-theme=dark] .ll-bill-ledger-sync:not(#uiControlGuard0){background:#16332b!important;border-color:#2f594d!important;color:#d6efe5!important}
 }

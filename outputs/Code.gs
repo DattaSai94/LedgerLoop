@@ -1772,6 +1772,73 @@ function saveBillPayment(form) {
     return {entryId:id,bills:listBills(),ledgerSync:getLedgerSnapshot({})};
   }finally{lock.releaseLock();}
 }
+function syncLedgerBillPayments(options) {
+  const lock=LockService.getScriptLock();lock.waitLock(30000);
+  try {
+    const opts=options&&typeof options==='object'?options:{};
+    const targetCustomer=String(opts.customer||'').trim().toLowerCase();
+    const settledOnly=!!opts.settledOnly;
+    const ledgerSheet=ensureLedgerSheet(),rows=billPaymentRows_(),billsSheet=ensureBillsSheet_();
+    const billRows=billsSheet.getLastRow()<2?[]:billsSheet.getRange(2,1,billsSheet.getLastRow()-1,14).getValues();
+    if(!rows.length||!billRows.length)return {linkedCount:0,skippedCount:0,bills:billRowsToObjects_(billRows),ledgerSync:getLedgerSnapshot({})};
+    const norm=v=>String(v||'').trim().toLowerCase(),entryById=new Map(),paidByBill=new Map(),balanceByCustomer=new Map(),unallocatedByCustomer=new Map();
+    rows.forEach((r,idx)=>{
+      const id=String(r[0]||'');if(!id)return;
+      entryById.set(id,{row:r,rowNum:idx+2});
+      const cust=norm(r[2]),debit=Math.round(Number(r[4]||0)*100),credit=Math.round(Number(r[5]||0)*100);
+      balanceByCustomer.set(cust,(balanceByCustomer.get(cust)||0)+debit-credit);
+      const alloc=String(r[11]||'').trim();
+      if(alloc){paidByBill.set(alloc,(paidByBill.get(alloc)||0)+credit);}
+      else if(debit===0&&credit>0){
+        if(!unallocatedByCustomer.has(cust))unallocatedByCustomer.set(cust,[]);
+        unallocatedByCustomer.get(cust).push({rowNum:idx+2,entryId:id,date:workspaceDate_(r[1])||'',reference:String(r[6]||'').trim().toLowerCase(),amountCents:credit});
+      }
+    });
+    const openBillsByCustomer=new Map();
+    billRows.forEach(b=>{
+      const billId=String(b[0]||'');if(!billId)return;
+      const cust=norm(b[3]);if(targetCustomer&&cust!==targetCustomer)return;
+      const totalCents=Math.round(Number(b[10]!==''?b[10]:b[4])*100),debitRow=entryById.get(String(b[13]||billId));
+      if(!debitRow||norm(debitRow.row[2])!==cust||Math.round(Number(debitRow.row[4]||0)*100)!==totalCents||Number(debitRow.row[5]||0))return;
+      const remainingCents=totalCents-(paidByBill.get(billId)||0);if(remainingCents<=0)return;
+      if(!openBillsByCustomer.has(cust))openBillsByCustomer.set(cust,[]);
+      openBillsByCustomer.get(cust).push({billId,billNumber:String(b[1]||'').trim().toLowerCase(),date:workspaceDate_(b[2])||'',remainingCents});
+    });
+    const assignments=[];let skippedCount=0;
+    openBillsByCustomer.forEach((bills,cust)=>{
+      const closingCents=balanceByCustomer.get(cust)||0;
+      if(settledOnly&&closingCents>1)return;
+      const receipts=(unallocatedByCustomer.get(cust)||[]).slice().sort((a,b)=>a.date.localeCompare(b.date)||a.rowNum-b.rowNum);
+      if(!receipts.length)return;
+      bills.sort((a,b)=>a.date.localeCompare(b.date)||a.billId.localeCompare(b.billId));
+      const used=new Set();
+      receipts.forEach(rec=>{
+        if(!rec.reference)return;
+        const match=bills.find(b=>b.billNumber&&b.billNumber===rec.reference&&rec.amountCents<=b.remainingCents);
+        if(match){used.add(rec.rowNum);match.remainingCents-=rec.amountCents;assignments.push({rowNum:rec.rowNum,billId:match.billId});}
+      });
+      receipts.forEach(rec=>{
+        if(used.has(rec.rowNum))return;
+        const match=bills.find(b=>b.remainingCents===rec.amountCents);
+        if(match){used.add(rec.rowNum);match.remainingCents-=rec.amountCents;assignments.push({rowNum:rec.rowNum,billId:match.billId});}
+      });
+      let totalOpenCents=bills.reduce((sum,b)=>sum+b.remainingCents,0);
+      receipts.forEach(rec=>{
+        if(used.has(rec.rowNum)||totalOpenCents<=0)return;
+        if(settledOnly&&closingCents>1)return;
+        if(!settledOnly&&closingCents>=totalOpenCents&&rec.date&&bills[0].date&&rec.date<bills[0].date){skippedCount++;return;}
+        const match=bills.find(b=>b.remainingCents>=rec.amountCents);
+        if(match){used.add(rec.rowNum);match.remainingCents-=rec.amountCents;totalOpenCents-=rec.amountCents;assignments.push({rowNum:rec.rowNum,billId:match.billId});}
+        else skippedCount++;
+      });
+    });
+    if(assignments.length){
+      const allocCol=ledgerAllocationCol_(ledgerSheet,true);
+      assignments.forEach(a=>ledgerSheet.getRange(a.rowNum,allocCol).setValue(a.billId));
+    }
+    return {linkedCount:assignments.length,skippedCount,bills:billRowsToObjects_(billRows),ledgerSync:getLedgerSnapshot({})};
+  }finally{lock.releaseLock();}
+}
 
 function listBills() {
   const sheet=ensureBillsSheet_();if(sheet.getLastRow()<2)return [];
@@ -1852,7 +1919,7 @@ function doPost(e) {
       setLedgerCustomerHidden, deleteLedgerCustomer, importLedgerCustomers,
       saveLedgerEntry, deleteLedgerEntry, updateLedgerEntry, exportLedger,
       getSettings, saveSettings, getCashbook, saveCashbookEntry, deleteCashbookEntry, getAdminUsers, setAppUserAccess, backupSpreadsheet, listSpreadsheetBackups, previewSpreadsheetBackup, restoreSpreadsheetBackup, getAccountInfo, saveInvoice,
-      getInvoice, getInvoicePdfBase64, deleteInvoice, getLedgerBackup, listBills, saveBill, deleteBill, getBillPayments, saveBillPayment, getUnallocatedBillPayments, setBillPaymentAllocation, getLedgerPictureData, storeFirestorePicture, getFirestorePicture, prepareStatementPhotoLinks, prepareLedgerPhotoLinks, getFirestoreMigrationTables, backupFirestoreTables, exportFirestoreRows, readFirestoreBackup, enableFirestoreWorkspace, prepareFirestoreInvoicePdf
+      getInvoice, getInvoicePdfBase64, deleteInvoice, getLedgerBackup, listBills, saveBill, deleteBill, getBillPayments, saveBillPayment, getUnallocatedBillPayments, setBillPaymentAllocation, syncLedgerBillPayments, getLedgerPictureData, storeFirestorePicture, getFirestorePicture, prepareStatementPhotoLinks, prepareLedgerPhotoLinks, getFirestoreMigrationTables, backupFirestoreTables, exportFirestoreRows, readFirestoreBackup, enableFirestoreWorkspace, prepareFirestoreInvoicePdf
     };
     const handler = methods[method];
     if (!Object.prototype.hasOwnProperty.call(methods, method) || typeof handler !== 'function') {
@@ -1864,7 +1931,7 @@ function doPost(e) {
     if(String(claims.email).trim().toLowerCase()!==primaryEmail && request.workspaceVersion!==1)throw new Error('Update LedgerLoop to use a separate account workspace.');
     mobileTenant_ = resolveMobileTenant_(claims);mobileTenant_.uid=String(claims.sub||'');
     const active=PropertiesService.getScriptProperties().getProperty('firebaseActive:'+mobileTenant_.key)==='true';
-    const records=['getNextInvoiceNumber','getNextBillOfSupplyNumber','getCustomers','saveCustomer','deleteCustomer','listInvoices','listRecycleBin','restoreInvoice','permanentlyDeleteInvoice','emptyRecycleBin','getDashboard','getWorkspaceSearch','getHomeActivity','getDayBook','getCustomerAgeing','getCustomerReconciliation','getLedger','listLedgerCustomers','getLedgerOverview','getLedgerSnapshot','saveLedgerCustomer','setLedgerCustomerHidden','deleteLedgerCustomer','importLedgerCustomers','saveLedgerEntry','deleteLedgerEntry','updateLedgerEntry','getCashbook','saveCashbookEntry','deleteCashbookEntry','listBills','saveBill','deleteBill','getBillPayments','saveBillPayment','getUnallocatedBillPayments','setBillPaymentAllocation','saveInvoice','deleteInvoice','restoreSpreadsheetBackup'];
+    const records=['getNextInvoiceNumber','getNextBillOfSupplyNumber','getCustomers','saveCustomer','deleteCustomer','listInvoices','listRecycleBin','restoreInvoice','permanentlyDeleteInvoice','emptyRecycleBin','getDashboard','getWorkspaceSearch','getHomeActivity','getDayBook','getCustomerAgeing','getCustomerReconciliation','getLedger','listLedgerCustomers','getLedgerOverview','getLedgerSnapshot','saveLedgerCustomer','setLedgerCustomerHidden','deleteLedgerCustomer','importLedgerCustomers','saveLedgerEntry','deleteLedgerEntry','updateLedgerEntry','getCashbook','saveCashbookEntry','deleteCashbookEntry','listBills','saveBill','deleteBill','getBillPayments','saveBillPayment','getUnallocatedBillPayments','setBillPaymentAllocation','syncLedgerBillPayments','saveInvoice','deleteInvoice','restoreSpreadsheetBackup'];
     if(active&&records.indexOf(method)>=0&&request.dataBackend!=='firestore')throw new Error('This account now uses Firebase. Install LedgerLoop 4.55 or newer on every device.');
     if(method==='getAccountInfo')recordMobileSignIn_(claims);
     return mobileJson_({ ok: true, result: handler.apply(null, args) });

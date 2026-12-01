@@ -71,3 +71,30 @@ state.Ledger.push(wideBackup.Ledger[1].slice(0,10));
 run('restoreFirebaseBackup',wideBackup);
 assert.equal(state.Ledger[0][11],'Allocated Bill ID','Backup restore recovers missing column headers');
 console.log('PASS occupied/legacy column 12 recovery, self-healing headers and backup header preservation');
+
+// Case 5: syncLedgerBillPayments automatically links settled customers (Sri Velumurugan SB-0004) without changing Ledger balance or overpaying
+run('saveCustomer',{clientName:'Sri Velumurugan'});
+run('saveLedgerCustomer',{name:'Sri Velumurugan',partyType:'Customer'});
+const sb4=run('saveBill',{billNumber:'SB-0004',party:'Sri Velumurugan',date:'2026-11-16',items:[{itemName:'Slates',itemQuantity:1,itemPcs:1,itemPrice:12035}],pictureData:'prepared',_uploadedPictureUrl:'https://drive.google.com/file/d/sb4/view'});
+run('saveLedgerEntry',{customer:'Sri Velumurugan',kind:'got',amount:12035,date:'2026-11-17'});
+assert.equal(run('getLedger',{customer:'Sri Velumurugan'}).summary.closingBalance,0,'Ledger due is 0');
+assert.equal(run('listBills').find(b=>b.billId===sb4.billId).remainingAmount,12035,'Unlinked before sync');
+
+run('saveCustomer',{clientName:'Partial Party'});
+run('saveLedgerCustomer',{name:'Partial Party',partyType:'Customer'});
+const sbPart=run('saveBill',{billNumber:'SB-0005',party:'Partial Party',date:'2026-11-16',items:[{itemName:'Slates',itemQuantity:1,itemPcs:1,itemPrice:1000}],pictureData:'prepared',_uploadedPictureUrl:'https://drive.google.com/file/d/sb5/view'});
+run('saveLedgerEntry',{customer:'Partial Party',kind:'got',amount:400,date:'2026-11-17'});
+
+const settledRes=run('syncLedgerBillPayments',{settledOnly:true});
+assert.equal(settledRes.linkedCount,1,'Settled customer SB-0004 linked automatically');
+assert.equal(settledRes.bills.find(b=>b.billId===sb4.billId).remainingAmount,0,'SB-0004 now Paid Due 0');
+assert.equal(settledRes.bills.find(b=>b.billId===sbPart.billId).remainingAmount,1000,'Partial party stays unallocated on settledOnly');
+assert.equal(run('getLedger',{customer:'Sri Velumurugan'}).summary.closingBalance,0,'Ledger due unchanged');
+
+const idempotentRes=run('syncLedgerBillPayments',{settledOnly:true});
+assert.equal(idempotentRes.linkedCount,0,'Already synced bills require zero writes');
+
+const fullSyncRes=run('syncLedgerBillPayments',{settledOnly:false});
+assert.equal(fullSyncRes.linkedCount,1,'Explicit full sync links Partial Party receipt');
+assert.equal(fullSyncRes.bills.find(b=>b.billId===sbPart.billId).remainingAmount,600);
+console.log('PASS syncLedgerBillPayments settles due-0 Ledger customers & manual full sync cleanly');

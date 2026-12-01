@@ -45,7 +45,7 @@
  }
  const methods=new Set(LedgerFirestoreEngine.names.filter(name=>name!=='getInvoice'));
  async function execute(method,args){
-   if(['saveBillPayment','getBillPayments','getUnallocatedBillPayments','setBillPaymentAllocation'].includes(method)){await load(true);const computed=LedgerFirestoreEngine.run(method,structuredClone(args||[]),state);await commit(computed.changes);return computed.result;}
+   if(['saveBillPayment','getBillPayments','getUnallocatedBillPayments','setBillPaymentAllocation','syncLedgerBillPayments'].includes(method)){await load(true);const computed=LedgerFirestoreEngine.run(method,structuredClone(args||[]),state);await commit(computed.changes);return computed.result;}
    if(method==='getActivityHistory')return (await native(localFirst?'localActivity':'activity',{})).events;
    if(method==='undoRecordChange'){if(!localFirst)throw Error('Undo is available for recent changes saved on this phone.');const result=await native('undoLocalChange',{id:String(args[0]||'')});phoneInfo(result);state=null;loadedAt=0;forceRead=true;await load();window.dispatchEvent?.(new CustomEvent('phone-records-updated'));return result;}
    if(['getBackupHealth','checkSavedBackup','checkPhoneBackup'].includes(method)){if(!localFirst)throw Error('Phone backup verification requires the Android app.');return native(method==='getBackupHealth'?'backupHealth':method,{backup:args[0]});}
@@ -96,7 +96,7 @@
      await commit(computed.changes);return computed.result;
    }
    if(!methods.has(method))return remote(method,args);
-   const ledgerSave=['saveLedgerEntry','updateLedgerEntry'].includes(method),guarded=ledgerSave||method==='saveBill';await load(guarded||['getCustomerReconciliation','getCustomerAgeing'].includes(method),ledgerSave?['Ledger','Ledger Parties']:names);args=structuredClone(args||[]);if(guarded)warnDuplicate(method,args);
+   const ledgerSave=['saveLedgerEntry','updateLedgerEntry'].includes(method),guarded=ledgerSave||method==='saveBill';await load(guarded||['getCustomerReconciliation','getCustomerAgeing'].includes(method),ledgerSave?(args?.[0]?.billId!==undefined?['Ledger','Ledger Parties','Bills']:['Ledger','Ledger Parties']):names);args=structuredClone(args||[]);if(guarded)warnDuplicate(method,args);
    if(['saveBill','saveLedgerEntry','updateLedgerEntry','saveCashbookEntry'].includes(method)&&args[0]?.pictureData){args[0]._uploadedPictureUrl=localFirst?(await native('stagePicture',args[0])).url:await remote('storeFirestorePicture',[args[0]]);}
    const computed=LedgerFirestoreEngine.run(method,args,state);await commit(computed.changes);
    if(ledgerSave){
