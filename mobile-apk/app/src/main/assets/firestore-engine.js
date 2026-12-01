@@ -4,7 +4,7 @@ let tables={},dirty=new Set(),settings={},invoiceArchiveUrl="";
 const DATE_COLUMNS={InvoiceData:[1,20],Ledger:[1,7],Bills:[2,5],'Ledger Parties':[3]};
 function dateValue(value){if(value instanceof Date)return value;if(typeof value==='number'&&value>20000)return new Date(Math.round((value-25569)*86400000)-19800000);if(typeof value==='string'&&/^\d{4}-\d{2}-\d{2}/.test(value))return new Date(value);return value;}
 function rowsFor(name){if(!tables[name])tables[name]=[];return tables[name];}
-function range(name,row,col,height=1,width=1){const rows=rowsFor(name);return {getValues(){return Array.from({length:height},(_,r)=>Array.from({length:width},(_,c)=>{const v=rows[row+r-1]?.[col+c-1]??'';return DATE_COLUMNS[name]?.includes(col+c-1)?dateValue(v):v;}));},getDisplayValues(){return this.getValues().map(row=>row.map(v=>v instanceof Date?Utilities.formatDate(v,'Asia/Kolkata','yyyy-MM-dd'):String(v??'')));},getValue(){return this.getValues()[0][0];},getDisplayValue(){return this.getDisplayValues()[0][0];},setValues(values){for(let r=0;r<height;r++){while(rows.length<row+r)rows.push([]);for(let c=0;c<width;c++){const next=values[r]?.[c]??'';if(JSON.stringify(rows[row+r-1][col+c-1]??'')!==JSON.stringify(next))dirty.add(name);rows[row+r-1][col+c-1]=next;}}return this;},setValue(value){return this.setValues(Array.from({length:height},()=>Array(width).fill(value)));},setFontWeight(){return this;},setNumberFormat(){return this;}};}
+function range(name,row,col,height=1,width=1){const rows=rowsFor(name);return {getValues(){return Array.from({length:height},(_,r)=>Array.from({length:width},(_,c)=>{const v=rows[row+r-1]?.[col+c-1]??'';return DATE_COLUMNS[name]?.includes(col+c-1)?dateValue(v):v;}));},getDisplayValues(){return this.getValues().map(row=>row.map(v=>v instanceof Date?Utilities.formatDate(v,'Asia/Kolkata','yyyy-MM-dd'):String(v??'')));},getValue(){return this.getValues()[0][0];},getDisplayValue(){return this.getDisplayValues()[0][0];},setValues(values){for(let r=0;r<height;r++){while(rows.length<row+r)rows.push([]);for(let c=0;c<width;c++){const next=values[r]?.[c]??'';while(rows[row+r-1].length<col+c-1)rows[row+r-1].push('');if(JSON.stringify(rows[row+r-1][col+c-1]??'')!==JSON.stringify(next))dirty.add(name);rows[row+r-1][col+c-1]=next;}}return this;},setValue(value){return this.setValues(Array.from({length:height},()=>Array(width).fill(value)));},setFontWeight(){return this;},setNumberFormat(){return this;}};}
 function sheet(name){return {getName:()=>name,getLastRow:()=>rowsFor(name).length,getLastColumn:()=>Math.max(1,...rowsFor(name).map(r=>r.length)),getRange:(...args)=>range(name,...args),getDataRange:()=>range(name,1,1,Math.max(1,rowsFor(name).length),Math.max(1,...rowsFor(name).map(r=>r.length))),appendRow(row){rowsFor(name).push(row);dirty.add(name);},deleteRow(row){rowsFor(name).splice(row-1,1);dirty.add(name);},setFrozenRows(){}};}
 const SpreadsheetApp={openById:()=>({getSheetByName:name=>tables[name]?sheet(name):null,insertSheet:name=>{tables[name]=[];dirty.add(name);return sheet(name);}}),flush(){}};
 const LockService={getScriptLock:()=>({waitLock(){},releaseLock(){},hasLock:()=>true})};
@@ -362,7 +362,7 @@ function getCustomerAgeing(options) {
   const asOf=String(options&&options.asOf||Utilities.formatDate(new Date(),Session.getScriptTimeZone(),'yyyy-MM-dd'));
   if(!workspaceDate_(asOf))throw new Error('Choose a valid ageing date.');
   const norm=v=>String(v||'').trim().toLowerCase(),groups=new Map(),parties=new Map(workspaceRows_('Ledger Parties').filter(r=>r[0]).map(r=>[norm(r[0]),r]));
-  const sheet=SpreadsheetApp.openById(tenantSpreadsheetId_()).getSheetByName('Ledger'),allocated=!!sheet&&sheet.getLastRow()>0&&sheet.getRange(1,12).getValue()==='Allocated Bill ID';
+  const sheet=SpreadsheetApp.openById(tenantSpreadsheetId_()).getSheetByName('Ledger'),allocCol=ledgerAllocationCol_(sheet,false);
   const bills=new Map(workspaceRows_('Bills').filter(r=>r[0]).map(r=>[String(r[0]),String(r[13]||r[0])]));
   const labels=['0–30 days','31–60 days','61–90 days','90+ days'],totals=[0,0,0,0],issues=[],seenEntries=new Set();
   workspaceRows_('Ledger').filter(r=>r[0]&&r[2]).forEach(r=>{
@@ -370,7 +370,7 @@ function getCustomerAgeing(options) {
     const date=workspaceDate_(r[1]);if(!date){issues.push({customer:String(r[2]),id:String(r[0]),message:'Invalid date; excluded from ageing.'});return;}if(date>asOf)return;if(seenEntries.has(String(r[0])))throw new Error('Duplicate ledger identity; review before ageing.');seenEntries.add(String(r[0]));
     const debit=workspaceCents_(r[4]),credit=workspaceCents_(r[5]);if(debit<0||credit<0)throw new Error('Negative ledger amounts need review before ageing.');
     if(!groups.has(key))groups.set(key,{customer:String(party&&party[0]||r[2]),debits:[],payments:[]});const g=groups.get(key);
-    if(debit)g.debits.push({id:String(r[0]),date,created:workspaceDate_(r[7])||'',amount:debit});if(credit)g.payments.push({amount:credit,target:allocated?bills.get(String(r[11]||'')):null});
+    if(debit)g.debits.push({id:String(r[0]),date,created:workspaceDate_(r[7])||'',amount:debit});if(credit)g.payments.push({amount:credit,target:allocCol?bills.get(String(r[allocCol-1]||'')):null});
   });
   const rows=[];let advanceTotal=0;
   groups.forEach(g=>{
@@ -424,8 +424,8 @@ function getLedger(filters) {
   if (!requestedName) return { customer: '', summary: { entryCount: 0, openingBalance: 0, gave: 0, got: 0, closingBalance: 0, outstanding: 0 }, rows: [], needsCustomer: true };
   const lastRow = sheet.getLastRow();
   if (lastRow < 2) return { customer: requestedName, summary: { entryCount: 0, openingBalance: 0, gave: 0, got: 0, closingBalance: 0, outstanding: 0 }, rows: [] };
-  const hasBillAlloc = String(sheet.getRange(1, 12).getValue() || '') === 'Allocated Bill ID';
-  const range = sheet.getRange(2, 1, lastRow - 1, hasBillAlloc ? 12 : 10);
+  const allocCol = ledgerAllocationCol_(sheet, false);
+  const range = sheet.getRange(2, 1, lastRow - 1, allocCol || 10);
   const values = range.getValues(), display = range.getDisplayValues();
   const from = filters && filters.fromDate ? new Date(filters.fromDate + 'T00:00:00+05:30').getTime() : null;
   const to = filters && filters.toDate ? new Date(filters.toDate + 'T23:59:59+05:30').getTime() : null;
@@ -433,7 +433,7 @@ function getLedger(filters) {
     const date = r[1] instanceof Date ? r[1] : new Date(r[1]);
     const createdValue=typeof r[7]==='number'&&r[7]>20000&&r[7]<100000?Math.round((r[7]-25569)*86400000)-19800000:r[7],created=new Date(createdValue||''),createdAtMs=isNaN(created.getTime())?0:created.getTime();
     return { entryId: r[0], createdAtMs, sourceOrder:i, date: display[i][1], dateInput: isNaN(date.getTime()) ? '' : Utilities.formatDate(date, Session.getScriptTimeZone(), 'yyyy-MM-dd'), dateMs: date.getTime(), customer: r[2], description: r[3],
-      debit: Number(r[4]) || 0, credit: Number(r[5]) || 0, reference: r[6] || '', paymentMode: r[8] || 'Cash', pictureUrl: r[9] || '', allocatedBillId: hasBillAlloc ? String(r[11] || '') : '' };
+      debit: Number(r[4]) || 0, credit: Number(r[5]) || 0, reference: r[6] || '', paymentMode: r[8] || 'Cash', pictureUrl: r[9] || '', allocatedBillId: allocCol ? String(r[allocCol - 1] || '') : '' };
   }).filter(r => r.entryId && String(r.customer).trim().toLowerCase() === requestedName.toLowerCase())
     .sort((a, b) => a.dateMs - b.dateMs || a.createdAtMs - b.createdAtMs || a.sourceOrder - b.sourceOrder);
   let running = 0, openingBalance = 0, gave = 0, got = 0;
@@ -635,10 +635,11 @@ function saveLedgerEntry(form, overviewFilters) {
   const ledger = ensureLedgerSheet();
   const refText = String(form.reference || '').trim() || (allocatedBill ? String(allocatedBill[1] || '') : '');
   if (allocatedBill) {
-    const column = String(ledger.getRange(1, 12).getValue() || '');
-    if (column && column !== 'Allocated Bill ID' || !column && ledger.getLastRow() > 1 && ledger.getRange(2, 12, ledger.getLastRow() - 1, 1).getValues().some(r => r[0])) throw new Error('Ledger allocation column is already in use.');
-    ledger.getRange(1, 12).setValue('Allocated Bill ID');
-    ledger.appendRow([id, date, customer, description, 0, amount, refText, new Date(), String(form.paymentMode || 'Cash'), pictureUrl, '', String(allocatedBill[0])]);
+    const allocCol = ledgerAllocationCol_(ledger, true);
+    const row = [id, date, customer, description, 0, amount, refText, new Date(), String(form.paymentMode || 'Cash'), pictureUrl];
+    while (row.length < allocCol - 1) row.push('');
+    row[allocCol - 1] = String(allocatedBill[0]);
+    ledger.appendRow(row);
   } else {
     ledger.appendRow([id, date, customer, description, debit, credit, refText, new Date(), String(form.paymentMode || 'Cash'), pictureUrl]);
   }
@@ -678,8 +679,8 @@ function updateLedgerEntry(form, overviewFilters) {
   const ids = sheet.getLastRow() < 2 ? [] : sheet.getRange(2, 1, sheet.getLastRow() - 1, 1).getDisplayValues().flat();
   const index = ids.findIndex(id => id === entryId);
   if (index < 0) throw new Error('Ledger entry not found.');
-  const hasBillCol = String(sheet.getRange(1, 12).getValue() || '') === 'Allocated Bill ID';
-  const allocatedBill = hasBillCol ? String(sheet.getRange(index + 2, 12).getValue() || '') : '';
+  let allocCol = ledgerAllocationCol_(sheet, false);
+  const allocatedBill = allocCol ? String(sheet.getRange(index + 2, allocCol).getValue() || '') : '';
   const nextBillId = form.billId !== undefined ? String(form.billId || '').trim() : allocatedBill;
   let linkedBill = null;
   if (nextBillId) {
@@ -691,11 +692,9 @@ function updateLedgerEntry(form, overviewFilters) {
   const pictureUrl = form.pictureData ? saveLedgerPicture_(form) : String(sheet.getRange(index + 2, 10).getValue() || '');
   const refText = String(form.reference || '').trim() || (linkedBill && form.billId !== undefined ? String(linkedBill[1] || '') : '');
   sheet.getRange(index + 2, 1, 1, 10).setValues([[entryId, date, customer, description, debit, credit, refText, new Date(), String(form.paymentMode || 'Cash'), pictureUrl]]);
-  if (form.billId !== undefined && (nextBillId || hasBillCol)) {
-    const column = String(sheet.getRange(1, 12).getValue() || '');
-    if (nextBillId && (column && column !== 'Allocated Bill ID' || !column && sheet.getLastRow() > 1 && sheet.getRange(2, 12, sheet.getLastRow() - 1, 1).getValues().some(r => r[0]))) throw new Error('Ledger allocation column is already in use.');
-    if (nextBillId) sheet.getRange(1, 12).setValue('Allocated Bill ID');
-    sheet.getRange(index + 2, 12).setValue(nextBillId);
+  if (form.billId !== undefined && (nextBillId || allocCol)) {
+    if (!allocCol && nextBillId) allocCol = ledgerAllocationCol_(sheet, true);
+    if (allocCol) sheet.getRange(index + 2, allocCol).setValue(nextBillId);
   }
   const out = { entryId, updated: true, allocatedBillId: nextBillId, ledger: getLedger({ customer, fromDate:overviewFilters && overviewFilters.fromDate, toDate:overviewFilters && overviewFilters.toDate }), overview: getLedgerSyncOverview_(overviewFilters) };
   if (allocatedBill || nextBillId) out.bills = listBills();
@@ -904,7 +903,15 @@ function restoreSheetPlan_(destination, source, keyFn) {
     if (!byKey[key]) byKey[key] = [];
     byKey[key].push({ row: index + 2, values: row.concat(Array(Math.max(0, width - row.length)).fill('')) });
   });
-  const sourceSeen = Object.create(null), missing = [], updates = [], enrichedRows = Object.create(null);
+  const updates = [];
+  const sourceHeaders = source.getRange(1, 1, 1, sourceLastColumn).getValues()[0];
+  const destHeaders = destinationLastRow > 0 && destinationLastColumn > 0 ? destination.getRange(1, 1, 1, destinationLastColumn).getValues()[0] : [];
+  for (let column = 0; column < sourceHeaders.length; column++) {
+    if ((destHeaders[column] === '' || destHeaders[column] === null || destHeaders[column] === undefined) && sourceHeaders[column] !== '' && sourceHeaders[column] !== null && sourceHeaders[column] !== undefined) {
+      updates.push({ row: 1, column: column + 1, value: sourceHeaders[column] });
+    }
+  }
+  const sourceSeen = Object.create(null), missing = [], enrichedRows = Object.create(null);
   sourceValues.forEach(row => {
     let keyParts = keyFn(row);
     if (!keyParts.some(Boolean)) keyParts = ['legacy-row', JSON.stringify(row)];
@@ -1068,8 +1075,68 @@ function deleteBill(billId) {
   } finally { lock.releaseLock(); }
 }
 
+function ledgerAllocationCol_(sheet, createIfMissing) {
+  if (!sheet || sheet.getLastRow() < 1) return createIfMissing ? 12 : 0;
+  const lastRow = sheet.getLastRow();
+  const lastCol = Math.max(12, sheet.getLastColumn());
+  const headers = sheet.getRange(1, 12, 1, lastCol - 12 + 1).getValues()[0];
+  for (let i = 0; i < headers.length; i++) {
+    if (String(headers[i] || '').trim() === 'Allocated Bill ID') {
+      const col = 12 + i;
+      if (createIfMissing && String(headers[i] || '') !== 'Allocated Bill ID') {
+        sheet.getRange(1, col).setValue('Allocated Bill ID');
+      }
+      return col;
+    }
+  }
+  const body = lastRow > 1 ? sheet.getRange(2, 12, lastRow - 1, lastCol - 12 + 1).getValues() : [];
+  // Self-heal col 12 if its header was omitted while values only hold valid bill allocations.
+  if (!String(headers[0] || '').trim()) {
+    const col12Values = body.map(r => String(r[0] ?? '').trim()).filter(Boolean);
+    if (!col12Values.length) {
+      if (!createIfMissing) return 0;
+      sheet.getRange(1, 12).setValue('Allocated Bill ID');
+      return 12;
+    }
+    if (col12Values.every(v => /^BILL-[A-Za-z0-9-]+$/.test(v))) {
+      const billsSheet = SpreadsheetApp.openById(tenantSpreadsheetId_()).getSheetByName('Bills');
+      const billRows = billsSheet && billsSheet.getLastRow() > 1 ? billsSheet.getRange(2, 1, billsSheet.getLastRow() - 1, 11).getValues() : [];
+      const billById = new Map(billRows.filter(b => b[0]).map(b => [String(b[0]), { party: String(b[3] || '').trim().toLowerCase(), total: Math.round(Number(b[10] !== '' ? b[10] : b[4]) * 100) }]));
+      const ledgerMeta = sheet.getRange(2, 1, lastRow - 1, 6).getValues();
+      const paidByBill = new Map();
+      const allValid = body.every((r, idx) => {
+        const billId = String(r[0] ?? '').trim();
+        if (!billId) return true;
+        const entry = ledgerMeta[idx], target = billById.get(billId), amtCents = Math.round(Number(entry[5] || 0) * 100);
+        if (!target || String(entry[2] || '').trim().toLowerCase() !== target.party || Number(entry[4] || 0) !== 0 || amtCents <= 0) return false;
+        const nextPaid = (paidByBill.get(billId) || 0) + amtCents;
+        paidByBill.set(billId, nextPaid);
+        return nextPaid <= target.total;
+      });
+      if (allValid) {
+        if (createIfMissing) sheet.getRange(1, 12).setValue('Allocated Bill ID');
+        return 12;
+      }
+    }
+  }
+  if (!createIfMissing) return 0;
+  // Column 12 holds existing non-bill user data or a custom header; keep it untouched and place allocations in the next unused column.
+  for (let i = 1; i < headers.length; i++) {
+    if (!String(headers[i] || '').trim() && body.every(r => !String(r[i] ?? '').trim())) {
+      const col = 12 + i;
+      sheet.getRange(1, col).setValue('Allocated Bill ID');
+      return col;
+    }
+  }
+  const nextCol = lastCol + 1;
+  sheet.getRange(1, nextCol).setValue('Allocated Bill ID');
+  return nextCol;
+}
+
 function billPaymentRows_() {
-  const sheet=ensureLedgerSheet(),rows=sheet.getLastRow()<2?[]:sheet.getRange(2,1,sheet.getLastRow()-1,12).getValues();return String(sheet.getRange(1,12).getValue()||'')==='Allocated Bill ID'?rows:rows.map(r=>r.slice(0,11).concat(['']));
+  const sheet=ensureLedgerSheet(),allocCol=ledgerAllocationCol_(sheet,false),width=Math.max(12,allocCol||10);
+  const rows=sheet.getLastRow()<2?[]:sheet.getRange(2,1,sheet.getLastRow()-1,width).getValues();
+  return rows.map(r=>{const out=r.slice(0,11);out[11]=allocCol?String(r[allocCol-1]||''):'';return out;});
 }
 function billPaidAmount_(billId,excludeId) {
   return Math.round(billPaymentRows_().filter(r=>String(r[11]||'')===String(billId)&&String(r[0])!==String(excludeId||'')).reduce((sum,r)=>sum+Number(r[5]||0),0)*100)/100;
@@ -1090,9 +1157,8 @@ function setBillPaymentAllocation(form) {
  try {
   const sheet=ensureLedgerSheet(),rows=billPaymentRows_(),index=rows.findIndex(r=>String(r[0])===String(form.entryId||''));if(index<0)throw new Error('Received payment not found.');const row=rows[index],billId=String(form.billId||'');
   if(String(row[2]).trim().toLowerCase()!==String(form.customer||'').trim().toLowerCase()||Number(row[4])||!Number.isFinite(Number(row[5]))||Number(row[5])<=0)throw new Error('Choose a received payment belonging to this customer.');
-  const column=String(sheet.getRange(1,12).getValue()||'');if(column&&column!=='Allocated Bill ID'||!column&&sheet.getLastRow()>1&&sheet.getRange(2,12,sheet.getLastRow()-1,1).getValues().some(r=>r[0]))throw new Error('Ledger allocation column is already in use.');
   if(billId){if(row[11]&&String(row[11])!==billId)throw new Error('This payment is already assigned to another bill.');validateBillPayment_(billId,row[2],Number(row[5]),row[0]);}
-  sheet.getRange(1,12).setValue('Allocated Bill ID');sheet.getRange(index+2,12).setValue(billId);
+  const allocCol=ledgerAllocationCol_(sheet,true);sheet.getRange(index+2,allocCol).setValue(billId);
   return {entryId:String(row[0]),bills:listBills(),ledgerSync:getLedgerSnapshot({})};
  }finally{lock.releaseLock();}
 }
@@ -1107,9 +1173,11 @@ function saveBillPayment(form) {
     const ledger=ensureLedgerSheet(),existing=billPaymentRows_().find(r=>String(r[0])===id);
     if(existing){if(String(existing[11])!==billId||Math.round(Number(existing[5])*100)!==Math.round(amount*100)||String(existing[2]).trim().toLowerCase()!==String(form.customer||'').trim().toLowerCase()||Utilities.formatDate(new Date(existing[1]),Session.getScriptTimeZone(),'yyyy-MM-dd')!==form.date||String(existing[8]||'Cash')!==String(form.paymentMode||'Cash'))throw new Error('This payment request was already used for different details. Refresh before retrying.');return {entryId:id,alreadySaved:true,bills:listBills()};}
     const bill=validateBillPayment_(billId,form.customer,amount,'');
-    const column=String(ledger.getRange(1,12).getValue()||'');if(column&&column!=='Allocated Bill ID'||!column&&ledger.getLastRow()>1&&ledger.getRange(2,12,ledger.getLastRow()-1,1).getValues().some(r=>r[0]))throw new Error('Ledger allocation column is already in use. No payment saved.');
-    ledger.getRange(1,12).setValue('Allocated Bill ID');
-    ledger.appendRow([id,new Date(form.date+'T00:00:00+05:30'),String(bill[3]),'You got',0,amount,String(bill[1]),new Date(),String(form.paymentMode||'Cash'),'','',billId]);
+    const allocCol=ledgerAllocationCol_(ledger,true);
+    const row=[id,new Date(form.date+'T00:00:00+05:30'),String(bill[3]),'You got',0,amount,String(bill[1]),new Date(),String(form.paymentMode||'Cash'),''];
+    while(row.length<allocCol-1)row.push('');
+    row[allocCol-1]=billId;
+    ledger.appendRow(row);
     return {entryId:id,bills:listBills(),ledgerSync:getLedgerSnapshot({})};
   }finally{lock.releaseLock();}
 }

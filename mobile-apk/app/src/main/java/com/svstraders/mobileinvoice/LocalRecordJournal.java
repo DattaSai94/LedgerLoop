@@ -112,11 +112,18 @@ final class LocalRecordJournal {
         Map<String,JSONArray> bills=index("Bills",rows(tables,"Bills")),entries=index("Ledger",rows(tables,"Ledger"));
         Map<String,BigDecimal> paid=new HashMap<>();Map<String,List<String>> numbers=new HashMap<>();
         JSONArray ledger=rows(tables,"Ledger");
-        boolean allocated=ledger.length()>0&&"Allocated Bill ID".equals(ledger.getJSONArray(0).optString(11));
+        int allocCol=-1;
+        if(ledger.length()>0){
+            JSONArray header=ledger.getJSONArray(0);
+            for(int c=11;c<header.length();c++){
+                String label=header.isNull(c)?"":header.optString(c,"").trim();
+                if("Allocated Bill ID".equals(label)){allocCol=c;break;}
+            }
+        }
         for(Map.Entry<String,JSONArray> value:entries.entrySet()){
             JSONArray entry=value.getValue();String id=value.getKey();
             for(int column:new int[]{4,5}){double amount=entry.optDouble(column,0);if(!Double.isFinite(amount)||amount<0)problems.put("amount|"+id+"|"+column+"|"+amount,"Invalid ledger amount; pending records were kept.");}
-            String bill=allocated?entry.optString(11,""):"";
+            String bill=allocCol>=0&&!entry.isNull(allocCol)?entry.optString(allocCol,"").trim():"";
             if(!bill.isEmpty()){
                 JSONArray target=bills.get(bill);String customer=norm(entry.optString(2)),targetCustomer=target==null?"":norm(target.optString(3));
                 if(target==null||!customer.equals(targetCustomer)||entry.optDouble(4,0)!=0||entry.optDouble(5,0)<=0)

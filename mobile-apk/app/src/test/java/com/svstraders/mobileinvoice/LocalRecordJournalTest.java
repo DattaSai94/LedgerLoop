@@ -11,4 +11,16 @@ public class LocalRecordJournalTest {
  @Test public void separateInvoiceTypesAndNumericCellFormatsKeepIdentity()throws Exception{assertEquals(LocalRecordJournal.canonical(new JSONArray("[1,2.0]")),LocalRecordJournal.canonical(new JSONArray("[1.0,2]")));JSONArray first=new JSONArray().put(73);while(first.length()<17)first.put("");first.put(16,"Tax Invoice");JSONArray second=new JSONArray(first.toString());second.put(16,"Bill of Supply");assertNotEquals(LocalRecordJournal.key("InvoiceData",first),LocalRecordJournal.key("InvoiceData",second));}
  @Test public void deletionRetryIsIdempotentAndForeignEditBlocksDelete()throws Exception{JSONObject deletion=LocalRecordJournal.patch("Ledger",ledger("A"),ledger());assertEquals(1,LocalRecordJournal.apply(ledger(),deletion).length());JSONArray changed=ledger("A");changed.getJSONArray(1).put(4,99);try{LocalRecordJournal.apply(changed,deletion);fail("Changed row deleted");}catch(IllegalStateException expected){assertEquals(2,changed.length());}}
  @Test public void duplicateLegacyIdentitiesAreNeverSilentlyCollapsed()throws Exception{try{LocalRecordJournal.index("Ledger",ledger("A","A"));fail("Duplicate collapsed");}catch(IllegalStateException expected){assertTrue(expected.getMessage().contains("Duplicate"));}}
+ @Test public void relocatedBillAllocationColumnIsValidatedByJournal()throws Exception{
+  JSONArray beforeLedger=new JSONArray().put(new JSONArray().put("Entry ID").put("Date").put("Customer").put("Description").put("Debit").put("Credit").put("Invoice No.").put("Created At").put("Reference").put("Picture URL").put("").put("Legacy Col").put("Allocated Bill ID"))
+   .put(new JSONArray().put("BILL-80").put("2026-11-21").put("Sri Abhirami Paper Stores").put("Bill 80").put(12598).put(0).put("80").put("").put("Bill").put("").put("").put("Keep"));
+  JSONArray afterLedger=new JSONArray(beforeLedger.toString())
+   .put(new JSONArray().put("PAY-80").put("2026-11-21").put("Sri Abhirami Paper Stores").put("You got").put(0).put(12598).put("80").put("").put("Bank transfer").put("").put("").put("").put("BILL-80"));
+  JSONArray bills=new JSONArray().put(new JSONArray().put("Bill ID").put("Bill No.").put("Date").put("Name").put("Amount")).put(new JSONArray().put("BILL-80").put("80").put("2026-11-21").put("Sri Abhirami Paper Stores").put(12598));
+  JSONObject before=new JSONObject().put("Ledger",beforeLedger).put("Bills",bills);
+  JSONObject after=new JSONObject().put("Ledger",afterLedger).put("Bills",bills);
+  LocalRecordJournal.validateTransition(before,after);
+  afterLedger.getJSONArray(2).put(5,12600);
+  try{LocalRecordJournal.validateTransition(before,after);fail("Overpayment was not rejected");}catch(IllegalStateException expected){assertTrue(expected.getMessage().contains("exceed"));}
+ }
 }

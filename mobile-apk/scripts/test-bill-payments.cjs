@@ -25,3 +25,49 @@ assert.equal(run('listBills')[0].remainingAmount,5);
 run('updateLedgerEntry',{entryId:directLinked.entryId,customer:'Payment Renamed',kind:'got',amount:3,date:'2026-10-26'});
 assert.equal(run('listBills')[0].remainingAmount,7);
 console.log('PASS Ledger payment create/update syncs linked Sales Bill balances immediately');
+
+// Case 1: Legacy Ledger has a custom column 12 header + user values in column 12 (user phone scenario on Sri Abhirami Paper Stores Bill 80)
+state.Ledger=state.Ledger.filter(r=>!String(r[0]).startsWith('BILL-')||r[0]===renamed.billId).map(r=>r.slice(0,10));
+run('saveCustomer',{clientName:'Sri Abhirami Paper Stores'});
+run('saveLedgerCustomer',{name:'Sri Abhirami Paper Stores',partyType:'Customer'});
+const bill80=run('saveBill',{billNumber:'80',party:'Sri Abhirami Paper Stores',date:'2026-11-21',items:[{itemName:'Slates',itemQuantity:1,itemPcs:1,itemPrice:12598}],pictureData:'prepared',_uploadedPictureUrl:'https://drive.google.com/file/d/b80/view'});
+assert.equal(state.Ledger[0][11],undefined);
+state.Ledger[0][10]='';
+state.Ledger[0][11]='Legacy Notes';
+const bill80LedgerIdx=state.Ledger.findIndex(r=>r[0]===bill80.billId);
+state.Ledger[bill80LedgerIdx][10]='';
+state.Ledger[bill80LedgerIdx][11]='Custom col 12 note';
+const paid80=run('saveBillPayment',{paymentId:'PAY-BILL80-1',billId:bill80.billId,customer:'Sri Abhirami Paper Stores',amount:12598,date:'2026-11-21',paymentMode:'Bank transfer'});
+assert.equal(paid80.bills.find(b=>b.billId===bill80.billId).remainingAmount,0);
+assert.equal(state.Ledger[0][11],'Legacy Notes','Existing column 12 header preserved');
+assert.equal(state.Ledger[0][12],'Allocated Bill ID','Allocation moved safely to column 13');
+assert.equal(state.Ledger[bill80LedgerIdx][11],'Custom col 12 note','Existing column 12 data untouched');
+assert.equal(run('getBillPayments',bill80.billId).length,1);
+assert.equal(run('getLedger',{customer:'Sri Abhirami Paper Stores'}).rows.find(r=>r.entryId==='PAY-BILL80-1').allocatedBillId,bill80.billId);
+
+// Case 2: Column 12 has blank header + non-bill text data -> keeps column 12 untouched and uses column 13
+state.Ledger=state.Ledger.filter(r=>r[0]===state.Ledger[0][0]||r[0]===bill80.billId).map(r=>r.slice(0,11));
+state.Ledger[0][10]='';
+state.Ledger[0][11]='';
+state.Ledger[1][10]='';
+state.Ledger[1][11]='Manual remark without header';
+run('saveBillPayment',{paymentId:'PAY-BILL80-2',billId:bill80.billId,customer:'Sri Abhirami Paper Stores',amount:598,date:'2026-11-21',paymentMode:'Cash'});
+assert.equal(state.Ledger[0][12],'Allocated Bill ID');
+assert.equal(state.Ledger[1][11],'Manual remark without header');
+assert.equal(run('listBills').find(b=>b.billId===bill80.billId).remainingAmount,12000);
+
+// Case 3: Restored backup / missing column 12 header where existing rows hold valid BILL-* allocations self-heals cleanly
+const payRow=state.Ledger.find(r=>r[0]==='PAY-BILL80-2');
+state.Ledger=[state.Ledger[0].slice(0,10),state.Ledger[1].slice(0,10),[...payRow.slice(0,10),'',bill80.billId]];
+assert.equal(run('listBills').find(b=>b.billId===bill80.billId).paidAmount,598,'Missing col 12 header still reads valid BILL-* allocations');
+run('saveBillPayment',{paymentId:'PAY-BILL80-3',billId:bill80.billId,customer:'Sri Abhirami Paper Stores',amount:12000,date:'2026-11-21',paymentMode:'UPI'});
+assert.equal(state.Ledger[0][11],'Allocated Bill ID');
+assert.equal(run('listBills').find(b=>b.billId===bill80.billId).remainingAmount,0);
+
+// Case 4: Backup restore merges missing header columns too
+const wideBackup=structuredClone(state);
+state.Ledger=state.Ledger.slice(0,1).map(r=>r.slice(0,10));
+state.Ledger.push(wideBackup.Ledger[1].slice(0,10));
+run('restoreFirebaseBackup',wideBackup);
+assert.equal(state.Ledger[0][11],'Allocated Bill ID','Backup restore recovers missing column headers');
+console.log('PASS occupied/legacy column 12 recovery, self-healing headers and backup header preservation');
