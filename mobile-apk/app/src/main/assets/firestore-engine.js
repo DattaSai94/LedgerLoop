@@ -424,7 +424,8 @@ function getLedger(filters) {
   if (!requestedName) return { customer: '', summary: { entryCount: 0, openingBalance: 0, gave: 0, got: 0, closingBalance: 0, outstanding: 0 }, rows: [], needsCustomer: true };
   const lastRow = sheet.getLastRow();
   if (lastRow < 2) return { customer: requestedName, summary: { entryCount: 0, openingBalance: 0, gave: 0, got: 0, closingBalance: 0, outstanding: 0 }, rows: [] };
-  const range = sheet.getRange(2, 1, lastRow - 1, 10);
+  const hasBillAlloc = String(sheet.getRange(1, 12).getValue() || '') === 'Allocated Bill ID';
+  const range = sheet.getRange(2, 1, lastRow - 1, hasBillAlloc ? 12 : 10);
   const values = range.getValues(), display = range.getDisplayValues();
   const from = filters && filters.fromDate ? new Date(filters.fromDate + 'T00:00:00+05:30').getTime() : null;
   const to = filters && filters.toDate ? new Date(filters.toDate + 'T23:59:59+05:30').getTime() : null;
@@ -432,7 +433,7 @@ function getLedger(filters) {
     const date = r[1] instanceof Date ? r[1] : new Date(r[1]);
     const createdValue=typeof r[7]==='number'&&r[7]>20000&&r[7]<100000?Math.round((r[7]-25569)*86400000)-19800000:r[7],created=new Date(createdValue||''),createdAtMs=isNaN(created.getTime())?0:created.getTime();
     return { entryId: r[0], createdAtMs, sourceOrder:i, date: display[i][1], dateInput: isNaN(date.getTime()) ? '' : Utilities.formatDate(date, Session.getScriptTimeZone(), 'yyyy-MM-dd'), dateMs: date.getTime(), customer: r[2], description: r[3],
-      debit: Number(r[4]) || 0, credit: Number(r[5]) || 0, reference: r[6] || '', paymentMode: r[8] || 'Cash', pictureUrl: r[9] || '' };
+      debit: Number(r[4]) || 0, credit: Number(r[5]) || 0, reference: r[6] || '', paymentMode: r[8] || 'Cash', pictureUrl: r[9] || '', allocatedBillId: hasBillAlloc ? String(r[11] || '') : '' };
   }).filter(r => r.entryId && String(r.customer).trim().toLowerCase() === requestedName.toLowerCase())
     .sort((a, b) => a.dateMs - b.dateMs || a.createdAtMs - b.createdAtMs || a.sourceOrder - b.sourceOrder);
   let running = 0, openingBalance = 0, gave = 0, got = 0;
@@ -625,8 +626,25 @@ function saveLedgerEntry(form, overviewFilters) {
   if (!Number.isFinite(amount) || amount <= 0) throw new Error('Enter an amount greater than zero.');
   const id = 'LED-' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyyMMdd-HHmmss') + '-' + Utilities.getUuid();
   const pictureUrl = saveLedgerPicture_(form);
-  ensureLedgerSheet().appendRow([id, date, String(form.customer || '').trim(), description, debit, credit, String(form.reference || '').trim(), new Date(), String(form.paymentMode || 'Cash'), pictureUrl]);
-  return { entryId: id, ledger: getLedger({ customer, fromDate:overviewFilters && overviewFilters.fromDate, toDate:overviewFilters && overviewFilters.toDate }), overview: getLedgerSyncOverview_(overviewFilters) };
+  const billId = String(form.billId || '').trim();
+  let allocatedBill = null;
+  if (billId) {
+    if (form.kind !== 'got') throw new Error('Allocated bill payments must remain You Got.');
+    allocatedBill = validateBillPayment_(billId, customer, amount, '');
+  }
+  const ledger = ensureLedgerSheet();
+  const refText = String(form.reference || '').trim() || (allocatedBill ? String(allocatedBill[1] || '') : '');
+  if (allocatedBill) {
+    const column = String(ledger.getRange(1, 12).getValue() || '');
+    if (column && column !== 'Allocated Bill ID' || !column && ledger.getLastRow() > 1 && ledger.getRange(2, 12, ledger.getLastRow() - 1, 1).getValues().some(r => r[0])) throw new Error('Ledger allocation column is already in use.');
+    ledger.getRange(1, 12).setValue('Allocated Bill ID');
+    ledger.appendRow([id, date, customer, description, 0, amount, refText, new Date(), String(form.paymentMode || 'Cash'), pictureUrl, '', String(allocatedBill[0])]);
+  } else {
+    ledger.appendRow([id, date, customer, description, debit, credit, refText, new Date(), String(form.paymentMode || 'Cash'), pictureUrl]);
+  }
+  const out = { entryId: id, allocatedBillId: allocatedBill ? String(allocatedBill[0]) : '', ledger: getLedger({ customer, fromDate:overviewFilters && overviewFilters.fromDate, toDate:overviewFilters && overviewFilters.toDate }), overview: getLedgerSyncOverview_(overviewFilters) };
+  if (allocatedBill) out.bills = listBills();
+  return out;
 }
 
 function deleteLedgerEntry(entryId, bookFilters, overviewFilters) {
@@ -660,27 +678,64 @@ function updateLedgerEntry(form, overviewFilters) {
   const ids = sheet.getLastRow() < 2 ? [] : sheet.getRange(2, 1, sheet.getLastRow() - 1, 1).getDisplayValues().flat();
   const index = ids.findIndex(id => id === entryId);
   if (index < 0) throw new Error('Ledger entry not found.');
-  const allocatedBill=String(sheet.getRange(1,12).getValue()||'')==='Allocated Bill ID'?String(sheet.getRange(index+2,12).getValue()||''):'';if(allocatedBill){if(form.kind!=='got')throw new Error('An allocated bill payment must remain You Got.');validateBillPayment_(allocatedBill,customer,amount,entryId);}
+  const hasBillCol = String(sheet.getRange(1, 12).getValue() || '') === 'Allocated Bill ID';
+  const allocatedBill = hasBillCol ? String(sheet.getRange(index + 2, 12).getValue() || '') : '';
+  const nextBillId = form.billId !== undefined ? String(form.billId || '').trim() : allocatedBill;
+  let linkedBill = null;
+  if (nextBillId) {
+    if (form.kind !== 'got') throw new Error('An allocated bill payment must remain You Got.');
+    linkedBill = validateBillPayment_(nextBillId, customer, amount, entryId);
+  }
   const date = form.date ? new Date(form.date + 'T00:00:00+05:30') : new Date();
   const debit = form.kind === 'gave' ? amount : 0, credit = form.kind === 'got' ? amount : 0;
   const pictureUrl = form.pictureData ? saveLedgerPicture_(form) : String(sheet.getRange(index + 2, 10).getValue() || '');
-  sheet.getRange(index + 2, 1, 1, 10).setValues([[entryId, date, customer, description, debit, credit, String(form.reference || '').trim(), new Date(), String(form.paymentMode || 'Cash'), pictureUrl]]);
-  return { entryId, updated: true, ledger: getLedger({ customer, fromDate:overviewFilters && overviewFilters.fromDate, toDate:overviewFilters && overviewFilters.toDate }), overview: getLedgerSyncOverview_(overviewFilters) };
+  const refText = String(form.reference || '').trim() || (linkedBill && form.billId !== undefined ? String(linkedBill[1] || '') : '');
+  sheet.getRange(index + 2, 1, 1, 10).setValues([[entryId, date, customer, description, debit, credit, refText, new Date(), String(form.paymentMode || 'Cash'), pictureUrl]]);
+  if (form.billId !== undefined && (nextBillId || hasBillCol)) {
+    const column = String(sheet.getRange(1, 12).getValue() || '');
+    if (nextBillId && (column && column !== 'Allocated Bill ID' || !column && sheet.getLastRow() > 1 && sheet.getRange(2, 12, sheet.getLastRow() - 1, 1).getValues().some(r => r[0]))) throw new Error('Ledger allocation column is already in use.');
+    if (nextBillId) sheet.getRange(1, 12).setValue('Allocated Bill ID');
+    sheet.getRange(index + 2, 12).setValue(nextBillId);
+  }
+  const out = { entryId, updated: true, allocatedBillId: nextBillId, ledger: getLedger({ customer, fromDate:overviewFilters && overviewFilters.fromDate, toDate:overviewFilters && overviewFilters.toDate }), overview: getLedgerSyncOverview_(overviewFilters) };
+  if (allocatedBill || nextBillId) out.bills = listBills();
+  return out;
+}
+
+function sanitizeSalesBillItemsJson_(raw) {
+  try {
+    const parsed = typeof raw === 'string' ? JSON.parse(raw || '[]') : raw;
+    if (!Array.isArray(parsed)) return '[]';
+    const clean = [];
+    for (let i = 0; i < parsed.length && clean.length < 200; i++) {
+      const it = parsed[i] || {};
+      const name = String(it.name || it.itemName || '').replace(/[ \t\u00A0]+/g, ' ').trim().slice(0, 120);
+      if (!name) continue;
+      const pcs = Math.max(0, Math.round(Number(it.pcs) || 0));
+      const price = Math.max(0, Math.round((Number(it.price) || 0) * 100) / 100);
+      clean.push({ name, pcs, price });
+    }
+    return JSON.stringify(clean);
+  } catch (_) {
+    return '[]';
+  }
 }
 
 function getSettings() {
   const p = tenantProperties_().getProperties();
-  return { businessName:p.businessName || (mobileTenant_ && !mobileTenant_.legacy ? 'Your business' : 'SVS SLATES & ENAMEL TRADERS'), businessAddress:p.businessAddress || '', businessPhone:p.businessPhone || '', businessGstin:p.businessGstin || '', businessEmail:p.businessEmail || '', businessUpiId:p.businessUpiId || '', businessUpiQrData:p.businessUpiQrData || '', invoicePrefix:p.invoicePrefix || 'INV', invoiceStartNumber:p.invoiceStartNumber || '1', invoiceSeriesYear:p.invoiceSeriesYear || '' };
+  return { businessName:p.businessName || (mobileTenant_ && !mobileTenant_.legacy ? 'Your business' : 'SVS SLATES & ENAMEL TRADERS'), businessAddress:p.businessAddress || '', businessPhone:p.businessPhone || '', businessGstin:p.businessGstin || '', businessEmail:p.businessEmail || '', businessUpiId:p.businessUpiId || '', businessUpiQrData:p.businessUpiQrData || '', salesBillItems:sanitizeSalesBillItemsJson_(p.salesBillItems || '[]'), invoicePrefix:p.invoicePrefix || 'INV', invoiceStartNumber:p.invoiceStartNumber || '1', invoiceSeriesYear:p.invoiceSeriesYear || '' };
 }
 
 function saveSettings(settings) {
-  const allowed = ['businessName','businessAddress','businessPhone','businessGstin','businessEmail','businessUpiId','businessUpiQrData','invoicePrefix','invoiceStartNumber','invoiceSeriesYear'];
+  const allowed = ['businessName','businessAddress','businessPhone','businessGstin','businessEmail','businessUpiId','businessUpiQrData','salesBillItems','invoicePrefix','invoiceStartNumber','invoiceSeriesYear'];
   const p = {}; allowed.forEach(k => {
     if (settings[k] === undefined) return;
     if (k === 'businessUpiId') p[k] = String(settings[k] || '').trim().replace(/\s+/g, '');
     else if (k === 'businessUpiQrData') {
       const raw = String(settings[k] || '').trim();
       p[k] = (!raw || (/^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/.test(raw) && raw.length <= 300000)) ? raw : '';
+    } else if (k === 'salesBillItems') {
+      p[k] = sanitizeSalesBillItemsJson_(settings[k]);
     } else p[k] = String(settings[k] || '').trim();
   });
   tenantProperties_().setProperties(p, false);

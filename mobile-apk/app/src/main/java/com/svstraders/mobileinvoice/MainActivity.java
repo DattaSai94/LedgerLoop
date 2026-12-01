@@ -111,6 +111,7 @@ public final class MainActivity extends Activity {
     private AppLockController appLock;
     private ProgressBar progressBar;
     private ValueCallback<Uri[]> fileChooserCallback;
+    private Uri pendingCameraUri;
     private String pendingDownloadUrl;
     private String pendingDownloadName;
     private String pendingDownloadMime;
@@ -304,17 +305,63 @@ public final class MainActivity extends Activity {
                 return true;
             }
 
+            private boolean wantsImageCapture(FileChooserParams params) {
+                if (params == null) return false;
+                if (params.isCaptureEnabled()) return true;
+                String[] types = params.getAcceptTypes();
+                if (types == null) return false;
+                for (String t : types) {
+                    if (t != null && t.toLowerCase(Locale.ROOT).contains("image")) return true;
+                }
+                return false;
+            }
+
+            private Intent createCameraCaptureIntent() {
+                try {
+                    File dir = new File(getCacheDir(), "camera-captures");
+                    if (!dir.exists() && !dir.mkdirs()) return null;
+                    File photo = new File(dir, "cam-" + java.util.UUID.randomUUID() + ".jpg");
+                    Uri uri = FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".fileprovider", photo);
+                    Intent cam = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+                    cam.putExtra(MediaStore.EXTRA_OUTPUT, uri);
+                    cam.setClipData(ClipData.newUri(getContentResolver(), "Captured Photo", uri));
+                    cam.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    if (cam.resolveActivity(getPackageManager()) == null) return null;
+                    pendingCameraUri = uri;
+                    return cam;
+                } catch (Exception ignored) {
+                    pendingCameraUri = null;
+                    return null;
+                }
+            }
+
             @Override
             public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
                                              FileChooserParams params) {
                 if (fileChooserCallback != null) fileChooserCallback.onReceiveValue(null);
                 fileChooserCallback = callback;
+                pendingCameraUri = null;
                 try {
-                    startActivityForResult(params.createIntent(), FILE_CHOOSER_REQUEST);
+                    Intent baseIntent = params.createIntent();
+                    Intent targetIntent = baseIntent;
+                    if (wantsImageCapture(params)) {
+                        Intent camIntent = createCameraCaptureIntent();
+                        if (camIntent != null) {
+                            if (params.isCaptureEnabled()) {
+                                targetIntent = camIntent;
+                            } else {
+                                Intent chooser = Intent.createChooser(baseIntent, "Select or take photo");
+                                chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, new android.os.Parcelable[]{ camIntent });
+                                targetIntent = chooser;
+                            }
+                        }
+                    }
+                    startActivityForResult(targetIntent, FILE_CHOOSER_REQUEST);
                 } catch (Exception noPicker) {
                     fileChooserCallback = null;
+                    pendingCameraUri = null;
                     callback.onReceiveValue(null);
-                    Toast.makeText(MainActivity.this, "No file picker is available.", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(MainActivity.this, "No file picker or camera is available.", Toast.LENGTH_SHORT).show();
                     return false;
                 }
                 return true;
@@ -1723,6 +1770,12 @@ public final class MainActivity extends Activity {
         }
         if (requestCode == FILE_CHOOSER_REQUEST && fileChooserCallback != null) {
             Uri[] results = WebChromeClient.FileChooserParams.parseResult(resultCode, data);
+            if ((results == null || results.length == 0) && resultCode == RESULT_OK && pendingCameraUri != null) {
+                try (android.content.res.AssetFileDescriptor afd = getContentResolver().openAssetFileDescriptor(pendingCameraUri, "r")) {
+                    if (afd != null && afd.getLength() != 0) results = new Uri[]{ pendingCameraUri };
+                } catch (Exception ignored) {}
+            }
+            pendingCameraUri = null;
             fileChooserCallback.onReceiveValue(results);
             fileChooserCallback = null;
         }

@@ -19,3 +19,9 @@ run('setBillPaymentAllocation',{entryId:unallocated.entryId,customer:'Payment Re
 run('setBillPaymentAllocation',{entryId:unallocated.entryId,customer:'Payment Renamed',billId:renamed.billId});assert.equal(run('listBills')[0].remainingAmount,10);assert.throws(()=>run('setBillPaymentAllocation',{entryId:'PAY-RENAME-1',customer:'Payment Renamed',billId:renamed.billId}),/balance/);console.log('PASS assigning/unlinking existing receipts preserves every financial field, balance and retry identity');
 
 assert.throws(()=>run('updateLedgerEntry',{entryId:renamed.billId,customer:'Payment Renamed',kind:'gave',amount:1,date:'2026-10-26'}),/Sales Bills/);console.log('PASS direct bill-debit edit guard protects allocated payments');
+const directLinked=run('saveLedgerEntry',{customer:'Payment Renamed',kind:'got',amount:5,date:'2026-10-26',billId:renamed.billId});
+assert.equal(directLinked.allocatedBillId,renamed.billId);
+assert.equal(run('listBills')[0].remainingAmount,5);
+run('updateLedgerEntry',{entryId:directLinked.entryId,customer:'Payment Renamed',kind:'got',amount:3,date:'2026-10-26'});
+assert.equal(run('listBills')[0].remainingAmount,7);
+console.log('PASS Ledger payment create/update syncs linked Sales Bill balances immediately');
