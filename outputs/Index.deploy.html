@@ -2365,7 +2365,7 @@ main table{border-collapse:separate!important;border-spacing:0!important}main th
  if(menu&&firstGroup){const quick=document.createElement('section');quick.className='app-shell-quick';quick.innerHTML='<h2>Quick create</h2><div class="app-shell-quick-grid"></div>';const grid=quick.querySelector('.app-shell-quick-grid');['goGenerate','goBillOfSupply','goBills'].forEach(id=>{const button=document.getElementById(id);if(button)grid.appendChild(button);});menu.insertBefore(quick,menu.firstChild);const heading=firstGroup.querySelector('h2');if(heading&&firstGroup.querySelector('.classic-tiles')?.children.length)heading.textContent='Sales history';}
  const back=document.querySelector('#appShellBack');
  function homeView(){dialog.close?.();Array.from(main.children).forEach(node=>{if(node!==home)node.hidden=true;});home.hidden=false;const quickGrid=home.querySelector('.app-shell-quick-grid');if(quickGrid)quickGrid.scrollLeft=0;window.scrollTo(0,0);sync();}
- function activeTab(){const visible=id=>{const node=document.getElementById(id);return !!node&&!node.hidden;};if(visible('homePage'))return'home';if(visible('ledgerPage'))return'ledger';if(visible('cashbookPage'))return'cashbook';if(visible('dashboardPage')||visible('billSupplyReportPage')||visible('recycleBinPage'))return'reports';if(visible('accountPage')||visible('settingsPage'))return'account';if(visible('generatePage')||visible('billsPage'))return'create';return'';}
+ function activeTab(){const visible=id=>{const node=document.getElementById(id);return !!node&&!node.hidden;};if(visible('homePage'))return'home';if(visible('ledgerPage'))return'ledger';if(visible('cashbookPage'))return'cashbook';if(visible('dashboardPage')||visible('billSupplyReportPage')||visible('recycleBinPage')||visible('billHistoryPage'))return'reports';if(visible('accountPage')||visible('settingsPage'))return'account';if(visible('generatePage')||visible('billsPage'))return'create';return'';}
  function sync(){const isHome=!home.hidden;back.classList.toggle('is-visible',!isHome);const current=activeTab();nav.querySelectorAll('[data-shell-tab]').forEach(button=>{const selected=button.dataset.shellTab===current;if(selected){if(button.getAttribute('aria-current')!=='page')button.setAttribute('aria-current','page');}else if(button.hasAttribute('aria-current'))button.removeAttribute('aria-current');});const selected=nav.querySelector('[aria-current=page]');if(selected){const x=String(selected.offsetLeft+selected.offsetWidth/2-12)+'px';if(nav.style.getPropertyValue('--ll-nav-x')!==x)nav.style.setProperty('--ll-nav-x',x);if(nav.style.getPropertyValue('--ll-nav-visible')!=='1')nav.style.setProperty('--ll-nav-visible','1');}else if(nav.style.getPropertyValue('--ll-nav-visible')!=='0')nav.style.setProperty('--ll-nav-visible','0');}
  back.addEventListener('click',()=>{if(window.mobileInvoiceBack&&window.mobileInvoiceBack()){sync();return;}homeView();});
  nav.querySelector('[data-shell-tab="home"]').addEventListener('click',homeView);
@@ -2760,7 +2760,7 @@ main{width:min(100%,680px)!important;max-width:680px!important;margin:0 auto!imp
  const recent=document.createElement('section');recent.className='classic-group ll-recent';recent.innerHTML='<header class="ll-section-head"><h2>Recent activity</h2><button type="button" id="llSeeAllActivity">See all →</button></header><p class="ll-edit-hint">Tap a transaction to edit it.</p><div class="ll-recent-list" role="status">Loading recent activity…</div>';
  const quick=home.querySelector('.app-shell-quick-grid');if(quick)quick.insertAdjacentElement('afterend',recent);else{const first=menu.querySelector('.classic-group');if(first)first.insertAdjacentElement('afterend',recent);else menu.appendChild(recent);}
  const recentList=recent.querySelector('.ll-recent-list');
- let recentRows=[];function renderRecent(rows){recentRows=(rows||[]).slice(0,6);if(!recentRows.length){recentList.innerHTML='<p class="ll-empty">No recent transactions yet. Create a Tax Invoice, Sales Bill, Ledger entry or Cashbook entry to get started.</p>';return;}const iconFor=t=>t==='cashbook'?'₹':t==='ledger'?'⇄':t==='bill'?'🧾':'✎';const badgeFor=r=>{if(r.activityType==='cashbook')return r.kind==='in'?'Cash In':'Cash Out';if(r.activityType==='ledger')return r.kind==='gave'?'Gave':'Got';if(r.activityType==='bill')return 'Sales Bill';return r.documentType||'Tax Invoice';};recentList.innerHTML=recentRows.map((r,index)=>{const act=r.activityType||'invoice',kindClass=r.kind==='out'||r.kind==='gave'?'is-out':(r.kind==='in'||r.kind==='got'?'is-in':'is-'+act);const title=r.title||((r.documentType||'Tax Invoice')+' #'+(r.invoiceNumber||''));const sub=r.subtitle||((r.clientName||'Customer')+(r.date?' · '+r.date:''));const meta=r.date&&!sub.includes(r.date)?sub+' · '+r.date:sub;const amtPrefix=r.kind==='in'||r.kind==='got'?'+':(r.kind==='out'||r.kind==='gave'?'-':'');return '<article class="ll-activity-row" data-recent-index="'+index+'" role="button" tabindex="0" aria-label="Open '+safe(title)+'"><span class="ll-activity-icon '+kindClass+'">'+iconFor(act)+'</span><span class="ll-activity-copy"><b>'+safe(title)+'</b><small><span class="ll-activity-badge '+kindClass+'">'+safe(badgeFor(r))+'</span> '+safe(meta)+'</small></span><b class="ll-activity-amount '+kindClass+'">'+amtPrefix+money(r.amount??r.totalValue)+'</b></article>';}).join('');}function editRecent(row){if(!row)return;const act=row.activityType||'invoice';if(act==='cashbook'){window.openCashbookPage?.();return;}if(act==='ledger'){window.openWorkspaceLedger?.(row.customer||'');return;}if(act==='bill'){if(window.openSalesBillById){window.openSalesBillById(row.billId||row.id);}else document.querySelector('#goBills')?.click?.();return;}const form=document.querySelector('#f'),type=document.querySelector('#documentType'),message=document.querySelector('#msg');if(!form)return;const hint=recent.querySelector('.ll-edit-hint');if(hint)hint.textContent='Opening '+(row.documentType||'Tax Invoice')+' '+(row.invoiceNumber||'')+'…';const fill=data=>{const hidden=form.elements.editingInvoiceNumber||(()=>{const input=document.createElement('input');input.type='hidden';input.name='editingInvoiceNumber';input.id='editingInvoiceNumber';form.appendChild(input);return input;})();hidden.value=data.invoiceNumber;['invoiceNumber','invoiceDate','clientName','clientAddress1','cellNo','gstNumber','city','state','transport','quantity','rate'].forEach(name=>{if(form.elements[name])form.elements[name].value=data[name]??'';});if(type){type.value=data.documentType||row.documentType||'Tax Invoice';type.dispatchEvent(new Event('change',{bubbles:true}));}const customerSelect=document.querySelector('#customerSelect');if(customerSelect)customerSelect.value=data.clientName||'';if(typeof window.updateTotals==='function')window.updateTotals();if(typeof window.showPage==='function')window.showPage('generate');else document.querySelector('#goGenerate')?.onclick?.();if(message)message.textContent='Editing '+(data.documentType||row.documentType||'Tax Invoice')+' '+data.invoiceNumber;window.scrollTo({top:0,behavior:'instant'});};if(window.google&&google.script&&google.script.run){const docType=row.documentType||'Tax Invoice';google.script.run.withSuccessHandler(fill).withFailureHandler(error=>{if(message)message.textContent='Could not open this transaction for editing: '+(error&&error.message||'Check your connection.');if(hint)hint.textContent='Could not open the transaction. Check your connection and try again.';}).getInvoice(row.invoiceNumber,'',docType);}else fill(row);}recentList.addEventListener('click',event=>{const item=event.target.closest('[data-recent-index]');if(item)editRecent(recentRows[Number(item.dataset.recentIndex)]);});recentList.addEventListener('keydown',event=>{const item=event.target.closest('[data-recent-index]');if(item&&(event.key==='Enter'||event.key===' ')){event.preventDefault();editRecent(recentRows[Number(item.dataset.recentIndex)]);}});function loadRecent(){if(window.google&&google.script&&google.script.run){google.script.run.withSuccessHandler(renderRecent).withFailureHandler(()=>{google.script.run.withSuccessHandler(rows=>renderRecent((rows||[]).map(r=>({...r,activityType:'invoice',title:(r.documentType||'Tax Invoice')+' #'+(r.invoiceNumber||''),subtitle:r.clientName||'Customer',amount:Number(r.totalValue||0)})))).withFailureHandler(()=>{recentList.textContent='Could not load recent activity. Check your connection and refresh.';}).listInvoices({});}).getHomeActivity(6);return;}try{const items=[],bills=JSON.parse(localStorage.getItem('mobileInvoiceBills')||'[]'),billIds=new Set();bills.forEach(b=>{if(b.billId)billIds.add(String(b.billId));items.push({activityType:'bill',id:b.billId,billId:b.billId,billNumber:b.billNumber,title:'Sales Bill #'+(b.billNumber||''),subtitle:b.party||'Customer',date:b.date||'',ts:0,amount:Number(b.netAmount??b.amount)||0});});JSON.parse(localStorage.getItem('mobileInvoiceDemoInvoices')||'[]').forEach(r=>{const dt=r.documentType||'Tax Invoice';items.push({activityType:'invoice',id:r.invoiceNumber,invoiceNumber:r.invoiceNumber,documentType:dt,clientName:r.clientName,title:dt+' #'+(r.invoiceNumber||''),subtitle:r.clientName||'Customer',date:String(r.date||r.invoiceDate||''),ts:Date.parse(r.savedAt||'')||0,amount:Number(r.totalValue||0),totalValue:Number(r.totalValue||0),...r});});JSON.parse(localStorage.getItem('mobileInvoiceLedgerEntries')||'[]').filter(e=>e.paymentMode!=='Bill'&&!billIds.has(String(e.entryId))).forEach(e=>{items.push({activityType:'ledger',id:e.entryId,kind:e.kind,customer:e.customer,title:(e.kind==='got'?'You got · ':'You gave · ')+(e.customer||'Party'),subtitle:[e.paymentMode||'Cash',e.description||''].filter(Boolean).join(' · ').slice(0,80),date:e.date||'',ts:Number(e.createdAtMs)||0,amount:Number(e.amount||0)});});JSON.parse(localStorage.getItem('llDemoCashbook')||'[]').forEach(c=>{items.push({activityType:'cashbook',id:c.entryId,kind:c.kind==='in'?'in':'out',title:(c.kind==='in'?'Cash In':'Cash Out')+(c.name?' · '+c.name:''),subtitle:[c.category||'General',c.paymentMode||'Cash',c.note||''].filter(Boolean).join(' · ').slice(0,80),date:c.date||'',ts:Number(c.createdAt)||0,amount:Number(c.amount||0)});});items.sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||(b.ts||0)-(a.ts||0));renderRecent(items);}catch(e){recentList.textContent='Could not load recent activity.';}}
+ let recentRows=[];function renderRecent(rows){recentRows=(rows||[]).slice(0,6);if(!recentRows.length){recentList.innerHTML='<p class="ll-empty">No recent transactions yet. Create a Tax Invoice, Sales Bill, Ledger entry or Cashbook entry to get started.</p>';return;}const iconFor=t=>t==='cashbook'?'₹':t==='ledger'?'⇄':t==='bill'?'🧾':'✎';const badgeFor=r=>{if(r.activityType==='cashbook')return r.kind==='in'?'Cash In':'Cash Out';if(r.activityType==='ledger')return r.kind==='gave'?'Gave':'Got';if(r.activityType==='bill')return 'Sales Bill';return r.documentType||'Tax Invoice';};recentList.innerHTML=recentRows.map((r,index)=>{const act=r.activityType||'invoice',kindClass=r.kind==='out'||r.kind==='gave'?'is-out':(r.kind==='in'||r.kind==='got'?'is-in':'is-'+act);const title=r.title||((r.documentType||'Tax Invoice')+' #'+(r.invoiceNumber||''));const sub=r.subtitle||((r.clientName||'Customer')+(r.date?' · '+r.date:''));const meta=r.date&&!sub.includes(r.date)?sub+' · '+r.date:sub;const metaHtml=safe(meta).replace(/(\d{4}-\d{2}-\d{2})/g,'<span class="ll-activity-date">$1</span>');const amtPrefix=r.kind==='in'||r.kind==='got'?'+':(r.kind==='out'||r.kind==='gave'?'-':'');return '<article class="ll-activity-row" data-recent-index="'+index+'" role="button" tabindex="0" aria-label="Open '+safe(title)+'"><span class="ll-activity-icon '+kindClass+'">'+iconFor(act)+'</span><span class="ll-activity-copy"><b>'+safe(title)+'</b><small><span class="ll-activity-badge '+kindClass+'">'+safe(badgeFor(r))+'</span> '+metaHtml+'</small></span><b class="ll-activity-amount '+kindClass+'">'+amtPrefix+money(r.amount??r.totalValue)+'</b></article>';}).join('');}function editRecent(row){if(!row)return;const act=row.activityType||'invoice';if(act==='cashbook'){window.openCashbookPage?.();return;}if(act==='ledger'){window.openWorkspaceLedger?.(row.customer||'');return;}if(act==='bill'){if(window.openSalesBillById){window.openSalesBillById(row.billId||row.id);}else document.querySelector('#goBills')?.click?.();return;}const form=document.querySelector('#f'),type=document.querySelector('#documentType'),message=document.querySelector('#msg');if(!form)return;const hint=recent.querySelector('.ll-edit-hint');if(hint)hint.textContent='Opening '+(row.documentType||'Tax Invoice')+' '+(row.invoiceNumber||'')+'…';const fill=data=>{const hidden=form.elements.editingInvoiceNumber||(()=>{const input=document.createElement('input');input.type='hidden';input.name='editingInvoiceNumber';input.id='editingInvoiceNumber';form.appendChild(input);return input;})();hidden.value=data.invoiceNumber;['invoiceNumber','invoiceDate','clientName','clientAddress1','cellNo','gstNumber','city','state','transport','quantity','rate'].forEach(name=>{if(form.elements[name])form.elements[name].value=data[name]??'';});if(type){type.value=data.documentType||row.documentType||'Tax Invoice';type.dispatchEvent(new Event('change',{bubbles:true}));}const customerSelect=document.querySelector('#customerSelect');if(customerSelect)customerSelect.value=data.clientName||'';if(typeof window.updateTotals==='function')window.updateTotals();if(typeof window.showPage==='function')window.showPage('generate');else document.querySelector('#goGenerate')?.onclick?.();if(message)message.textContent='Editing '+(data.documentType||row.documentType||'Tax Invoice')+' '+data.invoiceNumber;window.scrollTo({top:0,behavior:'instant'});};if(window.google&&google.script&&google.script.run){const docType=row.documentType||'Tax Invoice';google.script.run.withSuccessHandler(fill).withFailureHandler(error=>{if(message)message.textContent='Could not open this transaction for editing: '+(error&&error.message||'Check your connection.');if(hint)hint.textContent='Could not open the transaction. Check your connection and try again.';}).getInvoice(row.invoiceNumber,'',docType);}else fill(row);}recentList.addEventListener('click',event=>{const item=event.target.closest('[data-recent-index]');if(item)editRecent(recentRows[Number(item.dataset.recentIndex)]);});recentList.addEventListener('keydown',event=>{const item=event.target.closest('[data-recent-index]');if(item&&(event.key==='Enter'||event.key===' ')){event.preventDefault();editRecent(recentRows[Number(item.dataset.recentIndex)]);}});function loadRecent(){if(window.google&&google.script&&google.script.run){google.script.run.withSuccessHandler(renderRecent).withFailureHandler(()=>{google.script.run.withSuccessHandler(rows=>renderRecent((rows||[]).map(r=>({...r,activityType:'invoice',title:(r.documentType||'Tax Invoice')+' #'+(r.invoiceNumber||''),subtitle:r.clientName||'Customer',amount:Number(r.totalValue||0)})))).withFailureHandler(()=>{recentList.textContent='Could not load recent activity. Check your connection and refresh.';}).listInvoices({});}).getHomeActivity(6);return;}try{const items=[],bills=JSON.parse(localStorage.getItem('mobileInvoiceBills')||'[]'),billIds=new Set();bills.forEach(b=>{if(b.billId)billIds.add(String(b.billId));items.push({activityType:'bill',id:b.billId,billId:b.billId,billNumber:b.billNumber,title:'Sales Bill #'+(b.billNumber||''),subtitle:b.party||'Customer',date:b.date||'',ts:0,amount:Number(b.netAmount??b.amount)||0});});JSON.parse(localStorage.getItem('mobileInvoiceDemoInvoices')||'[]').forEach(r=>{const dt=r.documentType||'Tax Invoice';items.push({activityType:'invoice',id:r.invoiceNumber,invoiceNumber:r.invoiceNumber,documentType:dt,clientName:r.clientName,title:dt+' #'+(r.invoiceNumber||''),subtitle:r.clientName||'Customer',date:String(r.date||r.invoiceDate||''),ts:Date.parse(r.savedAt||'')||0,amount:Number(r.totalValue||0),totalValue:Number(r.totalValue||0),...r});});JSON.parse(localStorage.getItem('mobileInvoiceLedgerEntries')||'[]').filter(e=>e.paymentMode!=='Bill'&&!billIds.has(String(e.entryId))).forEach(e=>{items.push({activityType:'ledger',id:e.entryId,kind:e.kind,customer:e.customer,title:(e.kind==='got'?'You got · ':'You gave · ')+(e.customer||'Party'),subtitle:[e.paymentMode||'Cash',e.description||''].filter(Boolean).join(' · ').slice(0,80),date:e.date||'',ts:Number(e.createdAtMs)||0,amount:Number(e.amount||0)});});JSON.parse(localStorage.getItem('llDemoCashbook')||'[]').forEach(c=>{items.push({activityType:'cashbook',id:c.entryId,kind:c.kind==='in'?'in':'out',title:(c.kind==='in'?'Cash In':'Cash Out')+(c.name?' · '+c.name:''),subtitle:[c.category||'General',c.paymentMode||'Cash',c.note||''].filter(Boolean).join(' · ').slice(0,80),date:c.date||'',ts:Number(c.createdAt)||0,amount:Number(c.amount||0)});});items.sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||(b.ts||0)-(a.ts||0));renderRecent(items);}catch(e){recentList.textContent='Could not load recent activity.';}}
  loadRecent();window.refreshHomeRecentActivity=loadRecent;window.addEventListener('sales-bill-saved',loadRecent);window.addEventListener('sales-bill-synced',loadRecent);window.addEventListener('phone-records-updated',loadRecent);const allActivity=document.querySelector('#llSeeAllActivity');if(allActivity)allActivity.addEventListener('click',()=>document.querySelector('#goBillHistory')?.click());const homeTab=document.querySelector('[data-shell-tab="home"]');if(homeTab)homeTab.addEventListener('click',loadRecent);const msg=document.querySelector('#msg');if(msg)new MutationObserver(()=>{if(/created|saved in Invoice History/i.test(msg.textContent||''))loadRecent();}).observe(msg,{childList:true,characterData:true,subtree:true});
  // Start the report on the current month, while preserving dates the user has chosen.
  function currentMonth(){const from=document.querySelector('#dashFrom'),to=document.querySelector('#dashTo');if(!from||!to)return;const now=new Date(),today=new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,10);if(!from.value)from.value=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-01';if(!to.value)to.value=today;}
@@ -5562,8 +5562,9 @@ html body #ledgerReportDialog #ledgerReportPhotos{width:18px!important;min-width
 /* Global select arrow alignment & cohesive filter/action controls across screens. */
 @media screen {
   html body :is(main,dialog) label > select:not(#uiControlGuard0):not(#uiControlGuard1){display:inline-block!important;width:100%!important}
-  html body :is(main,dialog) select:not(#uiControlGuard0):not(#uiControlGuard1){appearance:none!important;-webkit-appearance:none!important;min-height:40px!important;height:40px!important;line-height:1.25!important;padding:8px 30px 8px 10px!important;background-repeat:no-repeat!important;background-position:right 10px center!important;background-size:14px 14px!important;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2352677e' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")!important;text-overflow:ellipsis;white-space:nowrap}
-  html[data-ui-theme=dark] body :is(main,dialog) select:not(#uiControlGuard0):not(#uiControlGuard1){background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23d8e2ee' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")!important}
+  html body :is(main,dialog) select:not(#g0):not(#g1):not(#g2):not(#g3):not(#g4){appearance:none!important;-webkit-appearance:none!important;min-height:40px!important;height:40px!important;line-height:1.25!important;padding:8px 30px 8px 10px!important;background-repeat:no-repeat!important;background-position:right 10px center!important;background-size:14px 14px!important;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2352677e' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")!important;text-overflow:ellipsis;white-space:nowrap}
+  html[data-ui-theme=dark] body :is(main,dialog) select:not(#g0):not(#g1):not(#g2):not(#g3):not(#g4){background-color:#101010!important;background-repeat:no-repeat!important;background-position:right 10px center!important;background-size:14px 14px!important;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23d8e2ee' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")!important}
+  html body :is(main,dialog) select::picker-icon{display:none!important}
   html body #billsPage #billForm select{height:36px!important;min-height:36px!important}
   html body :is(#ledgerPage,#cashbookPage,#billHistoryPage,#billsPage,#ledgerEntrySheet,#ledgerCustomerProfile,#appearanceDialog,.ledger-tools-dialog,#ledgerReportDialog,.entry-details-actions,.cb-filter-actions,.statement-control-row,.ledger-icon-toolbar) button[data-ui-icon]::before{content:none!important;display:none!important}
   html body #billHistoryPage #billHistoryRefresh::before,html body #billHistoryPage #billAuditExcel::before,html body #billHistoryPage #billAuditShare::before{content:none!important;display:none!important}
@@ -5608,7 +5609,7 @@ html body #ledgerReportDialog #ledgerReportPhotos{width:18px!important;min-width
   html body .bill-filter-pills button{width:100%!important;min-height:34px!important;margin:0!important;padding:6px 4px!important;border:0!important;border-radius:9px!important;background:transparent!important;color:#4a6076!important;font-size:11px!important;font-weight:650!important;box-shadow:none!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;transition:background-color .16s ease,color .16s ease,box-shadow .16s ease!important}
   html body .bill-filter-pills button.is-active{background:#123d37!important;color:#fff!important;box-shadow:0 3px 10px #123d3726!important}
   html body .bill-kpi-strip,html body #billsPage .sales-table-summary.bill-kpi-strip{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;align-items:stretch!important;gap:8px!important;margin:10px 0 12px!important;padding:0!important;border:0!important;background:transparent!important;box-shadow:none!important}
-  html body .bill-kpi-strip>div,html body #billsPage .sales-table-summary.bill-kpi-strip>div{padding:10px 10px!important;border:1px solid #dfe7ef!important;border-radius:13px!important;background:linear-gradient(160deg,#ffffff,#f7fafd)!important;box-shadow:0 4px 14px #14324e0a!important;min-width:0!important;text-align:left!important;font-size:10px!important;font-weight:650!important;text-transform:uppercase!important;letter-spacing:.05em!important;color:#62758a!important}
+  html body .bill-kpi-strip>div,html body #billsPage .sales-table-summary.bill-kpi-strip>div{display:flex!important;flex-direction:column!important;justify-content:center!important;height:100%!important;box-sizing:border-box!important;padding:10px 10px!important;border:1px solid #dfe7ef!important;border-radius:13px!important;background:linear-gradient(160deg,#ffffff,#f7fafd)!important;box-shadow:0 4px 14px #14324e0a!important;min-width:0!important;text-align:left!important;font-size:10px!important;font-weight:650!important;text-transform:uppercase!important;letter-spacing:.05em!important;color:#62758a!important}
   html body .bill-kpi-strip>div strong,html body #billsPage .sales-table-summary.bill-kpi-strip>div strong{display:block!important;margin-top:4px!important;font-size:13px!important;font-weight:750!important;letter-spacing:-.01em!important;color:#14304a!important;text-transform:none!important;font-variant-numeric:tabular-nums!important;overflow-wrap:anywhere!important}
   html body .bill-kpi-strip>div:nth-child(2) strong,html body #billsPage .sales-table-summary.bill-kpi-strip>div:nth-child(2) strong{color:#087e5e!important}
   html body .bill-kpi-strip>div:nth-child(3) strong,html body #billsPage .sales-table-summary.bill-kpi-strip>div:nth-child(3) strong{color:#b0263e!important}
@@ -5915,6 +5916,117 @@ html body #ledgerReportDialog #ledgerReportPhotos{width:18px!important;min-width
   html[data-ui-theme=dark] #ledgerBillAllocLabel{background:#122923!important;border-color:#2d554a!important;color:#d6efe5!important}
   html[data-ui-theme=dark] #ledgerBillAllocSelect{background:#18362e!important;border-color:#346155!important;color:#eaf4ef!important}
   html[data-ui-theme=dark] .ll-bill-ledger-sync:not(#uiControlGuard0){background:#16332b!important;border-color:#2f594d!important;color:#d6efe5!important}
+  html body #salesStatsDialog:not(#uiControlGuard0):not(#uiControlGuard1):not(#uiControlGuard2):not(#uiControlGuard3){--surface:#ffffff;width:min(96vw,640px)!important;max-width:640px!important;background:#ffffff!important;background-color:#ffffff!important;color:#123d37!important;border:1px solid #d4e3da!important;opacity:1!important;animation:none!important}
+  html[data-ui-theme=dark] body #salesStatsDialog:not(#uiControlGuard0):not(#uiControlGuard1):not(#uiControlGuard2):not(#uiControlGuard3){--surface:#121716;background:#121716!important;background-color:#121716!important;color:#eaf4ef!important;border-color:#28463e!important;opacity:1!important;animation:none!important}
+  html body #salesStatsDialog .ss-presets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:10px}
+  html body #salesStatsDialog .ss-presets button:not(#uiControlGuard0){width:100%!important;min-height:32px!important;margin:0!important;padding:5px 8px!important;border:1px solid #cfe2d7!important;border-radius:999px!important;background:#f4faf7!important;color:#123d37!important;font-size:11.5px!important;font-weight:700!important;box-shadow:none!important}
+  html body #salesStatsDialog .ss-presets button.is-active:not(#uiControlGuard0){background:#1c5a4f!important;border-color:#1c5a4f!important;color:#ffffff!important}
+  html body #salesStatsDialog .ss-presets #salesStatsReset:not(#uiControlGuard0){background:#ffffff!important;border-color:#d4dcd8!important;color:#4f6860!important}
+  html body #salesStatsDialog .ss-filter-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:10px}
+  html body #salesStatsDialog .ss-filter-grid label{min-width:0;margin:0!important;font-size:12px!important;font-weight:700!important;color:#35564d!important}
+  html[data-ui-theme=dark] body #salesStatsDialog .ss-filter-grid label{color:#a8c3b9!important}
+  html body #salesStatsDialog .ss-filter-grid :is(input,select){margin-top:4px!important}
+  html body #salesStatsDialog select::picker-icon{display:none!important}
+  html body #salesStatsDialog .ss-action-row{display:flex;gap:8px;margin-bottom:8px}
+  html body #salesStatsDialog .ss-action-row button:not(#uiControlGuard0){flex:1;margin:0!important;min-height:38px!important;font-size:13px!important;font-weight:700!important;border-radius:10px!important;box-shadow:none!important}
+  html body #salesStatsDialog #salesStatsRefresh:not(#uiControlGuard0):not(#uiControlGuard1){background:#1c5a4f!important;border:1px solid #1c5a4f!important;color:#ffffff!important}
+  html body #salesStatsDialog .ss-share-btn:not(#uiControlGuard0):not(#uiControlGuard1){background:#eaf7f1!important;border:1px solid #b6d6c7!important;color:#123d37!important}
+  html body #salesStatsDialog .ss-hero-card{padding:14px 16px;border-radius:14px;background:linear-gradient(125deg,#123d37,#1c5a4f 70%,#218873)!important;color:#ffffff!important;margin-bottom:10px}
+  html body #salesStatsDialog .ss-hero-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+  html body dialog#salesStatsDialog .ss-hero-top span:not(#uiControlGuard0):not(#uiControlGuard1):not(#uiControlGuard2):not(#uiControlGuard3):not(#uiControlGuard4){display:block;font-size:10px;letter-spacing:.1em;color:#d6efe5!important;font-weight:700}
+  html body dialog#salesStatsDialog .ss-hero-top strong:not(#uiControlGuard0):not(#uiControlGuard1):not(#uiControlGuard2):not(#uiControlGuard3):not(#uiControlGuard4){display:block;font-size:24px;line-height:1.15;margin-top:3px;color:#ffffff!important;font-variant-numeric:tabular-nums}
+  html body dialog#salesStatsDialog .ss-hero-top small:not(#uiControlGuard0):not(#uiControlGuard1):not(#uiControlGuard2):not(#uiControlGuard3):not(#uiControlGuard4),
+  html body dialog#salesStatsDialog .ss-rate-badge small:not(#uiControlGuard0):not(#uiControlGuard1):not(#uiControlGuard2):not(#uiControlGuard3):not(#uiControlGuard4){display:block;font-size:11.5px!important;color:#e3f3ec!important;margin-top:3px!important;opacity:1!important}
+  html body #salesStatsDialog .ss-rate-badge{text-align:center;padding:8px 12px;border-radius:12px;background:#ffffff24!important;border:1px solid #ffffff38!important;flex-shrink:0}
+  html body #salesStatsDialog .ss-rate-badge strong{font-size:19px!important;margin-top:0!important;color:#ffffff!important}
+  html body #salesStatsDialog .ss-progress-wrap{margin-top:11px}
+  html body #salesStatsDialog .ss-progress-bar{height:8px;border-radius:999px;background:#ffffff2b!important;overflow:hidden}
+  html body #salesStatsDialog .ss-progress-bar span{display:block;height:100%;border-radius:999px;background:#6ef0ba!important}
+  html body #salesStatsDialog .ss-progress-meta{display:flex;justify-content:space-between;gap:8px;margin-top:5px;font-size:11px;color:#dff3ea!important;font-weight:600}
+  html body #salesStatsDialog .ss-kpi-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:10px}
+  html body #salesStatsDialog .ss-kpi-grid>div{padding:10px 11px;border-radius:12px;border:1px solid #dce8e1;background:#f8fbf9}
+  html body #salesStatsDialog .ss-kpi-grid span{display:block;font-size:11px;color:#4f6860;font-weight:700}
+  html body #salesStatsDialog .ss-kpi-grid strong{display:block;font-size:17px;color:#123d37;margin-top:2px;font-variant-numeric:tabular-nums}
+  html body #salesStatsDialog .ss-kpi-grid small{display:block;font-size:11px;color:#627b73;margin-top:2px}
+  html body #salesStatsDialog .ss-card{padding:12px 13px;border-radius:12px;border:1px solid #dce8e1;background:#ffffff;margin-bottom:10px}
+  html body #salesStatsDialog .ss-card h3{margin:0 0 9px;font-size:13.5px;color:#123d37;font-weight:800}
+  html body #salesStatsDialog .ss-split-bar{display:flex;height:9px;border-radius:999px;overflow:hidden;background:#eef3f0;margin-bottom:9px}
+  html body #salesStatsDialog .ss-split-bar .is-paid{background:#0f8b64}
+  html body #salesStatsDialog .ss-split-bar .is-partial{background:#d9822b}
+  html body #salesStatsDialog .ss-split-bar .is-unpaid{background:#c93b4f}
+  html body #salesStatsDialog .ss-status-pills{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  html body #salesStatsDialog .ss-status-pills>div{padding:7px 8px;border-radius:9px;border:1px solid #e4e9e6;background:#f8faf9}
+  html body #salesStatsDialog .ss-status-pills span{display:block;font-size:10.5px;font-weight:700;color:inherit!important}
+  html body #salesStatsDialog .ss-status-pills strong{display:block;font-size:13px;margin-top:2px;font-variant-numeric:tabular-nums;color:inherit!important}
+  html body #salesStatsDialog .ss-status-pills .is-paid:not(#uiControlGuard0){color:#0f6f50!important;border-color:#cde9de!important;background:#eef9f4!important}
+  html body #salesStatsDialog .ss-status-pills .is-partial:not(#uiControlGuard0){color:#9a520d!important;border-color:#f4dec2!important;background:#fff8ef!important}
+  html body #salesStatsDialog .ss-status-pills .is-unpaid:not(#uiControlGuard0){color:#a12839!important;border-color:#f4d0d5!important;background:#fff3f5!important}
+  html body #salesStatsDialog .ss-months{display:grid;gap:7px}
+  html body #salesStatsDialog .ss-month-head{display:flex;justify-content:space-between;gap:8px;font-size:11.5px;margin-bottom:3px;color:#1b302e}
+  html body #salesStatsDialog .ss-month-head span{color:#4f6860;font-variant-numeric:tabular-nums}
+  html body #salesStatsDialog .ss-bars{display:grid;gap:3px}
+  html body #salesStatsDialog .ss-bar-sales{height:6px;border-radius:999px;background:#1c5a4f}
+  html body #salesStatsDialog .ss-bar-got{height:5px;border-radius:999px;background:#3eb489}
+  html body #salesStatsDialog .ss-rank-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+  html body #salesStatsDialog .ss-rank-top{display:flex;justify-content:space-between;gap:8px;font-size:12.5px;color:#123d37}
+  html body #salesStatsDialog .ss-rank-bar{height:5px;border-radius:999px;background:#edf3ef;overflow:hidden;margin:4px 0 3px}
+  html body #salesStatsDialog .ss-rank-bar span{display:block;height:100%;border-radius:999px;background:#218873}
+  html body #salesStatsDialog .ss-rank-bar.is-item span{background:#2d7cb8}
+  html body #salesStatsDialog .ss-rank-list small{display:block;font-size:11px;color:#5a6e68}
+  html body #salesStatsDialog .ss-mode-chips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+  html body #salesStatsDialog .ss-mode-chips>div{padding:8px 10px;border-radius:10px;background:#f4faf7;border:1px solid #d5e6dd}
+  html body #salesStatsDialog .ss-mode-chips span{display:block;font-size:11px;color:#4f6860}
+  html body #salesStatsDialog .ss-mode-chips strong{display:block;font-size:13.5px;color:#123d37;margin-top:2px}
+  html body #salesStatsDialog .ss-empty{text-align:center;color:#5a6e68}
+  html body #salesStatsDialog .ss-empty strong{display:block;margin-bottom:4px;color:#123d37}
+  html[data-ui-theme=dark] body dialog#salesStatsDialog .ss-presets button:not(#g0):not(#g1):not(#g2):not(#g3):not(#g4):not(#g5):not(#g6):not(#g7){background:#163029!important;border-color:#2c5247!important;color:#d6efe5!important}
+  html[data-ui-theme=dark] body dialog#salesStatsDialog .ss-presets button.is-active:not(#g0):not(#g1):not(#g2):not(#g3):not(#g4):not(#g5):not(#g6):not(#g7){background:#218873!important;border-color:#218873!important;color:#ffffff!important}
+  html[data-ui-theme=dark] body dialog#salesStatsDialog .ss-presets button#salesStatsReset:not(#g0):not(#g1):not(#g2):not(#g3):not(#g4):not(#g5):not(#g6):not(#g7){background:#13211d!important;border-color:#2c463e!important;color:#a8c3b9!important}
+  html[data-ui-theme=dark] body dialog#salesStatsDialog button#salesStatsRefresh:not(#g0):not(#g1):not(#g2):not(#g3):not(#g4):not(#g5):not(#g6):not(#g7){background:#218873!important;border-color:#218873!important;color:#ffffff!important}
+  html[data-ui-theme=dark] body dialog#salesStatsDialog button.ss-share-btn:not(#g0):not(#g1):not(#g2):not(#g3):not(#g4):not(#g5):not(#g6):not(#g7){background:#18362e!important;border-color:#346155!important;color:#d6efe5!important}
+  html[data-ui-theme=dark] body #salesStatsDialog .ss-kpi-grid>div:not(#uiControlGuard0),
+  html[data-ui-theme=dark] body #salesStatsDialog .ss-card:not(#uiControlGuard0),
+  html[data-ui-theme=dark] body #salesStatsDialog .ss-mode-chips>div:not(#uiControlGuard0){background:#162420!important;border-color:#28463e!important}
+  html[data-ui-theme=dark] body #salesStatsDialog .ss-status-pills .is-paid:not(#uiControlGuard0):not(#uiControlGuard1){background:#123326!important;border-color:#225c45!important;color:#8ff0c2!important}
+  html[data-ui-theme=dark] body #salesStatsDialog .ss-status-pills .is-partial:not(#uiControlGuard0):not(#uiControlGuard1){background:#352512!important;border-color:#63451d!important;color:#ffd08f!important}
+  html[data-ui-theme=dark] body #salesStatsDialog .ss-status-pills .is-unpaid:not(#uiControlGuard0):not(#uiControlGuard1){background:#38171d!important;border-color:#692834!important;color:#ffb4be!important}
+  html[data-ui-theme=dark] body #salesStatsDialog .ss-card h3:not(#uiControlGuard0),
+  html[data-ui-theme=dark] body #salesStatsDialog .ss-kpi-grid strong:not(#uiControlGuard0),
+  html[data-ui-theme=dark] body #salesStatsDialog .ss-rank-top:not(#uiControlGuard0),
+  html[data-ui-theme=dark] body #salesStatsDialog .ss-month-head:not(#uiControlGuard0),
+  html[data-ui-theme=dark] body #salesStatsDialog .ss-mode-chips strong:not(#uiControlGuard0),
+  html[data-ui-theme=dark] body #salesStatsDialog .ss-empty strong:not(#uiControlGuard0){color:#eaf4ef!important}
+  html[data-ui-theme=dark] body #salesStatsDialog .ss-kpi-grid span:not(#uiControlGuard0),
+  html[data-ui-theme=dark] body #salesStatsDialog .ss-kpi-grid small:not(#uiControlGuard0),
+  html[data-ui-theme=dark] body #salesStatsDialog .ss-month-head span:not(#uiControlGuard0),
+  html[data-ui-theme=dark] body #salesStatsDialog .ss-rank-list small:not(#uiControlGuard0),
+  html[data-ui-theme=dark] body #salesStatsDialog .ss-mode-chips span:not(#uiControlGuard0){color:#a8c3b9!important}
+  html[data-ui-theme=dark] body #salesStatsDialog .ss-rank-bar,
+  html[data-ui-theme=dark] body #salesStatsDialog .ss-split-bar{background:#233933!important}
+  /* Final full-app visual polish: Dark Cashbook toggles, Appearance hierarchy, Ledger clearance, Sales History columns & tap rings */
+  html[data-ui-theme=dark] body #cashbookPage .cb-kind-tabs button#cashbookTypeIn:not(.active):not(#g0):not(#g1):not(#g2):not(#g3):not(#g4):not(#g5):not(#g6):not(#g7),
+  html[data-ui-theme=dark] body #cashbookPage .cb-kind-tabs button#cashbookTypeOut:not(.active):not(#g0):not(#g1):not(#g2):not(#g3):not(#g4):not(#g5):not(#g6):not(#g7){background:#1a2220!important;border-color:#34443f!important;color:#b8ccc5!important}
+  html[data-ui-theme=dark] body #cashbookPage .cb-kind-tabs button#cashbookTypeIn.active:not(#g0):not(#g1):not(#g2):not(#g3):not(#g4):not(#g5):not(#g6):not(#g7){background:#11694f!important;border-color:#22a07a!important;color:#ffffff!important}
+  html[data-ui-theme=dark] body #cashbookPage .cb-kind-tabs button#cashbookTypeOut.active:not(#g0):not(#g1):not(#g2):not(#g3):not(#g4):not(#g5):not(#g6):not(#g7){background:#742039!important;border-color:#a83354!important;color:#ffffff!important}
+  html[data-ui-theme=dark] body #cashbookPage button#cashbookSubmit:not(#g0):not(#g1):not(#g2):not(#g3):not(#g4):not(#g5):not(#g6):not(#g7){background:#218873!important;border-color:#218873!important;color:#ffffff!important}
+  html body dialog#appearanceDialog:not(#uiControlGuard0):not(#uiControlGuard1):not(#uiControlGuard2):not(#uiControlGuard3){--surface:#ffffff;background:#ffffff!important;background-color:#ffffff!important;color:#123d37!important;border:1px solid #d4e3da!important;opacity:1!important;animation:none!important}
+  html[data-ui-theme=dark] body dialog#appearanceDialog:not(#uiControlGuard0):not(#uiControlGuard1):not(#uiControlGuard2):not(#uiControlGuard3){--surface:#121716;background:#121716!important;background-color:#121716!important;color:#eaf4ef!important;border-color:#28463e!important;opacity:1!important;animation:none!important}
+  html body #appearanceDialog #applyAppAppearance:not(#uiControlGuard0):not(#uiControlGuard1){width:100%!important;background:#1c5a4f!important;border:1px solid #1c5a4f!important;color:#ffffff!important}
+  html body #appearanceDialog :is(#resetAppAppearance,#cancelAppAppearance):not(#uiControlGuard0):not(#uiControlGuard1){width:100%!important;background:#f4faf7!important;border:1px solid #cfe2d7!important;color:#123d37!important;margin-top:8px!important}
+  html[data-ui-theme=dark] body #appearanceDialog button#applyAppAppearance:not(#g0):not(#g1):not(#g2):not(#g3):not(#g4):not(#g5):not(#g6):not(#g7){width:100%!important;background:#218873!important;border-color:#218873!important;color:#ffffff!important}
+  html[data-ui-theme=dark] body #appearanceDialog :is(button#resetAppAppearance,button#cancelAppAppearance):not(#g0):not(#g1):not(#g2):not(#g3):not(#g4):not(#g5):not(#g6):not(#g7){width:100%!important;background:#182924!important;border-color:#2d4c43!important;color:#d6efe5!important;margin-top:8px!important}
+  html body #ledgerPage:not(.ledger-detail-open){padding-bottom:148px!important}
+  html body #ledgerPage .ledger-bottom-actions{bottom:64px!important}
+  html body #billHistoryPage .sales-bill-history-list th:nth-child(1){width:31%!important}
+  html body #billHistoryPage .sales-bill-history-list th:nth-child(2){width:29%!important}
+  html body #billHistoryPage .sales-bill-history-list th:nth-child(3){width:40%!important}
+  html body #billHistoryPage .sales-bill-history-list td:nth-child(3){padding-left:6px!important;padding-right:6px!important}
+  html body #billHistoryPage .sales-bill-history-number{grid-template-columns:minmax(0,1fr) 32px!important;gap:2px 6px!important}
+  html body #billHistoryPage .sales-bill-history-number .invoice-row-more{width:32px!important;height:32px!important;min-height:32px!important}
+  html body #billHistoryPage .sales-bill-history-number small{font-size:9.5px!important;white-space:nowrap!important}
+  html body #homePage .ll-activity-date{white-space:nowrap!important}
+  html body .app-shell-bottom button:focus:not(:focus-visible){outline:none!important}
+  html body .app-shell-bottom button:focus-visible{outline:2px solid #218873!important;outline-offset:-3px!important}
 }
 </style>
 <script id="phone-offline-workflows">
@@ -6058,6 +6170,216 @@ html body #ledgerReportDialog #ledgerReportPhotos{width:18px!important;min-width
   window.open('https://wa.me/?text='+encodeURIComponent(text),'_blank');
  };
  dlg.querySelector('[data-db-close]').onclick=()=>dlg.close();
+})();
+</script>
+
+<script id="sales-report-statistics">
+(()=>{
+ const reports=document.querySelector('#businessReportsHub .business-report-links');
+ const rpc=(method,...args)=>new Promise((resolve,reject)=>google.script.run.withSuccessHandler(resolve).withFailureHandler(e=>reject(Error(e.message||e)))[method](...args));
+ const money=n=>'₹'+Number(n||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
+ const compact=n=>{const v=Number(n||0),a=Math.abs(v);return (v<0?'-':'')+(a>=1e7?'₹'+(a/1e7).toFixed(2)+'Cr':a>=1e5?'₹'+(a/1e5).toFixed(2)+'L':a>=1e3?'₹'+(a/1e3).toFixed(1)+'K':money(a));};
+ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const todayIst=()=>new Date(Date.now()+19800000).toISOString().slice(0,10);
+
+ const dlg=document.createElement('dialog');
+ dlg.id='salesStatsDialog';
+ dlg.className='ledger-tools-dialog sales-stats-dialog';
+ dlg.setAttribute('aria-labelledby','salesStatsTitle');
+ dlg.innerHTML='<header><h2 id="salesStatsTitle">Sales Report Summary</h2><button type="button" data-stats-close>Close</button></header>'
+  +'<div class="ss-presets" role="group" aria-label="Quick date range">'
+  +'<button type="button" data-ss-preset="today">Today</button>'
+  +'<button type="button" data-ss-preset="month">This Month</button>'
+  +'<button type="button" data-ss-preset="30d">Last 30 Days</button>'
+  +'<button type="button" data-ss-preset="fy">This FY</button>'
+  +'<button type="button" data-ss-preset="all" class="is-active">All Time</button>'
+  +'<button type="button" id="salesStatsReset">Reset</button>'
+  +'</div>'
+  +'<div class="tool-grid ss-filter-grid">'
+  +'<label>From<input id="salesStatsFrom" type="date"></label>'
+  +'<label>To<input id="salesStatsTo" type="date"></label>'
+  +'<label>Source<select id="salesStatsSource"><option value="all">All Sales</option><option value="bills">Sales Bills Only</option><option value="tax">Tax Invoices Only</option><option value="supply">Bill of Supply Only</option></select></label>'
+  +'<label>Payment Status<select id="salesStatsPayStatus"><option value="all">All Status</option><option value="paid">Paid</option><option value="partial">Partial</option><option value="unpaid">Unpaid</option></select></label>'
+  +'<label>Customer<select id="salesStatsCustomer"><option value="">All customers</option></select></label>'
+  +'<label>Item<select id="salesStatsItem"><option value="">All items</option></select></label>'
+  +'</div>'
+  +'<div class="ss-action-row"><button type="button" id="salesStatsRefresh">Apply Filters</button><button type="button" id="salesStatsShare" class="ss-share-btn">Share WhatsApp</button></div>'
+  +'<p id="salesStatsStatus" role="status" aria-live="polite"></p>'
+  +'<div id="salesStatsContent"></div>';
+ document.body.append(dlg);
+
+ const find=id=>dlg.querySelector('#'+id);
+ let currentData=null,generation=0;
+
+ function setPreset(kind){
+  const now=todayIst(),yr=Number(now.slice(0,4)),mo=Number(now.slice(5,7));
+  dlg.querySelectorAll('[data-ss-preset]').forEach(b=>b.classList.toggle('is-active',b.dataset.ssPreset===kind));
+  if(kind==='today'){find('salesStatsFrom').value=now;find('salesStatsTo').value=now;}
+  else if(kind==='month'){find('salesStatsFrom').value=now.slice(0,8)+'01';find('salesStatsTo').value=now;}
+  else if(kind==='30d'){find('salesStatsFrom').value=new Date(Date.now()+19800000-29*86400000).toISOString().slice(0,10);find('salesStatsTo').value=now;}
+  else if(kind==='fy'){const fyStart=mo>=4?yr:yr-1;find('salesStatsFrom').value=fyStart+'-04-01';find('salesStatsTo').value=now;}
+  else{find('salesStatsFrom').value='';find('salesStatsTo').value='';}
+ }
+
+ function localDemoSummary(filters){
+  const bills=JSON.parse(localStorage.getItem('mobileInvoiceBills')||'[]')||[];
+  const inv=JSON.parse(localStorage.getItem('mobileInvoiceDemoInvoices')||'[]')||[];
+  const from=filters.fromDate||'',to=filters.toDate||'',cust=(filters.customer||'').toLowerCase(),itemF=(filters.item||'').toLowerCase(),src=filters.source||'all',payF=filters.status||'all';
+  const match=(d,p)=>(!from||(d&&d>=from))&&(!to||(d&&d<=to))&&(!cust||String(p||'').toLowerCase()===cust);
+  const custMap=new Map(),itemMap=new Map(),monthMap=new Map(),custSet=new Set(),itemSet=new Set();
+  const collectItems=raw=>{raw.forEach(it=>{if(String(it.itemName||'').trim())itemSet.add(String(it.itemName).trim());});return itemF?raw.filter(it=>String(it.itemName||'').trim().toLowerCase()===itemF):raw;};
+  let billsCount=0,billsBilled=0,billsCollected=0,billsPending=0,paidCount=0,paidTotal=0,partialCount=0,partialTotal=0,unpaidCount=0,unpaidTotal=0,taxCount=0,taxTotal=0,taxable=0,gst=0,supCount=0,supTotal=0;
+  bills.forEach(b=>{if(b.party)custSet.add(b.party);const net=Number(b.netAmount??b.amount)||0;const rawItems=(b.items||[{itemName:b.itemName||'Sales Bill Item',itemQuantity:b.itemQuantity||1,itemPcs:b.itemPcs||1,amount:net}]).map(it=>({itemName:it.itemName||'Item',itemQuantity:Number(it.itemQuantity)||0,itemPcs:(Number(it.itemQuantity)||0)*(Number(it.itemPcs)||1),amount:Number(it.amount??net)||0}));const matchedItems=collectItems(rawItems);if(!match(b.date,b.party)||(src!=='all'&&src!=='bills')||(itemF&&!matchedItems.length))return;const paid=Math.min(net,Number(b.paidAmount)||0),due=Math.max(0,net-paid);const st=due<=0.005?'paid':(paid>0.005?'partial':'unpaid');if(payF!=='all'&&st!==payF)return;billsCount++;billsBilled+=net;billsCollected+=paid;billsPending+=due;if(st==='paid'){paidCount++;paidTotal+=net;}else if(st==='partial'){partialCount++;partialTotal+=net;}else{unpaidCount++;unpaidTotal+=net;}const m=(b.date||'Unknown').slice(0,7);const mo=monthMap.get(m)||{month:m,count:0,total:0,bills:0,collected:0};mo.count++;mo.total+=net;mo.bills+=net;mo.collected+=paid;monthMap.set(m,mo);const c=custMap.get(b.party)||{customer:b.party,count:0,total:0,billed:0,paid:0,due:0};c.count++;c.total+=net;c.billed+=net;c.paid+=paid;c.due+=due;custMap.set(b.party,c);matchedItems.forEach(it=>{const cur=itemMap.get(it.itemName)||{itemName:it.itemName,count:0,qty:0,pcs:0,revenue:0};cur.count++;cur.qty+=it.itemQuantity;cur.pcs+=it.itemPcs;cur.revenue+=it.amount;itemMap.set(it.itemName,cur);});});
+  inv.forEach(i=>{if(i.clientName)custSet.add(i.clientName);const t=i.documentType==='Bill of Supply'?'Bill of Supply':'Tax Invoice';const tot=Number(i.totalValue)||0;const rawItems=t==='Bill of Supply'&&Array.isArray(i.items)&&i.items.length?i.items.map(it=>({itemName:it.itemName||'Bill of Supply Item',itemQuantity:Number(it.quantity)||0,itemPcs:0,amount:(Number(it.quantity)||0)*(Number(it.rate)||0)})):[{itemName:i.itemName||(t==='Bill of Supply'?'Bill of Supply Item':'Tax Invoice Item'),itemQuantity:Number(i.quantity)||1,itemPcs:0,amount:tot}];const matchedItems=collectItems(rawItems);if(!match(i.date,i.clientName)||src==='bills'||payF!=='all'||(itemF&&!matchedItems.length))return;if((src==='tax'&&t!=='Tax Invoice')||(src==='supply'&&t!=='Bill of Supply'))return;if(t==='Bill of Supply'){supCount++;supTotal+=tot;}else{taxCount++;taxTotal+=tot;taxable+=Number(i.amount)||0;gst+=Number(i.tax18)||0;}matchedItems.forEach(it=>{const cur=itemMap.get(it.itemName)||{itemName:it.itemName,count:0,qty:0,pcs:0,revenue:0};cur.count++;cur.qty+=it.itemQuantity;cur.pcs+=it.itemPcs;cur.revenue+=it.amount;itemMap.set(it.itemName,cur);});const m=(i.date||'Unknown').slice(0,7);const mo=monthMap.get(m)||{month:m,count:0,total:0,bills:0,collected:0};mo.count++;mo.total+=tot;monthMap.set(m,mo);const c=custMap.get(i.clientName)||{customer:i.clientName,count:0,total:0,billed:0,paid:0,due:0};c.count++;c.total+=tot;custMap.set(i.clientName,c);});
+  const gross=billsBilled+taxTotal+supTotal,docs=billsCount+taxCount+supCount;
+  return {filters,customers:[...custSet].sort(),items:[...itemSet].sort(),summary:{grossSales:gross,averageOrder:docs?gross/docs:0,totalDocuments:docs,billsCount,billsBilled,billsCollected,billsPending,collectionRate:billsBilled>0?Math.min(100,Math.round((billsCollected/billsBilled)*1000)/10):0,transportLess:0,paidCount,paidTotal,partialCount,partialTotal,unpaidCount,unpaidTotal,taxInvoiceCount:taxCount,taxInvoiceTotal:taxTotal,taxableSales:taxable,gstTotal:gst,cgst:gst/2,sgst:gst/2,igst:0,billOfSupplyCount:supCount,billOfSupplyTotal:supTotal},months:[...monthMap.values()].sort((a,b)=>a.month.localeCompare(b.month)),topCustomers:[...custMap.values()].sort((a,b)=>b.total-a.total).slice(0,10).map(c=>({...c,share:gross>0?Math.round((c.total/gross)*1000)/10:0})),topItems:[...itemMap.values()].sort((a,b)=>b.revenue-a.revenue).slice(0,10).map(it=>({...it,share:gross>0?Math.round((it.revenue/gross)*1000)/10:0})),paymentModes:[]};
+ }
+
+ function formatMonth(m){if(!/^\d{4}-\d{2}$/.test(m||''))return m||'—';const [y,mo]=m.split('-');const names=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];return (names[Number(mo)-1]||mo)+' '+y.slice(2);}
+
+ function render(){
+  const host=find('salesStatsContent');
+  if(!currentData){host.replaceChildren();return;}
+  const d=currentData,s=d.summary||{},sel=find('salesStatsCustomer'),prevCust=sel.value,itemSel=find('salesStatsItem'),prevItem=itemSel.value;
+  sel.innerHTML='<option value="">All customers</option>'+(d.customers||[]).map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join('');
+  if((d.customers||[]).includes(prevCust))sel.value=prevCust;
+  itemSel.innerHTML='<option value="">All items</option>'+(d.items||[]).map(it=>'<option value="'+esc(it)+'">'+esc(it)+'</option>').join('');
+  if((d.items||[]).includes(prevItem))itemSel.value=prevItem;
+
+  const billBase=Math.max(1,Number(s.billsBilled)||0);
+  const paidPct=s.billsCount?Math.round(((Number(s.paidTotal)||0)/billBase)*1000)/10:0;
+  const partPct=s.billsCount?Math.round(((Number(s.partialTotal)||0)/billBase)*1000)/10:0;
+  const unpPct=s.billsCount?Math.max(0,Math.round((100-paidPct-partPct)*10)/10):0;
+
+  let html='<section class="ss-hero-card">'
+   +'<div class="ss-hero-top"><div><span>TOTAL SALES REVENUE</span><strong>'+esc(money(s.grossSales))+'</strong><small>'+s.totalDocuments+' document'+(s.totalDocuments===1?'':'s')+' · Avg '+esc(money(s.averageOrder))+'</small></div>'
+   +'<div class="ss-rate-badge"><strong>'+s.collectionRate+'%</strong><small>Collected</small></div></div>'
+   +(s.billsCount?'<div class="ss-progress-wrap"><div class="ss-progress-bar"><span style="width:'+Math.min(100,s.collectionRate)+'%"></span></div><div class="ss-progress-meta"><span>Collected '+esc(money(s.billsCollected))+'</span><span>Pending Due '+esc(money(s.billsPending))+'</span></div></div>':'')
+   +'</section>';
+
+  html+='<section class="ss-kpi-grid">'
+   +'<div><span>Sales Bills ('+s.billsCount+')</span><strong>'+esc(compact(s.billsBilled))+'</strong><small>Due '+esc(compact(s.billsPending))+'</small></div>'
+   +'<div><span>Tax Invoices ('+s.taxInvoiceCount+')</span><strong>'+esc(compact(s.taxInvoiceTotal))+'</strong><small>GST '+esc(compact(s.gstTotal))+'</small></div>'
+   +'<div><span>Bill of Supply ('+s.billOfSupplyCount+')</span><strong>'+esc(compact(s.billOfSupplyTotal))+'</strong><small>0% GST items</small></div>'
+   +'<div><span>Transport Less</span><strong>'+esc(compact(s.transportLess))+'</strong><small>Deducted on bills</small></div>'
+   +'</section>';
+
+  if(s.billsCount>0){
+   html+='<section class="ss-card"><h3>Sales Bill Collection Status</h3>'
+    +'<div class="ss-split-bar"><span class="is-paid" style="width:'+paidPct+'%"></span><span class="is-partial" style="width:'+partPct+'%"></span><span class="is-unpaid" style="width:'+unpPct+'%"></span></div>'
+    +'<div class="ss-status-pills">'
+    +'<div class="is-paid"><span>Paid ('+s.paidCount+')</span><strong>'+esc(compact(s.paidTotal))+'</strong></div>'
+    +'<div class="is-partial"><span>Partial ('+s.partialCount+')</span><strong>'+esc(compact(s.partialTotal))+'</strong></div>'
+    +'<div class="is-unpaid"><span>Unpaid ('+s.unpaidCount+')</span><strong>'+esc(compact(s.unpaidTotal))+'</strong></div>'
+    +'</div></section>';
+  }
+
+  if((d.months||[]).length>0){
+   const maxM=Math.max(1,...d.months.map(m=>Math.max(Number(m.total)||0,Number(m.collected)||0)));
+   html+='<section class="ss-card"><h3>Monthly Sales vs Collected</h3><div class="ss-months">';
+   d.months.forEach(m=>{
+    const wTot=Math.max(3,Math.round(((Number(m.total)||0)/maxM)*100));
+    const wCol=Math.round(((Number(m.collected)||0)/maxM)*100);
+    html+='<div class="ss-month-row"><div class="ss-month-head"><strong>'+esc(formatMonth(m.month))+' ('+m.count+')</strong><span>Sales '+esc(compact(m.total))+(m.collected?' · Got '+esc(compact(m.collected)):'')+'</span></div>'
+     +'<div class="ss-bars"><div class="ss-bar-sales" style="width:'+wTot+'%"></div>'+(wCol>0?'<div class="ss-bar-got" style="width:'+wCol+'%"></div>':'')+'</div></div>';
+   });
+   html+='</div></section>';
+  }
+
+  if((d.topCustomers||[]).length>0){
+   const maxC=Math.max(1,...d.topCustomers.map(c=>Number(c.total)||0));
+   html+='<section class="ss-card"><h3>Top Customers by Sales</h3><ul class="ss-rank-list">';
+   d.topCustomers.forEach((c,idx)=>{
+    const w=Math.max(4,Math.round(((Number(c.total)||0)/maxC)*100));
+    html+='<li><div class="ss-rank-top"><strong>'+(idx+1)+'. '+esc(c.customer)+'</strong><strong>'+esc(money(c.total))+'</strong></div>'
+     +'<div class="ss-rank-bar"><span style="width:'+w+'%"></span></div>'
+     +'<small>'+c.count+' doc'+(c.count===1?'':'s')+' · '+c.share+'% share'+(c.due>0.005?' · Due '+esc(money(c.due)):c.billed>0?' · Paid':'')+'</small></li>';
+   });
+   html+='</ul></section>';
+  }
+
+  if((d.topItems||[]).length>0){
+   const maxI=Math.max(1,...d.topItems.map(it=>Number(it.revenue)||0));
+   html+='<section class="ss-card"><h3>Top Selling Items</h3><ul class="ss-rank-list">';
+   d.topItems.forEach((it,idx)=>{
+    const w=Math.max(4,Math.round(((Number(it.revenue)||0)/maxI)*100));
+    html+='<li><div class="ss-rank-top"><strong>'+(idx+1)+'. '+esc(it.itemName)+'</strong><strong>'+esc(money(it.revenue))+'</strong></div>'
+     +'<div class="ss-rank-bar is-item"><span style="width:'+w+'%"></span></div>'
+     +'<small>Qty '+it.qty+(it.pcs?' · '+it.pcs+' PCS':'')+' · '+it.share+'% of sales</small></li>';
+   });
+   html+='</ul></section>';
+  }
+
+  if((d.paymentModes||[]).length>0){
+   html+='<section class="ss-card"><h3>Collections by Payment Mode</h3><div class="ss-mode-chips">';
+   d.paymentModes.forEach(m=>{html+='<div><span>'+esc(m.mode)+' ('+m.count+')</span><strong>'+esc(money(m.amount))+'</strong></div>';});
+   html+='</div></section>';
+  }
+
+  if(!s.totalDocuments){
+   html+='<section class="ss-card ss-empty"><strong>No sales records in this range</strong><small>Try expanding the date preset or selecting All Sales.</small></section>';
+  }
+
+  host.innerHTML=html;
+  find('salesStatsStatus').textContent=s.totalDocuments+' document'+(s.totalDocuments===1?'':'s')+' analyzed · Total '+money(s.grossSales);
+ }
+
+ async function refresh(){
+  const gen=++generation;
+  const filters={fromDate:find('salesStatsFrom').value,toDate:find('salesStatsTo').value,source:find('salesStatsSource').value,status:find('salesStatsPayStatus').value,customer:find('salesStatsCustomer').value,item:find('salesStatsItem').value};
+  find('salesStatsRefresh').disabled=true;
+  find('salesStatsStatus').textContent='Calculating sales statistics…';
+  try{
+   const res=(window.google&&google.script&&google.script.run)?await rpc('getSalesReportSummary',filters):localDemoSummary(filters);
+   if(gen!==generation)return;
+   currentData=res;render();
+  }catch(e){if(gen===generation)find('salesStatsStatus').textContent=e.message;}
+  finally{if(gen===generation)find('salesStatsRefresh').disabled=false;}
+ }
+
+ function resetFilters(){
+  setPreset('all');find('salesStatsSource').value='all';find('salesStatsPayStatus').value='all';find('salesStatsCustomer').value='';find('salesStatsItem').value='';
+ }
+
+ function openDialog(){
+  resetFilters();
+  if(!dlg.open)dlg.showModal();
+  refresh();
+ }
+ window.openSalesStatsDialog=openDialog;
+
+ dlg.querySelectorAll('[data-ss-preset]').forEach(btn=>btn.onclick=()=>{setPreset(btn.dataset.ssPreset);refresh();});
+ find('salesStatsReset').onclick=()=>{resetFilters();refresh();};
+ find('salesStatsRefresh').onclick=refresh;
+ find('salesStatsSource').onchange=refresh;
+ find('salesStatsPayStatus').onchange=refresh;
+ find('salesStatsCustomer').onchange=refresh;
+ find('salesStatsItem').onchange=refresh;
+ find('salesStatsShare').onclick=()=>{
+  if(!currentData)return;
+  const d=currentData,s=d.summary||{},f=d.filters||{};
+  const range=(f.fromDate||f.toDate)?((f.fromDate||'Start')+' to '+(f.toDate||'Today')):'All Time';
+  const tags=[range];if(f.source&&f.source!=='all')tags.push(f.source);if(f.status&&f.status!=='all')tags.push(f.status);if(f.customer)tags.push(f.customer);if(f.item)tags.push(f.item);
+  const lines=['*Sales Report Summary ('+tags.join(' · ')+')*','Total Sales: '+money(s.grossSales)+' ('+s.totalDocuments+' docs)','Sales Bills: '+money(s.billsBilled)+' ('+s.billsCount+')','Collected: '+money(s.billsCollected)+' ('+s.collectionRate+'%)','Pending Due: '+money(s.billsPending),'Tax Invoices: '+money(s.taxInvoiceTotal)+' (GST '+money(s.gstTotal)+')','Bill of Supply: '+money(s.billOfSupplyTotal),...((d.topCustomers||[]).slice(0,5).map((c,i)=>(i+1)+'. '+c.customer+': '+money(c.total)))];
+  window.open('https://wa.me/?text='+encodeURIComponent(lines.join('\n')),'_blank');
+ };
+ dlg.querySelector('[data-stats-close]').onclick=()=>dlg.close();
+ window.addEventListener('sales-bill-synced',()=>{if(dlg.open)refresh();});
+ window.addEventListener('sales-bill-saved',()=>{if(dlg.open)refresh();});
+
+ if(reports&&!document.querySelector('#salesStatsOpen')){
+  const btn=document.createElement('button');btn.type='button';btn.id='salesStatsOpen';
+  btn.innerHTML='<span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16M7 16v-5M12 16V7M17 16v-8"/></svg></span><span><b>Sales Summary &amp; Statistics</b><small>Revenue trends, collections, top customers &amp; items</small></span><i>›</i>';
+  btn.onclick=openDialog;
+  reports.prepend(btn);
+ }
+ const bhBtn=document.querySelector('#bhLedgerSyncBtn')||document.querySelector('#billHistoryRefresh');
+ if(bhBtn&&!document.querySelector('#bhSalesStatsBtn')){
+  const btn=document.createElement('button');btn.type='button';btn.id='bhSalesStatsBtn';btn.className='ll-bill-ledger-sync';
+  btn.textContent='📊 View Sales Statistics Summary';
+  btn.onclick=openDialog;
+  bhBtn.after(btn);
+ }
 })();
 </script>
 

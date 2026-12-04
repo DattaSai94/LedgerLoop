@@ -357,6 +357,224 @@ function getDayBook(dateStr) {
   });
   return { date: targetDate, totalIn: totalInCents / 100, totalOut: totalOutCents / 100, netFlow: (totalInCents - totalOutCents) / 100, count: rows.length, rows };
 }
+// Read-only summary statistics across Sales Bills, Tax Invoices, Bills of Supply and collected bill payments.
+function getSalesReportSummary(filters) {
+  filters = filters && typeof filters === 'object' ? filters : {};
+  const from = String(filters.fromDate || '').trim();
+  const to = String(filters.toDate || '').trim();
+  const customerFilter = String(filters.customer || '').trim().toLowerCase();
+  const itemFilter = String(filters.item || '').trim().toLowerCase();
+  const sourceFilter = ['all','bills','tax','supply'].includes(String(filters.source || 'all')) ? String(filters.source || 'all') : 'all';
+  const statusFilter = ['all','paid','partial','unpaid'].includes(String(filters.status || 'all')) ? String(filters.status || 'all') : 'all';
+  if ((from && !workspaceDate_(from)) || (to && !workspaceDate_(to)) || (from && to && from > to)) {
+    throw new Error('Choose a valid date range.');
+  }
+  const inDateRange = d => (!from || (d && d >= from)) && (!to || (d && d <= to));
+  const norm = v => String(v || '').trim().toLowerCase();
+  const ss = SpreadsheetApp.openById(tenantSpreadsheetId_());
+  const ledgerSheet = ss.getSheetByName('Ledger');
+  const allocCol = ledgerAllocationCol_(ledgerSheet, false);
+  const ledgerRows = workspaceRows_('Ledger').filter(r => r[0]);
+  const paidByBill = new Map(), modesByBill = new Map();
+  if (allocCol > 0) {
+    ledgerRows.forEach(r => {
+      const billId = String(r[allocCol - 1] || '').trim();
+      const creditCents = workspaceCents_(r[5]);
+      if (!billId || creditCents <= 0) return;
+      paidByBill.set(billId, (paidByBill.get(billId) || 0) + creditCents);
+      const mode = String(r[8] || 'Cash').trim() || 'Cash';
+      if (!modesByBill.has(billId)) modesByBill.set(billId, []);
+      modesByBill.get(billId).push({ mode, amountCents: creditCents });
+    });
+  }
+
+  let billsCount = 0, billsBilledCents = 0, billsCollectedCents = 0, billsPendingCents = 0, transportLessCents = 0;
+  let paidCount = 0, paidTotalCents = 0, partialCount = 0, partialTotalCents = 0, unpaidCount = 0, unpaidTotalCents = 0;
+  let taxInvoiceCount = 0, taxInvoiceTotalCents = 0, taxableSalesCents = 0, cgstCents = 0, sgstCents = 0, igstCents = 0;
+  let billOfSupplyCount = 0, billOfSupplyTotalCents = 0;
+  const customersMap = new Map(), itemsMap = new Map(), monthsMap = new Map(), modesMap = new Map(), customerNames = new Set(), itemNames = new Set();
+
+  const registerItems = rawList => {
+    rawList.forEach(it => { if (String(it.name || '').trim()) itemNames.add(String(it.name).trim()); });
+    return itemFilter ? rawList.filter(it => norm(it.name) === itemFilter) : rawList;
+  };
+  const addMonth = (monthKey, kind, amountCents, collectedCents) => {
+    if (!monthsMap.has(monthKey)) monthsMap.set(monthKey, { month: monthKey, totalCents: 0, billsCents: 0, collectedCents: 0, taxCents: 0, supplyCents: 0, count: 0 });
+    const m = monthsMap.get(monthKey);
+    m.count++;
+    m.totalCents += amountCents;
+    if (kind === 'bill') { m.billsCents += amountCents; m.collectedCents += collectedCents; }
+    else if (kind === 'tax') m.taxCents += amountCents;
+    else m.supplyCents += amountCents;
+  };
+  const addCustomer = (rawName, totalCents, billedCents, paidCents, dueCents) => {
+    const label = String(rawName || 'Walk-in / Unnamed').trim() || 'Walk-in / Unnamed';
+    const key = norm(label);
+    if (!customersMap.has(key)) customersMap.set(key, { customer: label, count: 0, totalCents: 0, billedCents: 0, paidCents: 0, dueCents: 0 });
+    const c = customersMap.get(key);
+    c.count++;
+    c.totalCents += totalCents;
+    c.billedCents += billedCents;
+    c.paidCents += paidCents;
+    c.dueCents += dueCents;
+  };
+  const addItem = (rawName, qty, pcs, revenueCents) => {
+    const label = String(rawName || 'General Item').trim() || 'General Item';
+    const key = norm(label);
+    if (!itemsMap.has(key)) itemsMap.set(key, { itemName: label, count: 0, qty: 0, pcs: 0, revenueCents: 0 });
+    const it = itemsMap.get(key);
+    it.count++;
+    it.qty += Number(qty) || 0;
+    it.pcs += Number(pcs) || 0;
+    it.revenueCents += revenueCents;
+  };
+
+  workspaceRows_('Bills').filter(r => r[0]).forEach(r => {
+    const party = String(r[3] || '').trim();
+    if (party) customerNames.add(party);
+    const netCents = workspaceCents_(r[10] !== '' && r[10] != null ? r[10] : r[4]);
+    let parsed = null;
+    try { parsed = r[12] ? JSON.parse(String(r[12])) : null; } catch (_) {}
+    const billItems = (Array.isArray(parsed) && parsed.length)
+      ? parsed.map(it => {
+          const q = Number(it.itemQuantity ?? it.quantity) || 0, p = Number(it.itemPcs ?? it.pcs) || 1;
+          return { name: String(it.itemName || 'General Item').trim(), qty: q, pcs: q * p, amtCents: workspaceCents_(it.amount != null ? it.amount : q * p * (Number(it.itemPrice ?? it.price) || 0)) };
+        })
+      : ((r[6] || netCents > 0) ? [{ name: String(r[6] || 'Sales Bill Item').trim(), qty: Number(r[7]) || 1, pcs: (Number(r[7]) || 1) * (Number(r[8]) || 1), amtCents: netCents }] : []);
+    const matchedItems = registerItems(billItems);
+
+    const date = workspaceDate_(r[2]);
+    if (!inDateRange(date)) return;
+    if (customerFilter && norm(party) !== customerFilter) return;
+    if (sourceFilter !== 'all' && sourceFilter !== 'bills') return;
+    if (itemFilter && !matchedItems.length) return;
+
+    const billId = String(r[0]);
+    const lessCents = workspaceCents_(r[9] || 0);
+    const rawPaidCents = paidByBill.get(billId) || 0;
+    const appliedPaidCents = Math.min(netCents, rawPaidCents);
+    const dueCents = Math.max(0, netCents - rawPaidCents);
+    const billStatus = dueCents <= 0 ? 'paid' : (rawPaidCents > 0 ? 'partial' : 'unpaid');
+    if (statusFilter !== 'all' && billStatus !== statusFilter) return;
+
+    billsCount++;
+    billsBilledCents += netCents;
+    billsCollectedCents += rawPaidCents;
+    billsPendingCents += dueCents;
+    transportLessCents += lessCents;
+    if (billStatus === 'paid') { paidCount++; paidTotalCents += netCents; }
+    else if (billStatus === 'partial') { partialCount++; partialTotalCents += netCents; }
+    else { unpaidCount++; unpaidTotalCents += netCents; }
+    addMonth((date || 'Unknown').slice(0, 7) || 'Unknown', 'bill', netCents, appliedPaidCents);
+    addCustomer(party, netCents, netCents, appliedPaidCents, dueCents);
+    (modesByBill.get(billId) || []).forEach(p => {
+      if (!modesMap.has(p.mode)) modesMap.set(p.mode, { mode: p.mode, count: 0, amountCents: 0 });
+      const entry = modesMap.get(p.mode);
+      entry.count++;
+      entry.amountCents += p.amountCents;
+    });
+    matchedItems.forEach(it => addItem(it.name, it.qty, it.pcs, it.amtCents));
+  });
+
+  workspaceRows_('InvoiceData').filter(r => r[0] && String(r[19]).toLowerCase() !== 'true').forEach(r => {
+    const client = String(r[2] || '').trim();
+    if (client) customerNames.add(client);
+    const type = String(r[16] || 'Tax Invoice').trim() === 'Bill of Supply' ? 'Bill of Supply' : 'Tax Invoice';
+    const totalCents = workspaceCents_(r[12] || 0);
+    let invItems;
+    if (type === 'Bill of Supply') {
+      let bosItems = null;
+      try { bosItems = r[24] ? JSON.parse(String(r[24])) : null; } catch (_) {}
+      invItems = (Array.isArray(bosItems) && bosItems.length)
+        ? bosItems.map(it => ({ name: String(it.itemName || 'Bill of Supply Item').trim(), qty: Number(it.quantity) || 0, pcs: 0, amtCents: workspaceCents_((Number(it.quantity) || 0) * (Number(it.rate) || 0)) }))
+        : [{ name: String(r[21] || 'Bill of Supply Item').trim(), qty: Number(r[8]) || 1, pcs: 0, amtCents: totalCents }];
+    } else {
+      invItems = [{ name: String(r[21] || 'Tax Invoice Item').trim(), qty: Number(r[8]) || 1, pcs: 0, amtCents: totalCents }];
+    }
+    const matchedItems = registerItems(invItems);
+
+    const date = workspaceDate_(r[1]);
+    if (!inDateRange(date)) return;
+    if (customerFilter && norm(client) !== customerFilter) return;
+    if (sourceFilter === 'bills') return;
+    if (sourceFilter === 'tax' && type !== 'Tax Invoice') return;
+    if (sourceFilter === 'supply' && type !== 'Bill of Supply') return;
+    if (statusFilter !== 'all') return;
+    if (itemFilter && !matchedItems.length) return;
+
+    const taxableCents = workspaceCents_(r[10] || 0);
+    const gstCents = type === 'Tax Invoice' ? workspaceCents_(r[11] || 0) : 0;
+    const isLocal = String(r[5] || '').trim().startsWith('37');
+    if (type === 'Bill of Supply') {
+      billOfSupplyCount++;
+      billOfSupplyTotalCents += totalCents;
+      addMonth((date || 'Unknown').slice(0, 7) || 'Unknown', 'supply', totalCents, 0);
+    } else {
+      taxInvoiceCount++;
+      taxInvoiceTotalCents += totalCents;
+      taxableSalesCents += taxableCents;
+      if (isLocal) { const half = Math.floor(gstCents / 2); cgstCents += half; sgstCents += gstCents - half; }
+      else igstCents += gstCents;
+      addMonth((date || 'Unknown').slice(0, 7) || 'Unknown', 'tax', totalCents, 0);
+    }
+    matchedItems.forEach(it => addItem(it.name, it.qty, it.pcs, it.amtCents));
+    addCustomer(client, totalCents, 0, 0, 0);
+  });
+
+  const grossSalesCents = billsBilledCents + taxInvoiceTotalCents + billOfSupplyTotalCents;
+  const totalDocuments = billsCount + taxInvoiceCount + billOfSupplyCount;
+  const averageOrderCents = totalDocuments ? Math.round(grossSalesCents / totalDocuments) : 0;
+  const collectionRate = billsBilledCents > 0 ? Math.min(100, Math.round((billsCollectedCents / billsBilledCents) * 1000) / 10) : 0;
+
+  return {
+    filters: { fromDate: from, toDate: to, customer: String(filters.customer || ''), source: sourceFilter, status: statusFilter, item: String(filters.item || '') },
+    customers: [...customerNames].sort((a, b) => a.localeCompare(b)),
+    items: [...itemNames].sort((a, b) => a.localeCompare(b)),
+    summary: {
+      grossSales: grossSalesCents / 100,
+      averageOrder: averageOrderCents / 100,
+      totalDocuments,
+      billsCount,
+      billsBilled: billsBilledCents / 100,
+      billsCollected: billsCollectedCents / 100,
+      billsPending: billsPendingCents / 100,
+      collectionRate,
+      transportLess: transportLessCents / 100,
+      paidCount,
+      paidTotal: paidTotalCents / 100,
+      partialCount,
+      partialTotal: partialTotalCents / 100,
+      unpaidCount,
+      unpaidTotal: unpaidTotalCents / 100,
+      taxInvoiceCount,
+      taxInvoiceTotal: taxInvoiceTotalCents / 100,
+      taxableSales: taxableSalesCents / 100,
+      gstTotal: (cgstCents + sgstCents + igstCents) / 100,
+      cgst: cgstCents / 100,
+      sgst: sgstCents / 100,
+      igst: igstCents / 100,
+      billOfSupplyCount,
+      billOfSupplyTotal: billOfSupplyTotalCents / 100
+    },
+    months: [...monthsMap.values()].sort((a, b) => String(a.month).localeCompare(String(b.month))).slice(-12).map(m => ({
+      month: m.month, count: m.count, total: m.totalCents / 100, bills: m.billsCents / 100,
+      collected: m.collectedCents / 100, taxInvoices: m.taxCents / 100, supplyBills: m.supplyCents / 100
+    })),
+    topCustomers: [...customersMap.values()].sort((a, b) => b.totalCents - a.totalCents || b.count - a.count || a.customer.localeCompare(b.customer)).slice(0, 10).map(c => ({
+      customer: c.customer, count: c.count, total: c.totalCents / 100, billed: c.billedCents / 100,
+      paid: c.paidCents / 100, due: c.dueCents / 100,
+      share: grossSalesCents > 0 ? Math.round((c.totalCents / grossSalesCents) * 1000) / 10 : 0
+    })),
+    topItems: [...itemsMap.values()].sort((a, b) => b.revenueCents - a.revenueCents || b.qty - a.qty || a.itemName.localeCompare(b.itemName)).slice(0, 10).map(it => ({
+      itemName: it.itemName, count: it.count, qty: Math.round(it.qty * 100) / 100, pcs: Math.round(it.pcs),
+      revenue: it.revenueCents / 100,
+      share: grossSalesCents > 0 ? Math.round((it.revenueCents / grossSalesCents) * 1000) / 10 : 0
+    })),
+    paymentModes: [...modesMap.values()].sort((a, b) => b.amountCents - a.amountCents).map(m => ({
+      mode: m.mode, count: m.count, amount: m.amountCents / 100
+    }))
+  };
+}
 // Receivable ageing uses the ledger once; bills/invoices are not added again.
 function getCustomerAgeing(options) {
   const asOf=String(options&&options.asOf||Utilities.formatDate(new Date(),Session.getScriptTimeZone(),'yyyy-MM-dd'));
@@ -1322,6 +1540,6 @@ function safeFirestoreCell_(value){return typeof value==='string'&&/^[=+\-@]/.te
 
 saveLedgerPicture_=form=>form._uploadedPictureUrl||'';
 function mergeFirebaseBackup(snapshot,apply){const report=[];for(const definition of RESTORABLE_DATA_SHEETS_){const name=definition.name,rows=snapshot[name];if(!rows?.length){report.push({sheet:name,missing:0,restored:0,enriched:0});continue;}const sourceSheet={getLastRow:()=>rows.length,getLastColumn:()=>Math.max(...rows.map(r=>r.length)),getRange:(row,col,height,width)=>({getValues:()=>Array.from({length:height},(_,r)=>Array.from({length:width},(_,c)=>rows[row+r-1]?.[col+c-1]??''))})};if(!tables[name])tables[name]=[rows[0]];const plan=restoreSheetPlan_(sheet(name),sourceSheet,definition.key);report.push({sheet:name,missing:plan.missing,restored:plan.missing,enriched:plan.enriched,status:'ready'});if(apply){for(const update of plan.updates||[])sheet(name).getRange(update.row,update.column).setValue(update.value);for(const row of plan.rows||[])sheet(name).appendRow(row);}}let restoredSettings=0,cashbookEntriesInBackup=0,missingCashbookEntries=0;for(const [key,value]of snapshot.Settings||[]){const isCb=String(key||'').indexOf('cb:')===0;if(isCb&&value)cashbookEntriesInBackup++;if(!settings[key]&&value){if(isCb)missingCashbookEntries++;if(apply){settings[key]=value;restoredSettings++;dirty.add('Settings');}}}return {sheets:report,restored:report,restoredSettings,cashbookEntriesInBackup,missingCashbookEntries,mode:'merge'};}
-const methods={previewFirebaseBackup:snapshot=>mergeFirebaseBackup(snapshot,false),restoreFirebaseBackup:snapshot=>mergeFirebaseBackup(snapshot,true),saveInvoice,getNextInvoiceNumber,getNextBillOfSupplyNumber,getCustomers,saveCustomer,deleteCustomer,listInvoices,listRecycleBin,restoreInvoice,permanentlyDeleteInvoice,emptyRecycleBin,getDashboard,getWorkspaceSearch,getHomeActivity,getDayBook,getCustomerAgeing,getCustomerReconciliation,getLedger,listLedgerCustomers,getLedgerOverview,getLedgerSnapshot,saveLedgerCustomer,setLedgerCustomerHidden,deleteLedgerCustomer,importLedgerCustomers,saveLedgerEntry,deleteLedgerEntry,updateLedgerEntry,getSettings,saveSettings,getCashbook,saveCashbookEntry,deleteCashbookEntry,deleteInvoice,getLedgerBackup,listBills,saveBill,deleteBill,getBillPayments,saveBillPayment,getUnallocatedBillPayments,setBillPaymentAllocation,syncLedgerBillPayments};
+const methods={previewFirebaseBackup:snapshot=>mergeFirebaseBackup(snapshot,false),restoreFirebaseBackup:snapshot=>mergeFirebaseBackup(snapshot,true),saveInvoice,getNextInvoiceNumber,getNextBillOfSupplyNumber,getCustomers,saveCustomer,deleteCustomer,listInvoices,listRecycleBin,restoreInvoice,permanentlyDeleteInvoice,emptyRecycleBin,getDashboard,getWorkspaceSearch,getHomeActivity,getDayBook,getSalesReportSummary,getCustomerAgeing,getCustomerReconciliation,getLedger,listLedgerCustomers,getLedgerOverview,getLedgerSnapshot,saveLedgerCustomer,setLedgerCustomerHidden,deleteLedgerCustomer,importLedgerCustomers,saveLedgerEntry,deleteLedgerEntry,updateLedgerEntry,getSettings,saveSettings,getCashbook,saveCashbookEntry,deleteCashbookEntry,deleteInvoice,getLedgerBackup,listBills,saveBill,deleteBill,getBillPayments,saveBillPayment,getUnallocatedBillPayments,setBillPaymentAllocation,syncLedgerBillPayments};
 root.LedgerFirestoreEngine={names:Object.keys(methods),run(method,args,state){if(!methods[method])throw Error('Unsupported record operation');tables=structuredClone(state);settings=Object.fromEntries(tables.Settings||[]);dirty=new Set();const form=args?.[0];invoiceArchiveUrl=method==='saveInvoice'&&form?.editingInvoiceNumber?String(tables.InvoiceData?.find((row,index)=>index>0&&String(row[0]).trim()===String(form.editingInvoiceNumber).trim()&&String(row[16]||'Tax Invoice')===String(form.documentType||'Tax Invoice'))?.[15]||''):'';const result=methods[method](...(args||[]));tables.Settings=Object.entries(settings);return {result,changes:[...dirty].map(table=>({table,rows:tables[table]}))};}};
 })(typeof window==='undefined'?globalThis:window);

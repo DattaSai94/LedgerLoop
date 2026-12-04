@@ -135,8 +135,9 @@ html body #ledgerReportDialog #ledgerReportPhotos{width:18px!important;min-width
 /* Global select arrow alignment & cohesive filter/action controls across screens. */
 @media screen {
   html body :is(main,dialog) label > select:not(#uiControlGuard0):not(#uiControlGuard1){display:inline-block!important;width:100%!important}
-  html body :is(main,dialog) select:not(#uiControlGuard0):not(#uiControlGuard1){appearance:none!important;-webkit-appearance:none!important;min-height:40px!important;height:40px!important;line-height:1.25!important;padding:8px 30px 8px 10px!important;background-repeat:no-repeat!important;background-position:right 10px center!important;background-size:14px 14px!important;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2352677e' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")!important;text-overflow:ellipsis;white-space:nowrap}
-  html[data-ui-theme=dark] body :is(main,dialog) select:not(#uiControlGuard0):not(#uiControlGuard1){background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23d8e2ee' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")!important}
+  html body :is(main,dialog) select:not(#g0):not(#g1):not(#g2):not(#g3):not(#g4){appearance:none!important;-webkit-appearance:none!important;min-height:40px!important;height:40px!important;line-height:1.25!important;padding:8px 30px 8px 10px!important;background-repeat:no-repeat!important;background-position:right 10px center!important;background-size:14px 14px!important;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2352677e' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")!important;text-overflow:ellipsis;white-space:nowrap}
+  html[data-ui-theme=dark] body :is(main,dialog) select:not(#g0):not(#g1):not(#g2):not(#g3):not(#g4){background-color:#101010!important;background-repeat:no-repeat!important;background-position:right 10px center!important;background-size:14px 14px!important;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23d8e2ee' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")!important}
+  html body :is(main,dialog) select::picker-icon{display:none!important}
   html body #billsPage #billForm select{height:36px!important;min-height:36px!important}
   html body :is(#ledgerPage,#cashbookPage,#billHistoryPage,#billsPage,#ledgerEntrySheet,#ledgerCustomerProfile,#appearanceDialog,.ledger-tools-dialog,#ledgerReportDialog,.entry-details-actions,.cb-filter-actions,.statement-control-row,.ledger-icon-toolbar) button[data-ui-icon]::before{content:none!important;display:none!important}
   html body #billHistoryPage #billHistoryRefresh::before,html body #billHistoryPage #billAuditExcel::before,html body #billHistoryPage #billAuditShare::before{content:none!important;display:none!important}
@@ -181,7 +182,7 @@ html body #ledgerReportDialog #ledgerReportPhotos{width:18px!important;min-width
   html body .bill-filter-pills button{width:100%!important;min-height:34px!important;margin:0!important;padding:6px 4px!important;border:0!important;border-radius:9px!important;background:transparent!important;color:#4a6076!important;font-size:11px!important;font-weight:650!important;box-shadow:none!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;transition:background-color .16s ease,color .16s ease,box-shadow .16s ease!important}
   html body .bill-filter-pills button.is-active{background:#123d37!important;color:#fff!important;box-shadow:0 3px 10px #123d3726!important}
   html body .bill-kpi-strip,html body #billsPage .sales-table-summary.bill-kpi-strip{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;align-items:stretch!important;gap:8px!important;margin:10px 0 12px!important;padding:0!important;border:0!important;background:transparent!important;box-shadow:none!important}
-  html body .bill-kpi-strip>div,html body #billsPage .sales-table-summary.bill-kpi-strip>div{padding:10px 10px!important;border:1px solid #dfe7ef!important;border-radius:13px!important;background:linear-gradient(160deg,#ffffff,#f7fafd)!important;box-shadow:0 4px 14px #14324e0a!important;min-width:0!important;text-align:left!important;font-size:10px!important;font-weight:650!important;text-transform:uppercase!important;letter-spacing:.05em!important;color:#62758a!important}
+  html body .bill-kpi-strip>div,html body #billsPage .sales-table-summary.bill-kpi-strip>div{display:flex!important;flex-direction:column!important;justify-content:center!important;height:100%!important;box-sizing:border-box!important;padding:10px 10px!important;border:1px solid #dfe7ef!important;border-radius:13px!important;background:linear-gradient(160deg,#ffffff,#f7fafd)!important;box-shadow:0 4px 14px #14324e0a!important;min-width:0!important;text-align:left!important;font-size:10px!important;font-weight:650!important;text-transform:uppercase!important;letter-spacing:.05em!important;color:#62758a!important}
   html body .bill-kpi-strip>div strong,html body #billsPage .sales-table-summary.bill-kpi-strip>div strong{display:block!important;margin-top:4px!important;font-size:13px!important;font-weight:750!important;letter-spacing:-.01em!important;color:#14304a!important;text-transform:none!important;font-variant-numeric:tabular-nums!important;overflow-wrap:anywhere!important}
   html body .bill-kpi-strip>div:nth-child(2) strong,html body #billsPage .sales-table-summary.bill-kpi-strip>div:nth-child(2) strong{color:#087e5e!important}
   html body .bill-kpi-strip>div:nth-child(3) strong,html body #billsPage .sales-table-summary.bill-kpi-strip>div:nth-child(3) strong{color:#b0263e!important}
@@ -488,4 +489,115 @@ html body #ledgerReportDialog #ledgerReportPhotos{width:18px!important;min-width
   html[data-ui-theme=dark] #ledgerBillAllocLabel{background:#122923!important;border-color:#2d554a!important;color:#d6efe5!important}
   html[data-ui-theme=dark] #ledgerBillAllocSelect{background:#18362e!important;border-color:#346155!important;color:#eaf4ef!important}
   html[data-ui-theme=dark] .ll-bill-ledger-sync:not(#uiControlGuard0){background:#16332b!important;border-color:#2f594d!important;color:#d6efe5!important}
+  html body #salesStatsDialog:not(#uiControlGuard0):not(#uiControlGuard1):not(#uiControlGuard2):not(#uiControlGuard3){--surface:#ffffff;width:min(96vw,640px)!important;max-width:640px!important;background:#ffffff!important;background-color:#ffffff!important;color:#123d37!important;border:1px solid #d4e3da!important;opacity:1!important;animation:none!important}
+  html[data-ui-theme=dark] body #salesStatsDialog:not(#uiControlGuard0):not(#uiControlGuard1):not(#uiControlGuard2):not(#uiControlGuard3){--surface:#121716;background:#121716!important;background-color:#121716!important;color:#eaf4ef!important;border-color:#28463e!important;opacity:1!important;animation:none!important}
+  html body #salesStatsDialog .ss-presets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:10px}
+  html body #salesStatsDialog .ss-presets button:not(#uiControlGuard0){width:100%!important;min-height:32px!important;margin:0!important;padding:5px 8px!important;border:1px solid #cfe2d7!important;border-radius:999px!important;background:#f4faf7!important;color:#123d37!important;font-size:11.5px!important;font-weight:700!important;box-shadow:none!important}
+  html body #salesStatsDialog .ss-presets button.is-active:not(#uiControlGuard0){background:#1c5a4f!important;border-color:#1c5a4f!important;color:#ffffff!important}
+  html body #salesStatsDialog .ss-presets #salesStatsReset:not(#uiControlGuard0){background:#ffffff!important;border-color:#d4dcd8!important;color:#4f6860!important}
+  html body #salesStatsDialog .ss-filter-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:10px}
+  html body #salesStatsDialog .ss-filter-grid label{min-width:0;margin:0!important;font-size:12px!important;font-weight:700!important;color:#35564d!important}
+  html[data-ui-theme=dark] body #salesStatsDialog .ss-filter-grid label{color:#a8c3b9!important}
+  html body #salesStatsDialog .ss-filter-grid :is(input,select){margin-top:4px!important}
+  html body #salesStatsDialog select::picker-icon{display:none!important}
+  html body #salesStatsDialog .ss-action-row{display:flex;gap:8px;margin-bottom:8px}
+  html body #salesStatsDialog .ss-action-row button:not(#uiControlGuard0){flex:1;margin:0!important;min-height:38px!important;font-size:13px!important;font-weight:700!important;border-radius:10px!important;box-shadow:none!important}
+  html body #salesStatsDialog #salesStatsRefresh:not(#uiControlGuard0):not(#uiControlGuard1){background:#1c5a4f!important;border:1px solid #1c5a4f!important;color:#ffffff!important}
+  html body #salesStatsDialog .ss-share-btn:not(#uiControlGuard0):not(#uiControlGuard1){background:#eaf7f1!important;border:1px solid #b6d6c7!important;color:#123d37!important}
+  html body #salesStatsDialog .ss-hero-card{padding:14px 16px;border-radius:14px;background:linear-gradient(125deg,#123d37,#1c5a4f 70%,#218873)!important;color:#ffffff!important;margin-bottom:10px}
+  html body #salesStatsDialog .ss-hero-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+  html body dialog#salesStatsDialog .ss-hero-top span:not(#uiControlGuard0):not(#uiControlGuard1):not(#uiControlGuard2):not(#uiControlGuard3):not(#uiControlGuard4){display:block;font-size:10px;letter-spacing:.1em;color:#d6efe5!important;font-weight:700}
+  html body dialog#salesStatsDialog .ss-hero-top strong:not(#uiControlGuard0):not(#uiControlGuard1):not(#uiControlGuard2):not(#uiControlGuard3):not(#uiControlGuard4){display:block;font-size:24px;line-height:1.15;margin-top:3px;color:#ffffff!important;font-variant-numeric:tabular-nums}
+  html body dialog#salesStatsDialog .ss-hero-top small:not(#uiControlGuard0):not(#uiControlGuard1):not(#uiControlGuard2):not(#uiControlGuard3):not(#uiControlGuard4),
+  html body dialog#salesStatsDialog .ss-rate-badge small:not(#uiControlGuard0):not(#uiControlGuard1):not(#uiControlGuard2):not(#uiControlGuard3):not(#uiControlGuard4){display:block;font-size:11.5px!important;color:#e3f3ec!important;margin-top:3px!important;opacity:1!important}
+  html body #salesStatsDialog .ss-rate-badge{text-align:center;padding:8px 12px;border-radius:12px;background:#ffffff24!important;border:1px solid #ffffff38!important;flex-shrink:0}
+  html body #salesStatsDialog .ss-rate-badge strong{font-size:19px!important;margin-top:0!important;color:#ffffff!important}
+  html body #salesStatsDialog .ss-progress-wrap{margin-top:11px}
+  html body #salesStatsDialog .ss-progress-bar{height:8px;border-radius:999px;background:#ffffff2b!important;overflow:hidden}
+  html body #salesStatsDialog .ss-progress-bar span{display:block;height:100%;border-radius:999px;background:#6ef0ba!important}
+  html body #salesStatsDialog .ss-progress-meta{display:flex;justify-content:space-between;gap:8px;margin-top:5px;font-size:11px;color:#dff3ea!important;font-weight:600}
+  html body #salesStatsDialog .ss-kpi-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:10px}
+  html body #salesStatsDialog .ss-kpi-grid>div{padding:10px 11px;border-radius:12px;border:1px solid #dce8e1;background:#f8fbf9}
+  html body #salesStatsDialog .ss-kpi-grid span{display:block;font-size:11px;color:#4f6860;font-weight:700}
+  html body #salesStatsDialog .ss-kpi-grid strong{display:block;font-size:17px;color:#123d37;margin-top:2px;font-variant-numeric:tabular-nums}
+  html body #salesStatsDialog .ss-kpi-grid small{display:block;font-size:11px;color:#627b73;margin-top:2px}
+  html body #salesStatsDialog .ss-card{padding:12px 13px;border-radius:12px;border:1px solid #dce8e1;background:#ffffff;margin-bottom:10px}
+  html body #salesStatsDialog .ss-card h3{margin:0 0 9px;font-size:13.5px;color:#123d37;font-weight:800}
+  html body #salesStatsDialog .ss-split-bar{display:flex;height:9px;border-radius:999px;overflow:hidden;background:#eef3f0;margin-bottom:9px}
+  html body #salesStatsDialog .ss-split-bar .is-paid{background:#0f8b64}
+  html body #salesStatsDialog .ss-split-bar .is-partial{background:#d9822b}
+  html body #salesStatsDialog .ss-split-bar .is-unpaid{background:#c93b4f}
+  html body #salesStatsDialog .ss-status-pills{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  html body #salesStatsDialog .ss-status-pills>div{padding:7px 8px;border-radius:9px;border:1px solid #e4e9e6;background:#f8faf9}
+  html body #salesStatsDialog .ss-status-pills span{display:block;font-size:10.5px;font-weight:700;color:inherit!important}
+  html body #salesStatsDialog .ss-status-pills strong{display:block;font-size:13px;margin-top:2px;font-variant-numeric:tabular-nums;color:inherit!important}
+  html body #salesStatsDialog .ss-status-pills .is-paid:not(#uiControlGuard0){color:#0f6f50!important;border-color:#cde9de!important;background:#eef9f4!important}
+  html body #salesStatsDialog .ss-status-pills .is-partial:not(#uiControlGuard0){color:#9a520d!important;border-color:#f4dec2!important;background:#fff8ef!important}
+  html body #salesStatsDialog .ss-status-pills .is-unpaid:not(#uiControlGuard0){color:#a12839!important;border-color:#f4d0d5!important;background:#fff3f5!important}
+  html body #salesStatsDialog .ss-months{display:grid;gap:7px}
+  html body #salesStatsDialog .ss-month-head{display:flex;justify-content:space-between;gap:8px;font-size:11.5px;margin-bottom:3px;color:#1b302e}
+  html body #salesStatsDialog .ss-month-head span{color:#4f6860;font-variant-numeric:tabular-nums}
+  html body #salesStatsDialog .ss-bars{display:grid;gap:3px}
+  html body #salesStatsDialog .ss-bar-sales{height:6px;border-radius:999px;background:#1c5a4f}
+  html body #salesStatsDialog .ss-bar-got{height:5px;border-radius:999px;background:#3eb489}
+  html body #salesStatsDialog .ss-rank-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+  html body #salesStatsDialog .ss-rank-top{display:flex;justify-content:space-between;gap:8px;font-size:12.5px;color:#123d37}
+  html body #salesStatsDialog .ss-rank-bar{height:5px;border-radius:999px;background:#edf3ef;overflow:hidden;margin:4px 0 3px}
+  html body #salesStatsDialog .ss-rank-bar span{display:block;height:100%;border-radius:999px;background:#218873}
+  html body #salesStatsDialog .ss-rank-bar.is-item span{background:#2d7cb8}
+  html body #salesStatsDialog .ss-rank-list small{display:block;font-size:11px;color:#5a6e68}
+  html body #salesStatsDialog .ss-mode-chips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+  html body #salesStatsDialog .ss-mode-chips>div{padding:8px 10px;border-radius:10px;background:#f4faf7;border:1px solid #d5e6dd}
+  html body #salesStatsDialog .ss-mode-chips span{display:block;font-size:11px;color:#4f6860}
+  html body #salesStatsDialog .ss-mode-chips strong{display:block;font-size:13.5px;color:#123d37;margin-top:2px}
+  html body #salesStatsDialog .ss-empty{text-align:center;color:#5a6e68}
+  html body #salesStatsDialog .ss-empty strong{display:block;margin-bottom:4px;color:#123d37}
+  html[data-ui-theme=dark] body dialog#salesStatsDialog .ss-presets button:not(#g0):not(#g1):not(#g2):not(#g3):not(#g4):not(#g5):not(#g6):not(#g7){background:#163029!important;border-color:#2c5247!important;color:#d6efe5!important}
+  html[data-ui-theme=dark] body dialog#salesStatsDialog .ss-presets button.is-active:not(#g0):not(#g1):not(#g2):not(#g3):not(#g4):not(#g5):not(#g6):not(#g7){background:#218873!important;border-color:#218873!important;color:#ffffff!important}
+  html[data-ui-theme=dark] body dialog#salesStatsDialog .ss-presets button#salesStatsReset:not(#g0):not(#g1):not(#g2):not(#g3):not(#g4):not(#g5):not(#g6):not(#g7){background:#13211d!important;border-color:#2c463e!important;color:#a8c3b9!important}
+  html[data-ui-theme=dark] body dialog#salesStatsDialog button#salesStatsRefresh:not(#g0):not(#g1):not(#g2):not(#g3):not(#g4):not(#g5):not(#g6):not(#g7){background:#218873!important;border-color:#218873!important;color:#ffffff!important}
+  html[data-ui-theme=dark] body dialog#salesStatsDialog button.ss-share-btn:not(#g0):not(#g1):not(#g2):not(#g3):not(#g4):not(#g5):not(#g6):not(#g7){background:#18362e!important;border-color:#346155!important;color:#d6efe5!important}
+  html[data-ui-theme=dark] body #salesStatsDialog .ss-kpi-grid>div:not(#uiControlGuard0),
+  html[data-ui-theme=dark] body #salesStatsDialog .ss-card:not(#uiControlGuard0),
+  html[data-ui-theme=dark] body #salesStatsDialog .ss-mode-chips>div:not(#uiControlGuard0){background:#162420!important;border-color:#28463e!important}
+  html[data-ui-theme=dark] body #salesStatsDialog .ss-status-pills .is-paid:not(#uiControlGuard0):not(#uiControlGuard1){background:#123326!important;border-color:#225c45!important;color:#8ff0c2!important}
+  html[data-ui-theme=dark] body #salesStatsDialog .ss-status-pills .is-partial:not(#uiControlGuard0):not(#uiControlGuard1){background:#352512!important;border-color:#63451d!important;color:#ffd08f!important}
+  html[data-ui-theme=dark] body #salesStatsDialog .ss-status-pills .is-unpaid:not(#uiControlGuard0):not(#uiControlGuard1){background:#38171d!important;border-color:#692834!important;color:#ffb4be!important}
+  html[data-ui-theme=dark] body #salesStatsDialog .ss-card h3:not(#uiControlGuard0),
+  html[data-ui-theme=dark] body #salesStatsDialog .ss-kpi-grid strong:not(#uiControlGuard0),
+  html[data-ui-theme=dark] body #salesStatsDialog .ss-rank-top:not(#uiControlGuard0),
+  html[data-ui-theme=dark] body #salesStatsDialog .ss-month-head:not(#uiControlGuard0),
+  html[data-ui-theme=dark] body #salesStatsDialog .ss-mode-chips strong:not(#uiControlGuard0),
+  html[data-ui-theme=dark] body #salesStatsDialog .ss-empty strong:not(#uiControlGuard0){color:#eaf4ef!important}
+  html[data-ui-theme=dark] body #salesStatsDialog .ss-kpi-grid span:not(#uiControlGuard0),
+  html[data-ui-theme=dark] body #salesStatsDialog .ss-kpi-grid small:not(#uiControlGuard0),
+  html[data-ui-theme=dark] body #salesStatsDialog .ss-month-head span:not(#uiControlGuard0),
+  html[data-ui-theme=dark] body #salesStatsDialog .ss-rank-list small:not(#uiControlGuard0),
+  html[data-ui-theme=dark] body #salesStatsDialog .ss-mode-chips span:not(#uiControlGuard0){color:#a8c3b9!important}
+  html[data-ui-theme=dark] body #salesStatsDialog .ss-rank-bar,
+  html[data-ui-theme=dark] body #salesStatsDialog .ss-split-bar{background:#233933!important}
+  /* Final full-app visual polish: Dark Cashbook toggles, Appearance hierarchy, Ledger clearance, Sales History columns & tap rings */
+  html[data-ui-theme=dark] body #cashbookPage .cb-kind-tabs button#cashbookTypeIn:not(.active):not(#g0):not(#g1):not(#g2):not(#g3):not(#g4):not(#g5):not(#g6):not(#g7),
+  html[data-ui-theme=dark] body #cashbookPage .cb-kind-tabs button#cashbookTypeOut:not(.active):not(#g0):not(#g1):not(#g2):not(#g3):not(#g4):not(#g5):not(#g6):not(#g7){background:#1a2220!important;border-color:#34443f!important;color:#b8ccc5!important}
+  html[data-ui-theme=dark] body #cashbookPage .cb-kind-tabs button#cashbookTypeIn.active:not(#g0):not(#g1):not(#g2):not(#g3):not(#g4):not(#g5):not(#g6):not(#g7){background:#11694f!important;border-color:#22a07a!important;color:#ffffff!important}
+  html[data-ui-theme=dark] body #cashbookPage .cb-kind-tabs button#cashbookTypeOut.active:not(#g0):not(#g1):not(#g2):not(#g3):not(#g4):not(#g5):not(#g6):not(#g7){background:#742039!important;border-color:#a83354!important;color:#ffffff!important}
+  html[data-ui-theme=dark] body #cashbookPage button#cashbookSubmit:not(#g0):not(#g1):not(#g2):not(#g3):not(#g4):not(#g5):not(#g6):not(#g7){background:#218873!important;border-color:#218873!important;color:#ffffff!important}
+  html body dialog#appearanceDialog:not(#uiControlGuard0):not(#uiControlGuard1):not(#uiControlGuard2):not(#uiControlGuard3){--surface:#ffffff;background:#ffffff!important;background-color:#ffffff!important;color:#123d37!important;border:1px solid #d4e3da!important;opacity:1!important;animation:none!important}
+  html[data-ui-theme=dark] body dialog#appearanceDialog:not(#uiControlGuard0):not(#uiControlGuard1):not(#uiControlGuard2):not(#uiControlGuard3){--surface:#121716;background:#121716!important;background-color:#121716!important;color:#eaf4ef!important;border-color:#28463e!important;opacity:1!important;animation:none!important}
+  html body #appearanceDialog #applyAppAppearance:not(#uiControlGuard0):not(#uiControlGuard1){width:100%!important;background:#1c5a4f!important;border:1px solid #1c5a4f!important;color:#ffffff!important}
+  html body #appearanceDialog :is(#resetAppAppearance,#cancelAppAppearance):not(#uiControlGuard0):not(#uiControlGuard1){width:100%!important;background:#f4faf7!important;border:1px solid #cfe2d7!important;color:#123d37!important;margin-top:8px!important}
+  html[data-ui-theme=dark] body #appearanceDialog button#applyAppAppearance:not(#g0):not(#g1):not(#g2):not(#g3):not(#g4):not(#g5):not(#g6):not(#g7){width:100%!important;background:#218873!important;border-color:#218873!important;color:#ffffff!important}
+  html[data-ui-theme=dark] body #appearanceDialog :is(button#resetAppAppearance,button#cancelAppAppearance):not(#g0):not(#g1):not(#g2):not(#g3):not(#g4):not(#g5):not(#g6):not(#g7){width:100%!important;background:#182924!important;border-color:#2d4c43!important;color:#d6efe5!important;margin-top:8px!important}
+  html body #ledgerPage:not(.ledger-detail-open){padding-bottom:148px!important}
+  html body #ledgerPage .ledger-bottom-actions{bottom:64px!important}
+  html body #billHistoryPage .sales-bill-history-list th:nth-child(1){width:31%!important}
+  html body #billHistoryPage .sales-bill-history-list th:nth-child(2){width:29%!important}
+  html body #billHistoryPage .sales-bill-history-list th:nth-child(3){width:40%!important}
+  html body #billHistoryPage .sales-bill-history-list td:nth-child(3){padding-left:6px!important;padding-right:6px!important}
+  html body #billHistoryPage .sales-bill-history-number{grid-template-columns:minmax(0,1fr) 32px!important;gap:2px 6px!important}
+  html body #billHistoryPage .sales-bill-history-number .invoice-row-more{width:32px!important;height:32px!important;min-height:32px!important}
+  html body #billHistoryPage .sales-bill-history-number small{font-size:9.5px!important;white-space:nowrap!important}
+  html body #homePage .ll-activity-date{white-space:nowrap!important}
+  html body .app-shell-bottom button:focus:not(:focus-visible){outline:none!important}
+  html body .app-shell-bottom button:focus-visible{outline:2px solid #218873!important;outline-offset:-3px!important}
 }
