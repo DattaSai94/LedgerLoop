@@ -58,6 +58,7 @@ test('Sales Bill deletion removes only its own bill and linked ledger entry and 
   vm.createContext(context);vm.runInContext(source,context);
   // This legacy fixture has no allocated payment rows; payment guards have full-engine coverage in test-bill-payments.cjs.
   context.billPaymentRows_=()=>[];
+  context.isLedgerStandalone_=()=>false;
   context.listLedgerCustomers=()=>[];context.ensureBillsSheet_=()=>sheet(billRows);context.ensureLedgerSheet=()=>sheet(ledgerRows);
   assert.equal(context.deleteBill('BILL-test').deleted,true);
   assert.deepEqual(billRows,[['BILL-other']]);assert.deepEqual(ledgerRows,[['ENTRY-payment']]);
@@ -495,6 +496,7 @@ test('saving a Sales Bill automatically writes the matching You gave ledger entr
   vm.runInContext(source, context, { filename: 'mobile-api/Code.gs' });
   // This legacy fixture has no allocated payment rows; payment guards have full-engine coverage in test-bill-payments.cjs.
   context.billPaymentRows_=()=>[];
+  context.isLedgerStandalone_=()=>false;
   context.Session={getScriptTimeZone:()=>'Asia/Kolkata'};context.Utilities={...(context.Utilities||{}),formatDate:date=>date.toISOString().slice(0,10)};context.ensureBillsSheet_ = () => bills;
   context.getCustomers = () => [{ name: 'Test Party', cellNo: '9000000000', address: '', gstNumber: '', city: '', state: '' }];
   context.listLedgerCustomers = () => [{ name: 'Test Party' }];
@@ -544,6 +546,7 @@ test('editing a Sales Bill updates the same bill, ledger entry and attached JPG'
   vm.runInContext(source, context, { filename: 'mobile-api/Code.gs' });
   // This legacy fixture has no allocated payment rows; payment guards have full-engine coverage in test-bill-payments.cjs.
   context.billPaymentRows_=()=>[];
+  context.isLedgerStandalone_=()=>false;
   context.Session={getScriptTimeZone:()=>'Asia/Kolkata'};context.Utilities={...(context.Utilities||{}),formatDate:date=>date.toISOString().slice(0,10)};context.ensureBillsSheet_ = () => bills;
   context.getCustomers = () => [{ name: 'Test Party', cellNo: '9000000000', address: '', gstNumber: '', city: '', state: '' }];
   context.listLedgerCustomers = () => [{ name: 'Test Party' }];

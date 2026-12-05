@@ -463,6 +463,16 @@ public final class MainActivity extends Activity {
         if(operation.equals("phoneBackupRead")){selectedPhoneBackup=PhoneBackup.validate(uid,request.getJSONObject("backup"));selectedPhoneBackupUid=uid;selectedPhoneBackupGeneration=accountGeneration;selectedPhoneBackupKey=java.util.UUID.randomUUID().toString();return new JSONObject().put("tables",selectedPhoneBackup.getJSONObject("tables")).put("createdAt",selectedPhoneBackup.getLong("createdAt")).put("pictureCount",selectedPhoneBackup.getJSONArray("pictures").length()).put("key",selectedPhoneBackupKey);}
         if(operation.equals("phoneBackupMedia")){if(selectedPhoneBackup==null||!uid.equals(selectedPhoneBackupUid)||selectedPhoneBackupGeneration!=accountGeneration||!request.getString("key").equals(selectedPhoneBackupKey))throw new IllegalStateException("Choose this account's phone backup again.");phoneRecords.restoreBackupPictures(uid,selectedPhoneBackup);selectedPhoneBackup=null;return new JSONObject().put("restored",true);}
         if(operation.equals("syncNow")){androidx.work.ListenableWorker.Result syncResult=LocalSyncWorker.synchronize(getApplicationContext(),uid,true,()->isDestroyed()||Thread.currentThread().isInterrupted());if(syncResult instanceof androidx.work.ListenableWorker.Result.Retry||phoneRecords.status(uid).optInt("pendingCount")>0){try{LocalSyncWorker.schedule(getApplicationContext(),uid,false);}catch(Exception|LinkageError ignored){}}return phoneRecords.status(uid);}
+        if(operation.equals("syncLedgerOnly")){
+            if(phoneRecords.journal(uid)==null){
+                JSONObject bootstrap=new JSONObject().put("tables",new JSONArray(LocalRecordJournal.TABLES)).put("expectedUid",uid).put("cacheOnly",true);JSONObject read;
+                try{read=new FirebaseRecordStore(firebaseAuth).execute("read",bootstrap.toString());}catch(Exception unavailable){bootstrap.remove("cacheOnly");read=new FirebaseRecordStore(firebaseAuth).execute("read",bootstrap.toString());}
+                if(firebaseAuth.getCurrentUser()==null||!uid.equals(firebaseAuth.getCurrentUser().getUid()))throw new IllegalStateException("Account changed; phone data was kept.");phoneRecords.initialize(uid,read);
+            }
+            androidx.work.ListenableWorker.Result syncResult=LocalSyncWorker.synchronizeLedgerOnly(getApplicationContext(),uid,()->isDestroyed()||Thread.currentThread().isInterrupted());
+            boolean busy=syncResult instanceof androidx.work.ListenableWorker.Result.Retry;JSONObject status=phoneRecords.status(uid);
+            return status.put("syncedLedgerOnly",!busy&&status.optString("error").isEmpty()).put("busy",busy);
+        }
         if(operation.equals("stagePicture"))return new JSONObject().put("url",phoneRecords.stagePicture(uid,request));
         if(operation.equals("localPictureGet")){JSONObject value=phoneRecords.picture(uid,request.getString("url"));return value==null?new JSONObject():new JSONObject().put("data",value.getJSONObject("form").getString("pictureData"));}
         if(operation.equals("localPicturePut")){phoneRecords.rememberPicture(uid,request.getString("url"),request.getString("data"));return new JSONObject().put("saved",true);}
@@ -475,7 +485,7 @@ public final class MainActivity extends Activity {
             if(firebaseAuth.getCurrentUser()==null||!uid.equals(firebaseAuth.getCurrentUser().getUid()))throw new IllegalStateException("Account changed; phone data was kept.");phoneRecords.initialize(uid,read);
         }
         if(operation.equals("commit")){request.put("actorEmail",user.getEmail()==null?"":user.getEmail());JSONObject result=phoneRecords.commit(uid,request);try{schedulePhoneSync(uid,true);}catch(Exception delayed){result.put("error","Saved on phone. Background sync will resume when the app can schedule it.");}return result;}
-        JSONObject result=phoneRecords.read(uid,request);if(request.optBoolean("server")||result.optInt("pendingCount")>0||System.currentTimeMillis()-result.optLong("lastSync")>30000)schedulePhoneSync(uid,false);return result;
+        JSONObject result=phoneRecords.read(uid,request);if(!request.optBoolean("ledgerOnly")&&(request.optBoolean("server")||result.optInt("pendingCount")>0||System.currentTimeMillis()-result.optLong("lastSync")>30000))schedulePhoneSync(uid,false);return result;
     }
     private void schedulePhoneSync(String uid,boolean appended){
         if(networkExecutor==null||networkExecutor.isShutdown())return;

@@ -1,4 +1,15 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');const c={structuredClone,console,crypto:require('node:crypto').webcrypto};vm.createContext(c);vm.runInContext(fs.readFileSync('mobile-apk/app/src/main/assets/firestore-engine.js','utf8'),c);const fixture=JSON.parse(fs.readFileSync('mobile-apk/scripts/fixtures/records.json','utf8'));let state=Object.fromEntries(Object.entries(fixture).map(([k,v])=>[k,k==='Settings'?[['businessName','Synthetic']]:[v[0]]]));const run=(m,...args)=>{const out=c.LedgerFirestoreEngine.run(m,args,state);for(const change of out.changes)state[change.table]=structuredClone(change.rows);return out.result;};
+run('saveCustomer',{clientName:'Standalone Party'});
+const standaloneBill=run('saveBill',{billNumber:'SA-1',party:'Standalone Party',date:'2026-10-26',items:[{itemName:'Slates',itemQuantity:1,itemPcs:1,itemPrice:250}]});
+assert.equal(standaloneBill.standalone,true,'Default saveBill keeps Ledger standalone without requiring pictureData');
+assert.equal(standaloneBill.ledgerEntryId,'');
+assert.equal(state.Ledger.length,1,'Standalone Sales Bill does not add Ledger rows');
+assert.equal(state['Ledger Parties'].length,1,'Standalone Sales Bill does not add Ledger Parties');
+assert.equal(run('syncLedgerBillPayments',{settledOnly:false}).standalone,true);
+assert.equal(run('deleteBill',standaloneBill.billId).standalone,true);
+console.log('PASS default standalone Sales Bill mode keeps Ledger decoupled');
+
+run('saveSettings',{ledgerStandalone:'false'});
 run('saveCustomer',{clientName:'Payment Test'});run('saveLedgerCustomer',{name:'Payment Test',partyType:'Customer'});run('saveLedgerCustomer',{name:'Other',partyType:'Customer'});
 const form={billNumber:'PARTIAL-1',party:'Payment Test',date:'2026-10-26',items:[{itemName:'Test goods',itemQuantity:1,itemPcs:1,itemPrice:100}],pictureData:'prepared',_uploadedPictureUrl:'https://drive.google.com/file/d/synthetic/view'};const saved=run('saveBill',form),billId=saved.billId;
 const unallocated=run('saveLedgerEntry',{customer:'Payment Test',kind:'got',amount:10,date:'2026-10-26'});assert.equal(run('listBills')[0].paidAmount,0,'Old receipts are not allocated automatically');

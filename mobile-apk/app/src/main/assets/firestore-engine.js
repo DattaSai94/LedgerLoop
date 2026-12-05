@@ -732,11 +732,14 @@ function saveLedgerCustomer(form) {
   const photoData = form.photoData === undefined ? (previous[9] || '') : String(form.photoData || '');
   if (photoData && (!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(photoData) || photoData.length > 45000)) throw new Error('Contact photo is invalid or too large. Please select the contact again.');
   const record = [name, String(form.mobile || '').trim(), String(form.notes || '').trim(), new Date(), form.partyType === 'Supplier' ? 'Supplier' : 'Customer', form.address === undefined ? previous[5] || '' : String(form.address), form.gstNumber === undefined ? previous[6] || '' : String(form.gstNumber), form.city === undefined ? previous[7] || '' : String(form.city), form.state === undefined ? previous[8] || '' : String(form.state), photoData, form.hidden === undefined ? String(previous[10] || '').toLowerCase() === 'true' : !!form.hidden];
+  const standalone = isLedgerStandalone_();
   if (index >= 0) {
     sheet.getRange(index + 2, 1, 1, 11).setValues([record]);
     if (originalName.toLowerCase() !== name.toLowerCase()) {
-      const bills=ensureBillsSheet_();
-      if(bills.getLastRow()>1){const names=bills.getRange(2,4,bills.getLastRow()-1,1),values=names.getValues();values.forEach(r=>{if(String(r[0]).trim().toLowerCase()===originalName.toLowerCase())r[0]=name;});names.setValues(values);}
+      if (!standalone) {
+        const bills=ensureBillsSheet_();
+        if(bills.getLastRow()>1){const names=bills.getRange(2,4,bills.getLastRow()-1,1),values=names.getValues();values.forEach(r=>{if(String(r[0]).trim().toLowerCase()===originalName.toLowerCase())r[0]=name;});names.setValues(values);}
+      }
       const ledger = ensureLedgerSheet();
       if (ledger.getLastRow() > 1) {
         const partyCells = ledger.getRange(2, 3, ledger.getLastRow() - 1, 1);
@@ -746,7 +749,7 @@ function saveLedgerCustomer(form) {
       }
     }
   } else sheet.appendRow(record);
-  if (record[4] === 'Customer') syncLedgerCustomerToInvoiceCustomer_(originalName, record);
+  if (!standalone && record[4] === 'Customer') syncLedgerCustomerToInvoiceCustomer_(originalName, record);
   return { name, updated: index >= 0 };
 }
 
@@ -938,13 +941,18 @@ function sanitizeSalesBillItemsJson_(raw) {
   }
 }
 
+function isLedgerStandalone_() {
+  const p = tenantProperties_().getProperties();
+  return String(p.ledgerStandalone === undefined ? 'true' : p.ledgerStandalone).trim().toLowerCase() !== 'false';
+}
+
 function getSettings() {
   const p = tenantProperties_().getProperties();
-  return { businessName:p.businessName || (mobileTenant_ && !mobileTenant_.legacy ? 'Your business' : 'SVS SLATES & ENAMEL TRADERS'), businessAddress:p.businessAddress || '', businessPhone:p.businessPhone || '', businessGstin:p.businessGstin || '', businessEmail:p.businessEmail || '', businessUpiId:p.businessUpiId || '', businessUpiQrData:p.businessUpiQrData || '', salesBillItems:sanitizeSalesBillItemsJson_(p.salesBillItems || '[]'), invoicePrefix:p.invoicePrefix || 'INV', invoiceStartNumber:p.invoiceStartNumber || '1', invoiceSeriesYear:p.invoiceSeriesYear || '' };
+  return { businessName:p.businessName || (mobileTenant_ && !mobileTenant_.legacy ? 'Your business' : 'SVS SLATES & ENAMEL TRADERS'), businessAddress:p.businessAddress || '', businessPhone:p.businessPhone || '', businessGstin:p.businessGstin || '', businessEmail:p.businessEmail || '', businessUpiId:p.businessUpiId || '', businessUpiQrData:p.businessUpiQrData || '', salesBillItems:sanitizeSalesBillItemsJson_(p.salesBillItems || '[]'), invoicePrefix:p.invoicePrefix || 'INV', invoiceStartNumber:p.invoiceStartNumber || '1', invoiceSeriesYear:p.invoiceSeriesYear || '', ledgerStandalone:isLedgerStandalone_() ? 'true' : 'false' };
 }
 
 function saveSettings(settings) {
-  const allowed = ['businessName','businessAddress','businessPhone','businessGstin','businessEmail','businessUpiId','businessUpiQrData','salesBillItems','invoicePrefix','invoiceStartNumber','invoiceSeriesYear'];
+  const allowed = ['businessName','businessAddress','businessPhone','businessGstin','businessEmail','businessUpiId','businessUpiQrData','salesBillItems','invoicePrefix','invoiceStartNumber','invoiceSeriesYear','ledgerStandalone'];
   const p = {}; allowed.forEach(k => {
     if (settings[k] === undefined) return;
     if (k === 'businessUpiId') p[k] = String(settings[k] || '').trim().replace(/\s+/g, '');
@@ -953,6 +961,8 @@ function saveSettings(settings) {
       p[k] = (!raw || (/^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/.test(raw) && raw.length <= 300000)) ? raw : '';
     } else if (k === 'salesBillItems') {
       p[k] = sanitizeSalesBillItemsJson_(settings[k]);
+    } else if (k === 'ledgerStandalone') {
+      p[k] = String(settings[k]).trim().toLowerCase() === 'false' ? 'false' : 'true';
     } else p[k] = String(settings[k] || '').trim();
   });
   tenantProperties_().setProperties(p, false);
@@ -1074,10 +1084,11 @@ function saveCashbookEntry(form, filters) {
   }
   const pictureUrl = f.removePhoto ? '' : (f.pictureData ? saveLedgerPicture_(f) : (prevPictureUrl || String(f.pictureUrl || '')));
   const record = { entryId, date, kind, amount, name, invoiceNo, category, note, paymentMode, pictureUrl, ledgerEntryId: prevLedgerId, createdAt, updatedAt: Date.now() };
-  const syncRes = syncCashbookEntryToSupplierLedger_(record, prevLedgerId);
+  const standalone = isLedgerStandalone_();
+  const syncRes = standalone ? { ledgerEntryId: prevLedgerId || '', syncedSupplier: false } : syncCashbookEntryToSupplierLedger_(record, prevLedgerId);
   record.ledgerEntryId = syncRes.ledgerEntryId;
   props.setProperties({ ['cb:' + entryId]: JSON.stringify(record) }, false);
-  return { entryId, updated: !!prevRaw, entry: record, syncedSupplier: syncRes.syncedSupplier, cashbook: getCashbook(filters || {}) };
+  return { entryId, updated: !!prevRaw, entry: record, syncedSupplier: syncRes.syncedSupplier, standalone, cashbook: getCashbook(filters || {}) };
 }
 
 function deleteCashbookEntry(entryId, filters) {
@@ -1089,7 +1100,7 @@ function deleteCashbookEntry(entryId, filters) {
   if (prevRaw) {
     try {
       const prev = JSON.parse(prevRaw);
-      if (prev && prev.ledgerEntryId) {
+      if (!isLedgerStandalone_() && prev && prev.ledgerEntryId) {
         const sheet = ensureLedgerSheet();
         if (sheet.getLastRow() >= 2) {
           const ids = sheet.getRange(2, 1, sheet.getLastRow() - 1, 1).getDisplayValues().flat();
@@ -1280,12 +1291,18 @@ function deleteBill(billId) {
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
-    const bills = ensureBillsSheet_(), ledger = ensureLedgerSheet();
+    const bills = ensureBillsSheet_(), standalone = isLedgerStandalone_();
+    const billRows = bills.getLastRow() < 2 ? [] : bills.getRange(2,1,bills.getLastRow()-1,14).getValues();
+    const billIndex = billRows.findIndex(row => String(row[0]) === id);
+    if (standalone) {
+      if (billIndex >= 0) bills.deleteRow(billIndex + 2);
+      return { deleted: true, billId: id, ledgerEntryId: '', alreadyDeleted: billIndex < 0, standalone: true, bills: billRowsToObjects_(billRows.filter(row => String(row[0]) !== id)), ledgerSync: null };
+    }
+    const ledger = ensureLedgerSheet();
     if(billPaidAmount_(id,'')>0)throw new Error('This bill has allocated payments. Remove its payment allocations before deleting the bill.');
     const ledgerRows = ledger.getLastRow() < 2 ? [] : ledger.getRange(2,1,ledger.getLastRow()-1,10).getValues();
     const ledgerParties = listLedgerCustomers();
-    const billRows = bills.getLastRow() < 2 ? [] : bills.getRange(2,1,bills.getLastRow()-1,14).getValues();
-    const billIndex = billRows.findIndex(row => String(row[0]) === id), ledgerIndex = ledgerRows.findIndex(row => String(row[0]) === id);
+    const ledgerIndex = ledgerRows.findIndex(row => String(row[0]) === id);
     // Remove only the ledger transaction owned by this bill; other party entries remain.
     if (ledgerIndex >= 0) ledger.deleteRow(ledgerIndex + 2);
     if (billIndex >= 0) bills.deleteRow(billIndex + 2);
@@ -1402,6 +1419,7 @@ function saveBillPayment(form) {
 function syncLedgerBillPayments(options) {
   const lock=LockService.getScriptLock();lock.waitLock(30000);
   try {
+    if(isLedgerStandalone_())return {linkedCount:0,skippedCount:0,standalone:true,bills:listBills(),ledgerSync:null};
     const opts=options&&typeof options==='object'?options:{};
     const targetCustomer=String(opts.customer||'').trim().toLowerCase();
     const settledOnly=!!opts.settledOnly;
@@ -1495,18 +1513,23 @@ function saveBill(form) {
     const paid=billPaidAmount_(id,'');if(paid>0&&(Math.round(data.netAmount*100)<Math.round(paid*100)||billIndex<0||String(billRows[billIndex][3]).trim().toLowerCase()!==data.party.trim().toLowerCase()))throw new Error('Allocated payments prevent changing this customer or reducing the bill below its paid amount.');
     if(billRows.some((row,index)=>index!==billIndex&&String(row[1]||'').trim().toLowerCase()===data.billNumber.toLowerCase()))throw new Error('That Sales Bill number is already used. Choose a unique number.');
     const customer=getCustomers().find(c=>c.name.toLowerCase()===data.party.toLowerCase());if(!customer)throw new Error('Select a saved customer.');
+    const date=new Date(form.date+'T00:00:00+05:30'),oldBill=billIndex>=0?billRows[billIndex]:null,createdAt=oldBill&&oldBill[5]?oldBill[5]:new Date(),first=data.items[0];
+    if(isLedgerStandalone_()){
+      const billRecord=[id,data.billNumber,date,data.party,data.amount,createdAt,first.itemName,first.itemQuantity,first.itemPcs,data.transportLess,data.netAmount,first.itemPrice,JSON.stringify(data.items),''];
+      if(billIndex>=0)bills.getRange(billIndex+2,1,1,14).setValues([billRecord]);else bills.appendRow(billRecord);
+      if(billIndex>=0)billRows[billIndex]=billRecord;else billRows.push(billRecord);
+      return {billId:id,ledgerEntryId:'',standalone:true,updated:billIndex>=0,bills:billRowsToObjects_(billRows),ledgerSync:null};
+    }
     const ledgerParties=listLedgerCustomers(), linkedParty=ledgerParties.find(p=>p.name.trim().toLowerCase()===data.party.trim().toLowerCase());
     if(!linkedParty){
       const party={name:data.party,mobile:customer.cellNo,address:customer.address,gstNumber:customer.gstNumber,city:customer.city,state:customer.state,partyType:'Customer',hidden:false};
       saveLedgerCustomer(party);ledgerParties.push(party);
     } else if(linkedParty.hidden){setLedgerCustomerHidden(linkedParty.name,false);linkedParty.hidden=false;}
     if(!form.pictureData)throw new Error('Bill picture could not be generated.');
-    const pictureUrl=saveLedgerPicture_(form),ledger=ensureLedgerSheet(),first=data.items[0];
+    const pictureUrl=saveLedgerPicture_(form),ledger=ensureLedgerSheet();
     const details='Bill '+data.billNumber+' · '+data.items.map(item=>item.itemName+' (Qty '+item.itemQuantity+', PCS '+item.itemPcs+', Price '+item.itemPrice+')').join('; ')+' · Transport less: '+data.transportLess;
     const ledgerRows=ledger.getLastRow()<2?[]:ledger.getRange(2,1,ledger.getLastRow()-1,10).getValues();
     const ledgerIndex=ledgerRows.findIndex(row=>String(row[0])===id),oldLedger=ledgerIndex>=0?ledgerRows[ledgerIndex]:null;
-    const oldBill=billIndex>=0?billRows[billIndex]:null;
-    const date=new Date(form.date+'T00:00:00+05:30'),createdAt=oldBill&&oldBill[5]?oldBill[5]:new Date();
     const ledgerEntry=[id,date,data.party,details,data.netAmount,0,data.billNumber,oldLedger&&oldLedger[7]?oldLedger[7]:new Date(),'Bill',pictureUrl];
     const billRecord=[id,data.billNumber,date,data.party,data.amount,createdAt,first.itemName,first.itemQuantity,first.itemPcs,data.transportLess,data.netAmount,first.itemPrice,JSON.stringify(data.items),id];
     try {

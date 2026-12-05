@@ -7,6 +7,7 @@ import java.util.*;
 /** Row-level outbox. A cloud conflict never overwrites either version. */
 final class LocalRecordJournal {
     static final List<String> TABLES=List.of("InvoiceData","Customers","Ledger","Ledger Parties","Bills","Settings");
+    static final List<String> LEDGER_TABLES=List.of("Ledger","Ledger Parties");
     static JSONObject copy(JSONObject value)throws Exception{return new JSONObject(value.toString());}
     static JSONArray rows(JSONObject tables,String table)throws Exception{return new JSONArray(tables.optJSONArray(table)==null?"[]":tables.getJSONArray(table).toString());}
     static String canonical(Object value)throws Exception{
@@ -63,6 +64,38 @@ final class LocalRecordJournal {
     }
     static JSONObject applyAll(JSONObject tables,JSONArray patches)throws Exception{
         JSONObject next=copy(tables);for(int i=0;i<patches.length();i++){JSONObject p=patches.getJSONObject(i);next.put(p.getString("table"),apply(rows(next,p.getString("table")),p));}return next;
+    }
+    static boolean isLedgerOnlyOp(JSONObject op)throws Exception{
+        if(op==null)return false;JSONArray patches=op.optJSONArray("patches");if(patches==null||patches.length()==0)return false;
+        for(int i=0;i<patches.length();i++)if(!LEDGER_TABLES.contains(patches.getJSONObject(i).optString("table")))return false;
+        return true;
+    }
+    static JSONObject mergeLedgerOnly(JSONObject journal,JSONObject freshLedgerRead,String acknowledged)throws Exception{
+        JSONObject next=copy(journal),cloud=next.getJSONObject("cloud"),cloudRevisions=next.getJSONObject("cloudRevisions");
+        JSONArray incoming=freshLedgerRead.getJSONArray("tables");Set<String> seen=new HashSet<>();
+        for(int i=0;i<incoming.length();i++){
+            JSONObject t=incoming.getJSONObject(i);String name=t.getString("table");
+            if(!LEDGER_TABLES.contains(name)||!seen.add(name)||t.getLong("revision")<0)throw new IllegalStateException("Invalid Ledger snapshot. Existing phone records were kept.");
+            cloud.put(name,t.getJSONArray("rows"));cloudRevisions.put(name,t.getLong("revision"));
+        }
+        for(String table:LEDGER_TABLES)if(!seen.contains(table))throw new IllegalStateException("Ledger download is incomplete. Existing phone records were kept.");
+        JSONArray pending=next.getJSONArray("pending");
+        if(acknowledged!=null){
+            int match=-1;for(int i=0;i<pending.length();i++)if(acknowledged.equals(pending.getJSONObject(i).getString("id"))){match=i;break;}
+            if(match<0)throw new IllegalStateException("Local sync queue changed; phone data was kept.");
+            JSONArray history=next.optJSONArray("history");
+            if(history!=null)for(int i=0;i<history.length();i++)if(acknowledged.equals(history.getJSONObject(i).optString("id")))history.getJSONObject(i).put("pending",false);
+            pending.remove(match);
+        }
+        JSONObject local=copy(cloud);
+        try{
+            for(int i=0;i<pending.length();i++)local=applyAll(local,pending.getJSONObject(i).getJSONArray("patches"));
+            validateTransition(cloud,local);next.put("error","");next.put("lastLedgerSync",System.currentTimeMillis());
+        }catch(Exception conflict){next.put("error",conflict.getMessage());local=next.getJSONObject("local");}
+        for(String table:TABLES)if(!canonical(next.getJSONObject("local").opt(table)).equals(canonical(local.opt(table))))next.getJSONObject("localRevisions").put(table,next.getJSONObject("localRevisions").optLong(table)+1);
+        next.put("cloud",cloud).put("cloudRevisions",cloudRevisions).put("local",local).put("pending",pending);
+        if(pending.length()==0&&next.optString("error").isEmpty()){long now=System.currentTimeMillis();next.put("lastSync",now).put("lastSuccessfulSync",now);}
+        return next;
     }
     static JSONObject initial(JSONObject read)throws Exception{
         JSONObject tables=new JSONObject(),cloud=new JSONObject(),local=new JSONObject();for(int i=0;i<read.getJSONArray("tables").length();i++){JSONObject t=read.getJSONArray("tables").getJSONObject(i);String name=t.getString("table");if(!TABLES.contains(name)||tables.has(name)||t.getLong("revision")<0)throw new IllegalStateException("Invalid account snapshot. Existing phone records were kept.");tables.put(name,t.getJSONArray("rows"));cloud.put(name,t.getLong("revision"));local.put(name,t.getLong("revision"));}

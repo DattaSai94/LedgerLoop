@@ -14,13 +14,14 @@
  function networkAvailable(){return window.navigator?.onLine!==false&&(typeof AndroidBridge.isNetworkAvailable!=='function'||AndroidBridge.isNetworkAvailable());}
  function remote(method,args){if(localFirst&&!networkAvailable())return Promise.reject(Error('Internet connection required for this cloud action. Your phone records are available.'));return new Promise((resolve,reject)=>remoteRunner.withSuccessHandler(resolve).withFailureHandler(error=>reject(Error(error.message||error)))[method](...(args||[])));}
  const headers={InvoiceData:['InvoiceNumber','Invoice Date','ClientName','ClientAddress1','Cell No','Gst','City','State','Quantity','Rate','Amount','Tax18%','Total Value','','File Name','File URL','Document Type','Mobile Request ID','Non-taxable Amount','Recycle Bin','Deleted At','Item Description','HSN/SAC','PDF Layout Version','Bill of Supply Items JSON'],Customers:['Customer Name','Address','Mobile','GSTIN','City','State','Profile Photo'],Ledger:['Entry ID','Date','Customer','Description','Debit','Credit','Invoice No.','Created At','Reference','Picture URL'],'Ledger Parties':['Party Name','Mobile','Notes','Created At','Party Type','Address','GSTIN','City','State','Profile Photo','Hidden'],Bills:['Bill ID','Bill No.','Date','Name','Amount','Created At','Item Name','Item Quantity','Item PCS','Transport Less','Net Amount','Item Price','Items JSON','Ledger Entry ID']};
- async function load(force,requestedTables=names){
+ function isLedgerStandaloneMode(){const row=state?.Settings?.find?.(r=>String(r?.[0]||'')==='ledgerStandalone');return String(row?row[1]:'true').trim().toLowerCase()!=='false';}
+ async function load(force,requestedTables=names,ledgerOnly=false){
    if(state&&!force&&!forceRead&&!hasChangedTables()&&Date.now()-loadedAt<30000)return;
    const version=invalidationVersion;
    // Warm ledger saves only need fresh account entries and party permissions.
    // First load still verifies the whole workspace; partial reads preserve every other table.
    const tables=state?requestedTables:names,full=tables.length===names.length;
-   const result=await native('read',{tables,server:!!force||forceRead||hasChangedTables(),knownRevisions:state?revisions:{}}),next=state?{...state}:{};
+   const result=await native('read',{tables,server:!!force||forceRead||hasChangedTables(),knownRevisions:state?revisions:{},...(ledgerOnly?{ledgerOnly:true}:{})}),next=state?{...state}:{};
    phoneInfo(result);
    if(full&&version===invalidationVersion)forceRead=false;window.__firestoreOffline=!!result.fromCache;
    for(const table of result.tables){if(table.unchanged){if(!state?.[table.table])throw Error('Refresh required: cached table is unavailable.');next[table.table]=state[table.table];}else next[table.table]=table.rows.length?table.rows:(headers[table.table]?[headers[table.table]]:[]);revisions[table.table]=Number(table.revision)||0;}
@@ -45,13 +46,26 @@
  }
  const methods=new Set(LedgerFirestoreEngine.names.filter(name=>name!=='getInvoice'));
  async function execute(method,args){
-   if(['saveBillPayment','getBillPayments','getUnallocatedBillPayments','setBillPaymentAllocation','syncLedgerBillPayments'].includes(method)){await load(true);const computed=LedgerFirestoreEngine.run(method,structuredClone(args||[]),state);await commit(computed.changes);return computed.result;}
+   if(['saveBillPayment','getBillPayments','getUnallocatedBillPayments','setBillPaymentAllocation','syncLedgerBillPayments'].includes(method)){await load(method!=='syncLedgerBillPayments'||!state||!isLedgerStandaloneMode());const computed=LedgerFirestoreEngine.run(method,structuredClone(args||[]),state);await commit(computed.changes);return computed.result;}
    if(method==='getActivityHistory')return (await native(localFirst?'localActivity':'activity',{})).events;
    if(method==='undoRecordChange'){if(!localFirst)throw Error('Undo is available for recent changes saved on this phone.');const result=await native('undoLocalChange',{id:String(args[0]||'')});phoneInfo(result);state=null;loadedAt=0;forceRead=true;await load();window.dispatchEvent?.(new CustomEvent('phone-records-updated'));return result;}
    if(['getBackupHealth','checkSavedBackup','checkPhoneBackup'].includes(method)){if(!localFirst)throw Error('Phone backup verification requires the Android app.');return native(method==='getBackupHealth'?'backupHealth':method,{backup:args[0]});}
    if(method==='savePhoneBackup'){await load();return native('phoneBackupSave',{});}
    if(['previewPhoneBackup','restorePhoneBackup'].includes(method)){await load(true);const backup=await native('phoneBackupRead',{backup:args[0]}),computed=LedgerFirestoreEngine.run(method==='restorePhoneBackup'?'restoreFirebaseBackup':'previewFirebaseBackup',[backup.tables],state);if(method==='restorePhoneBackup'){await native('phoneBackupMedia',{key:backup.key});await commit(computed.changes);}return {...computed.result,createdAt:backup.createdAt,pictureCount:backup.pictureCount};}
    if(method==='retrySyncConnection'){if(localFirst){const st=await native('syncNow',{});phoneInfo(st);if(st?.error)throw Error(st.error);return {refreshed:true,savedOnPhone:true};}state=null;loadedAt=0;await load(true);return {refreshed:true};}
+   if(method==='syncLedgerOnly'){
+     if(localFirst){
+       const st=await native('syncLedgerOnly',{});phoneInfo(st);
+       if(st?.busy)throw Error('Sync is already running; wait a moment and try again.');
+       if(st?.error)throw Error(st.error);
+       await load(true,['Ledger','Ledger Parties'],true);
+       const filters=args?.[0]&&typeof args[0]==='object'?args[0]:{},snap=LedgerFirestoreEngine.run('getLedgerSnapshot',[filters],state).result;
+       return {refreshed:true,syncedLedgerOnly:true,savedOnPhone:true,parties:snap.parties,overview:snap.overview,filters:snap.filters,ledgerSync:snap};
+     }
+     await load(true,['Ledger','Ledger Parties'],true);
+     const filters=args?.[0]&&typeof args[0]==='object'?args[0]:{},snap=LedgerFirestoreEngine.run('getLedgerSnapshot',[filters],state).result;
+     return {refreshed:true,syncedLedgerOnly:true,parties:snap.parties,overview:snap.overview,filters:snap.filters,ledgerSync:snap};
+   }
    if(method==='getAdminUsers'){if(localFirst&&!networkAvailable())throw Error('Internet connection required for account administration.');const current=(await native('users',{})).users;try{const legacy=await remote('getAdminUsers');for(const user of legacy)if(!current.some(value=>user.uid?value.uid===user.uid:value.email===user.email))current.push(user);}catch(error){}return current.sort((a,b)=>String(b.lastSignInAt||'').localeCompare(String(a.lastSignInAt||'')));}
    if(method==='setAppUserAccess'){const users=await execute('getAdminUsers',[]),user=users.find(user=>String(user.email).toLowerCase()===String(args[0]).toLowerCase()&&(!args[2]||user.uid===args[2]));if(!user?.uid)return remote(method,args);await native('access',{uid:user.uid,email:user.email,lastSignInAt:user.lastSignInAt||'',enabled:args[1]});return remote(method,args);}
    if(['previewSpreadsheetBackup','restoreSpreadsheetBackup'].includes(method)){await load(true);const backup=await remote('readFirestoreBackup',[args[0]]),operation=method==='restoreSpreadsheetBackup'?'restoreFirebaseBackup':'previewFirebaseBackup',computed=LedgerFirestoreEngine.run(operation,[backup.tables],state);await commit(computed.changes);return {...computed.result,backup:backup.metadata,backupName:backup.metadata.name,settingsAvailable:!!backup.tables.Settings?.length};}
@@ -96,8 +110,12 @@
      await commit(computed.changes);return computed.result;
    }
    if(!methods.has(method))return remote(method,args);
-   const ledgerSave=['saveLedgerEntry','updateLedgerEntry'].includes(method),guarded=ledgerSave||method==='saveBill';await load(guarded||['getCustomerReconciliation','getCustomerAgeing'].includes(method),ledgerSave?(args?.[0]?.billId!==undefined?['Ledger','Ledger Parties','Bills']:['Ledger','Ledger Parties']):names);args=structuredClone(args||[]);if(guarded)warnDuplicate(method,args);
-   if(['saveBill','saveLedgerEntry','updateLedgerEntry','saveCashbookEntry'].includes(method)&&args[0]?.pictureData){args[0]._uploadedPictureUrl=localFirst?(await native('stagePicture',args[0])).url:await remote('storeFirestorePicture',[args[0]]);}
+   const ledgerSave=['saveLedgerEntry','updateLedgerEntry'].includes(method);
+   if(method==='saveBill')await load(false,['Bills','Customers','Settings']);
+   const standalone=isLedgerStandaloneMode(),guarded=ledgerSave||(method==='saveBill'&&!standalone);
+   if(method!=='saveBill'||!standalone)await load(guarded||['getCustomerReconciliation','getCustomerAgeing'].includes(method),ledgerSave?(args?.[0]?.billId!==undefined&&!standalone?['Ledger','Ledger Parties','Bills']:['Ledger','Ledger Parties']):names);
+   args=structuredClone(args||[]);if(guarded)warnDuplicate(method,args);
+   if((['saveLedgerEntry','updateLedgerEntry','saveCashbookEntry'].includes(method)||(method==='saveBill'&&!standalone))&&args[0]?.pictureData){args[0]._uploadedPictureUrl=localFirst?(await native('stagePicture',args[0])).url:await remote('storeFirestorePicture',[args[0]]);}
    const computed=LedgerFirestoreEngine.run(method,args,state);await commit(computed.changes);
    if(ledgerSave){
      // Only publish these views after the atomic commit has been acknowledged.
@@ -113,7 +131,7 @@
  }
  function successStatus(method){
    if(localFirst){
-    if(method==='retrySyncConnection'||/^(save|delete|restore|permanently|empty|update|import|set|undo)/.test(method))lastFailure=null;
+    if(method==='retrySyncConnection'||method==='syncLedgerOnly'||/^(save|delete|restore|permanently|empty|update|import|set|undo)/.test(method))lastFailure=null;
     if(lastFailure){syncStatus('error',lastFailure);return;}
     const msg=String(phoneSync.error||''),conflict=/review/i.test(msg),transient=/^Saved on phone(?:\s*·|\.)\s*background sync/i.test(msg);
     if(phoneSync.syncRunning)syncStatus('syncing',{operation:'background'});
@@ -123,7 +141,7 @@
     else syncStatus(networkAvailable()?(Number(phoneSync.lastSync)>0?'saved':'connected'):'offline');
     return;
    }
-   if(method==='retrySyncConnection'){lastFailure=null;syncStatus('refreshed');}
+   if(method==='retrySyncConnection'||method==='syncLedgerOnly'){lastFailure=null;syncStatus('refreshed');}
    else if(/^(save|delete|restore|permanently|empty|update|import|set|undo)/.test(method)){lastFailure=null;syncStatus('saved');}
    else if(lastFailure)syncStatus('error',lastFailure);
    else syncStatus(window.__firestoreOffline?'offline':'connected');
@@ -138,7 +156,7 @@
    if(property==='withUserObject')return value=>runner(success,failure,value);
    return (...args)=>{
      const method=String(property),result=queue.then(async()=>{
-       activeAction=actionInfo(method,args);const showSyncing=!localFirst||method==='retrySyncConnection'||/^(save|delete|restore|permanently|empty|update|import|set|undo)/.test(method);if(showSyncing)syncStatus('syncing',{operation:method});
+       activeAction=actionInfo(method,args);const showSyncing=!localFirst||method==='retrySyncConnection'||method==='syncLedgerOnly'||/^(save|delete|restore|permanently|empty|update|import|set|undo)/.test(method);if(showSyncing)syncStatus('syncing',{operation:method});
        try{const value=withPictures(await execute(method,args));if(!value?.deferredResult&&!value?.deferredPdf)successStatus(method);return value;}
        catch(error){activeAction=null;failureStatus(method,error);throw error;}
        finally{activeAction=null;}
@@ -153,7 +171,7 @@
    };
  }});}
  google.script.run=runner();
- let phoneRefreshTimer;window.__localSyncChanged=info=>{const changed=JSON.stringify(phoneSync.recordRevisions)!==JSON.stringify(info.recordRevisions);phoneInfo(info);if(!activeAction)successStatus('background');if(changed){loadedAt=0;forceRead=true;invalidationVersion++;clearTimeout(phoneRefreshTimer);phoneRefreshTimer=setTimeout(()=>{if(window.dispatchEvent&&window.CustomEvent)window.dispatchEvent(new CustomEvent('phone-records-updated'));window.__firestoreChanged();},150);}};
+ let phoneRefreshTimer;window.__localSyncChanged=info=>{const changed=JSON.stringify(phoneSync.recordRevisions)!==JSON.stringify(info.recordRevisions);phoneInfo(info);if(!activeAction)successStatus('background');if(changed){const newer=[];for(const [table,rev] of Object.entries(info.recordRevisions||{})){const n=Number(rev);if(names.includes(table)&&Number.isSafeInteger(n)&&n>(revisions[table]||0)){changedRevisions.set(table,n);newer.push([table,n]);}}if(!Object.keys(info.recordRevisions||{}).length){loadedAt=0;forceRead=true;}invalidationVersion++;clearTimeout(phoneRefreshTimer);phoneRefreshTimer=setTimeout(()=>{if(window.dispatchEvent&&window.CustomEvent)window.dispatchEvent(new CustomEvent('phone-records-updated'));if(newer.length)newer.forEach(([t,r])=>window.__firestoreChanged(t,r));else if(!Object.keys(info.recordRevisions||{}).length)window.__firestoreChanged();},150);}};
  window.refreshFirestoreData=()=>{loadedAt=0;forceRead=true;invalidationVersion++;};
  let updateTimer,updateVersion=0;
  window.__firestoreChanged=(table,revision)=>{
@@ -168,7 +186,7 @@
      if(version!==updateVersion)return;
      if(!forceRead&&!hasChangedTables())return;
      window.refreshAppData?.('firestore');
-     if(!document.querySelector('#ledgerPage')?.hidden&&!document.querySelector('#ledgerEntryForm:not([hidden])'))document.querySelector('#ledgerRefresh')?.click();
+     if(!document.querySelector('#ledgerPage')?.hidden&&!document.querySelector('#ledgerEntryForm:not([hidden])'))(window.refreshLedgerView||(()=>document.querySelector('#ledgerRefresh')?.click()))();
    },120);
  };
 })();

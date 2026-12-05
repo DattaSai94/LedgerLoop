@@ -43,6 +43,51 @@ public final class LocalSyncWorker extends Worker {
   try{return synchronizeLocked(context,uid,refresh,stopped);}
   finally{running.set(false);try(LocalRecordStore phone=new LocalRecordStore(context)){phone.notifyChanged();}}
  }
+ static Result synchronizeLedgerOnly(Context context,String uid,java.util.function.BooleanSupplier stopped){
+  if(uid==null||uid.isEmpty())return Result.success();
+  java.util.concurrent.atomic.AtomicBoolean running=RUNNING.computeIfAbsent(uid,key->new java.util.concurrent.atomic.AtomicBoolean());
+  if(!running.compareAndSet(false,true))return Result.retry();
+  try{return synchronizeLedgerOnlyLocked(context,uid,stopped);}
+  finally{running.set(false);try(LocalRecordStore phone=new LocalRecordStore(context)){phone.notifyChanged();}}
+ }
+ private static Result synchronizeLedgerOnlyLocked(Context context,String uid,java.util.function.BooleanSupplier stopped){
+  FirebaseAuth auth=FirebaseAuth.getInstance();if(auth.getCurrentUser()==null)return Result.retry();if(!same(auth,uid))return Result.success();
+  try(LocalRecordStore phone=new LocalRecordStore(context)){
+   if(phone.journal(uid)==null)return Result.success();FirebaseRecordStore remote=null;boolean pulledOnce=false;
+   for(int count=0;count<100&&!stopped.getAsBoolean();count++){
+    if(!same(auth,uid))return Result.success();JSONObject head=phone.nextLedgerHead(uid);
+    if(head==null&&pulledOnce)return Result.success();
+    if(remote==null){remote=new FirebaseRecordStore(auth);phone.attemptStarted(uid);phone.notifyChanged();}
+    JSONObject allRevisions=phone.cloudRevisions(uid),knownRevisions=new JSONObject();
+    for(String table:LocalRecordJournal.LEDGER_TABLES)if(allRevisions.has(table))knownRevisions.put(table,allRevisions.getLong(table));
+    JSONObject readRequest=new JSONObject().put("tables",new JSONArray(LocalRecordJournal.LEDGER_TABLES)).put("server",true).put("expectedUid",uid);
+    if(knownRevisions.length()>0)readRequest.put("knownRevisions",knownRevisions);
+    JSONObject fresh=remote.execute("read",readRequest.toString());
+    JSONObject cachedCloud=phone.cloudTables(uid);
+    JSONArray freshTables=fresh.getJSONArray("tables");
+    for(int i=0;i<freshTables.length();i++){JSONObject table=freshTables.getJSONObject(i);if(table.optBoolean("unchanged")&&!table.has("rows")){table.put("rows",LocalRecordJournal.rows(cachedCloud,table.getString("table")));table.remove("unchanged");}}
+    pulledOnce=true;
+    if(head==null){phone.acceptLedgerCloud(uid,fresh,null);phone.notifyChanged();return Result.success();}
+    JSONObject cloud=LocalRecordJournal.copy(cachedCloud),revision=new JSONObject();
+    for(int i=0;i<freshTables.length();i++){JSONObject table=freshTables.getJSONObject(i);String name=table.getString("table");cloud.put(name,table.getJSONArray("rows"));revision.put(name,table.getLong("revision"));}
+    try{JSONObject checkMerged=LocalRecordJournal.applyAll(cloud,head.getJSONArray("patches"));LocalRecordJournal.validateTransition(cloud,checkMerged);}catch(Exception conflict){phone.error(uid,conflict.getMessage());phone.notifyChanged();return Result.failure();}
+    Set<String> photos=localPhotoReferences(head);
+    for(String id:photos){JSONObject photo=phone.picture(uid,id);if(photo==null)throw new IllegalStateException("A saved phone photo is missing. Records are kept for review.");String url=photo.optString("url");if(url.isEmpty())url=BackgroundAppsScript.call(auth,uid,"storeFirestorePicture",new JSONArray().put(photo.getJSONObject("form"))).getString("value");phone.uploaded(uid,id,url);}
+    head=phone.pendingById(uid,head.getString("id"));
+    if(head==null)continue;
+    if(!same(auth,uid))return Result.success();
+    JSONObject merged;try{merged=LocalRecordJournal.applyAll(cloud,head.getJSONArray("patches"));LocalRecordJournal.validateTransition(cloud,merged);}catch(Exception conflict){phone.error(uid,conflict.getMessage());phone.notifyChanged();return Result.failure();}
+    if(!localPhotoReferences(merged).isEmpty())throw new IllegalStateException("A phone photo still needs upload. Saved records were kept.");
+    JSONArray changes=new JSONArray();for(String table:LocalRecordJournal.LEDGER_TABLES)if(!LocalRecordJournal.canonical(cloud.opt(table)).equals(LocalRecordJournal.canonical(merged.opt(table))))changes.put(new JSONObject().put("table",table).put("revision",revision.getLong(table)).put("rows",merged.getJSONArray(table)));
+    if(changes.length()>0){JSONObject saved=remote.execute("commit",new JSONObject().put("changes",changes).put("activity",head.getJSONObject("activity")).put("expectedUid",uid).toString());for(int i=0;i<saved.getJSONArray("revisions").length();i++){JSONObject changed=saved.getJSONArray("revisions").getJSONObject(i);revision.put(changed.getString("table"),changed.getLong("revision"));}}
+    if(!same(auth,uid))return Result.success();
+    JSONArray confirmed=new JSONArray();for(String table:LocalRecordJournal.LEDGER_TABLES)confirmed.put(new JSONObject().put("table",table).put("rows",merged.getJSONArray(table)).put("revision",revision.getLong(table)));
+    phone.acceptLedgerCloud(uid,new JSONObject().put("tables",confirmed),head.getString("id"));phone.notifyChanged();
+    if(phone.nextLedgerHead(uid)==null)return Result.success();
+   }
+   return phone.nextLedgerHead(uid)==null?Result.success():Result.retry();
+  }catch(Exception error){try(LocalRecordStore phone=new LocalRecordStore(context)){if(uid!=null){phone.error(uid,"Saved on phone · Ledger sync will retry. "+(error.getMessage()==null?"Connection unavailable.":error.getMessage()));phone.notifyChanged();}}catch(Exception ignored){}return Result.retry();}
+ }
  private static Result synchronizeLocked(Context context,String uid,boolean refresh,java.util.function.BooleanSupplier stopped){
   FirebaseAuth auth=FirebaseAuth.getInstance();if(auth.getCurrentUser()==null)return Result.retry();if(!same(auth,uid))return Result.success();
   try(LocalRecordStore phone=new LocalRecordStore(context)){

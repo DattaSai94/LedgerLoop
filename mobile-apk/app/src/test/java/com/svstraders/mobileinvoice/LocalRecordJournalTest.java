@@ -23,4 +23,34 @@ public class LocalRecordJournalTest {
   afterLedger.getJSONArray(2).put(5,12600);
   try{LocalRecordJournal.validateTransition(before,after);fail("Overpayment was not rejected");}catch(IllegalStateException expected){assertTrue(expected.getMessage().contains("exceed"));}
  }
+ @Test public void mergeLedgerOnlyPreservesPendingNonLedgerOpsAndSyncsLedger()throws Exception{
+  JSONArray partiesHeader=new JSONArray().put(new JSONArray().put("Name"));
+  JSONArray billsHeader=new JSONArray().put(new JSONArray().put("Bill ID").put("Bill No.").put("Date").put("Name").put("Amount"));
+  JSONArray emptyHeader=new JSONArray().put(new JSONArray().put("ID"));
+  JSONObject initRead=new JSONObject().put("tables",new JSONArray()
+   .put(new JSONObject().put("table","InvoiceData").put("revision",1).put("rows",emptyHeader))
+   .put(new JSONObject().put("table","Customers").put("revision",1).put("rows",emptyHeader))
+   .put(new JSONObject().put("table","Ledger").put("revision",1).put("rows",ledger("L-1")))
+   .put(new JSONObject().put("table","Ledger Parties").put("revision",1).put("rows",partiesHeader))
+   .put(new JSONObject().put("table","Bills").put("revision",1).put("rows",billsHeader))
+   .put(new JSONObject().put("table","Settings").put("revision",1).put("rows",new JSONArray())));
+  JSONObject j=LocalRecordJournal.initial(initRead);
+  JSONArray nextBills=new JSONArray(billsHeader.toString()).put(new JSONArray().put("BILL-1").put("1").put("2026-12-05").put("Customer A").put(500));
+  j=LocalRecordJournal.enqueue(j,new JSONObject().put("operationId","op-bill").put("activity",new JSONObject().put("action","saveBill")).put("changes",new JSONArray().put(new JSONObject().put("table","Bills").put("revision",1).put("rows",nextBills))));
+  JSONArray nextLedger=new JSONArray(ledger("L-1","L-LOCAL").toString());
+  j=LocalRecordJournal.enqueue(j,new JSONObject().put("operationId","op-ledger").put("activity",new JSONObject().put("action","saveLedgerEntry")).put("changes",new JSONArray().put(new JSONObject().put("table","Ledger").put("revision",1).put("rows",nextLedger))));
+  assertFalse(LocalRecordJournal.isLedgerOnlyOp(j.getJSONArray("pending").getJSONObject(0)));
+  assertTrue(LocalRecordJournal.isLedgerOnlyOp(j.getJSONArray("pending").getJSONObject(1)));
+  JSONObject freshLedger=new JSONObject().put("tables",new JSONArray()
+   .put(new JSONObject().put("table","Ledger").put("revision",2).put("rows",ledger("L-1","L-REMOTE","L-LOCAL")))
+   .put(new JSONObject().put("table","Ledger Parties").put("revision",1).put("rows",partiesHeader)));
+  JSONObject merged=LocalRecordJournal.mergeLedgerOnly(j,freshLedger,"op-ledger");
+  assertEquals(1,merged.getJSONArray("pending").length());
+  assertEquals("op-bill",merged.getJSONArray("pending").getJSONObject(0).getString("id"));
+  assertEquals(2,merged.getJSONObject("local").getJSONArray("Bills").length());
+  assertTrue(merged.getJSONObject("local").getJSONArray("Ledger").toString().contains("L-REMOTE"));
+  assertTrue(merged.getJSONObject("local").getJSONArray("Ledger").toString().contains("L-LOCAL"));
+  assertEquals(1,merged.getJSONObject("cloudRevisions").getLong("Bills"));
+  assertEquals(2,merged.getJSONObject("cloudRevisions").getLong("Ledger"));
+ }
 }
