@@ -53,4 +53,36 @@ public class LocalRecordJournalTest {
   assertEquals(1,merged.getJSONObject("cloudRevisions").getLong("Bills"));
   assertEquals(2,merged.getJSONObject("cloudRevisions").getLong("Ledger"));
  }
+ @Test public void mergeLedgerCustomersPatchesKeepOtherDeviceEntriesAndValidateLinks()throws Exception{
+  JSONArray partiesHeader=new JSONArray().put(new JSONArray().put("Party Name").put("Mobile"));
+  JSONArray partiesBefore=new JSONArray(partiesHeader.toString())
+   .put(new JSONArray().put("Dup Party").put("9111111111"))
+   .put(new JSONArray().put("Keep Party").put("9222222222"));
+  JSONArray billsHeader=new JSONArray().put(new JSONArray().put("Bill ID").put("Bill No.").put("Date").put("Name").put("Amount"));
+  JSONArray ledgerHeader=new JSONArray().put(new JSONArray().put("Entry ID").put("Date").put("Customer").put("Description").put("Debit").put("Credit").put("Invoice No.").put("Created At").put("Reference").put("Picture URL").put("Pictures").put("Allocated Bill ID"));
+  JSONArray ledgerBefore=new JSONArray(ledgerHeader.toString())
+   .put(new JSONArray().put("BILL-L1").put("2026-12-01").put("Dup Party").put("Bill 1").put(500).put(0).put("1").put("").put("Bill").put("").put("").put(""))
+   .put(new JSONArray().put("PAY-L1").put("2026-12-02").put("Dup Party").put("You got").put(0).put(200).put("1").put("").put("UPI").put("").put("").put("BILL-L1"))
+   .put(new JSONArray().put("L-KEEP").put("2026-12-02").put("Keep Party").put("Existing").put(100).put(0).put("").put("").put("Cash").put("").put("").put(""));
+  JSONArray billsBefore=new JSONArray(billsHeader.toString()).put(new JSONArray().put("BILL-L1").put("1").put("2026-12-01").put("Dup Party").put(500));
+  JSONArray partiesAfter=new JSONArray(partiesHeader.toString()).put(new JSONArray().put("Keep Party").put("9222222222"));
+  JSONArray ledgerAfter=new JSONArray(ledgerBefore.toString());
+  ledgerAfter.getJSONArray(1).put(2,"Keep Party");
+  ledgerAfter.getJSONArray(2).put(2,"Keep Party");
+  JSONArray billsAfter=new JSONArray(billsHeader.toString()).put(new JSONArray().put("BILL-L1").put("1").put("2026-12-01").put("Keep Party").put(500));
+  JSONObject cloudPartiesPatch=LocalRecordJournal.patch("Ledger Parties",partiesBefore,partiesAfter);
+  JSONObject cloudLedgerPatch=LocalRecordJournal.patch("Ledger",ledgerBefore,ledgerAfter);
+  JSONObject cloudBillsPatch=LocalRecordJournal.patch("Bills",billsBefore,billsAfter);
+  // Concurrent entry on another device under Keep Party must survive merge cleanly.
+  JSONArray otherDeviceLedger=new JSONArray(ledgerBefore.toString()).put(new JSONArray().put("L-OTHER").put("2026-12-03").put("Keep Party").put("Other phone").put(300).put(0).put("").put("").put("Cash").put("").put("").put(""));
+  JSONArray mergedParties=LocalRecordJournal.apply(partiesBefore,cloudPartiesPatch);
+  JSONArray mergedLedger=LocalRecordJournal.apply(otherDeviceLedger,cloudLedgerPatch);
+  JSONArray mergedBills=LocalRecordJournal.apply(billsBefore,cloudBillsPatch);
+  assertEquals(2,mergedParties.length());
+  assertEquals(5,mergedLedger.length());
+  assertTrue(mergedLedger.toString().contains("L-OTHER"));
+  JSONObject after=new JSONObject().put("Ledger",mergedLedger).put("Bills",mergedBills);
+  JSONObject before=new JSONObject().put("Ledger",otherDeviceLedger).put("Bills",billsBefore);
+  LocalRecordJournal.validateTransition(before,after);
+ }
 }

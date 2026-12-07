@@ -21,43 +21,49 @@ state.Ledger.push(ledger('invalid','bad-date','Alice',5,0));r=read('getCustomerR
 state=blank();state.Ledger.push(ledger('advance','2026-10-01','Advance',0,15.15));r=read('getCustomerReconciliation',[{customer:'Advance'}]);assert.equal(r.expectedClosing,-15.15);assert.equal(r.difference,0);state.Ledger[1][4]='Infinity';assert.throws(()=>read('getCustomerReconciliation',[{customer:'Advance'}]),/invalid/);
 state=blank();assert.equal(read('getWorkspaceSearch',[{query:'Alice'}]).total,0,'No prior-account cached results');for(let i=0;i<70;i++)state.Ledger.push(ledger('many-'+i,'2026-10-01','Many',1,0));r=read('getWorkspaceSearch',[{query:'Many'}]);assert.equal(r.total,70);assert.equal(r.rows.length,60);
 
-// Sales Report Statistics Summary: read-only multi-source aggregation, relocated col 13, item totals, GST & date filtering
+// Ledger Summary & Top Customers: read-only customer ledger aggregation, excludes Tax Invoices/Bill of Supply/Suppliers/hidden
 state=blank();
-state.Ledger[0][10]='';state.Ledger[0][11]='Legacy';state.Ledger[0][12]='Allocated Bill ID';
-const b1=bill('BILL-1','2026-11-10','Alice',1000,'BILL-1');b1[6]='Enamel Slates';b1[7]=5;b1[8]=2;b1[9]=50;b1[10]=950;b1[12]=JSON.stringify([{itemName:'Enamel Slates',itemQuantity:5,itemPcs:2,itemPrice:100,amount:1000}]);
-const b2=bill('BILL-2','2026-11-15','Bob',600,'BILL-2');b2[6]='Wooden Frames';b2[7]=3;b2[8]=1;b2[10]=600;
-state.Bills.push(b1,b2);
-state.Ledger.push(['BILL-1','2026-11-10','Alice','Bill 1',950,0,'','','','', '', 'Keep', '']);
-state.Ledger.push(['BILL-2','2026-11-15','Bob','Bill 2',600,0,'','','','', '', 'Keep', '']);
-state.Ledger.push(['PAY-1','2026-11-12','Alice','You got',0,400,'','','UPI','', '', '', 'BILL-1']);
-const txInv=invoice('INV-2026/1','Tax Invoice');txInv[1]='2026-11-18';txInv[2]='Alice';txInv[5]='37AAAAA0000A1Z5';txInv[8]=2;txInv[10]=1000;txInv[11]=180;txInv[12]=1180;txInv[21]='Tax Slate';
-const supInv=invoice('BOS-0001','Bill of Supply');supInv[1]='2026-11-20';supInv[2]='Charlie';supInv[8]=4;supInv[10]=500;supInv[11]=0;supInv[12]=500;supInv[24]=JSON.stringify([{itemName:'BOS Item',quantity:4,rate:125}]);
+state['Ledger Parties'].push(['Alice','9111111111','','','Customer','','','','','','false'],['Bob','9222222222','','','Customer','','','','','','false'],['SupplierX','9333333333','','','Supplier','','','','','','false'],['HiddenCust','9444444444','','','Customer','','','','','','true']);
+state.Ledger.push(
+  ['LED-1','2026-11-10','Alice','Bill 1',950,0,'','','','', '', '', ''],
+  ['LED-2','2026-11-12','Alice','Payment',0,400,'','','UPI','', '', '', ''],
+  ['LED-3','2026-11-15','Bob','Bill 2',600,0,'','','Cash','', '', '', ''],
+  ['LED-4','2026-12-01','Charlie','Advance',0,150,'','','Cash','', '', '', ''],
+  ['LED-SUP','2026-11-18','SupplierX','Purchase',5000,0,'','','','', '', '', ''],
+  ['LED-HID','2026-11-19','HiddenCust','Old',800,0,'','','','', '', '', '']
+);
+const txInv=invoice('INV-2026/1','Tax Invoice');txInv[1]='2026-11-18';txInv[2]='Alice';txInv[12]=1180;
+const supInv=invoice('BOS-0001','Bill of Supply');supInv[1]='2026-11-20';supInv[2]='Charlie';supInv[12]=500;
 state.InvoiceData.push(txInv,supInv,invoice('DEL-1','Tax Invoice',true));
+state.Bills.push(bill('UNLINKED-BILL','2026-11-25','Bob',9000,'UNLINKED-BILL'));
 const stats=read('getSalesReportSummary',[{}]);
-assert.equal(stats.summary.totalDocuments,4);
-assert.equal(stats.summary.billsCount,2);
-assert.equal(stats.summary.billsBilled,1550);
-assert.equal(stats.summary.billsCollected,400);
-assert.equal(stats.summary.billsPending,1150);
-assert.equal(stats.summary.partialCount,1);
-assert.equal(stats.summary.unpaidCount,1);
-assert.equal(stats.summary.taxInvoiceCount,1);
-assert.equal(stats.summary.cgst,90);
-assert.equal(stats.summary.sgst,90);
-assert.equal(stats.summary.billOfSupplyCount,1);
-assert.equal(stats.summary.grossSales,3230);
-assert.equal(stats.summary.transportLess,50);
+assert.equal(stats.summary.ledgerGave,1550);
+assert.equal(stats.summary.ledgerGot,550);
+assert.equal(stats.summary.youWillGet,1150);
+assert.equal(stats.summary.youWillGive,150);
+assert.equal(stats.summary.netLedgerBalance,1000);
+assert.equal(stats.summary.entryCount,4);
+assert.equal(stats.summary.customerCount,3);
+assert.equal(stats.summary.taxInvoiceCount,undefined);
+assert.equal(stats.summary.billOfSupplyCount,undefined);
 assert.equal(stats.topCustomers[0].customer,'Alice');
-assert.equal(stats.topItems[0].itemName,'Tax Slate');
-assert.equal(stats.paymentModes[0].mode,'UPI');
-assert.ok(stats.items.includes('Enamel Slates')&&stats.items.includes('Tax Slate')&&stats.items.includes('BOS Item'));
-assert.equal(read('getSalesReportSummary',[{customer:'Charlie',source:'supply'}]).summary.grossSales,500);
-assert.equal(read('getSalesReportSummary',[{status:'partial'}]).summary.grossSales,950);
-assert.equal(read('getSalesReportSummary',[{status:'unpaid'}]).summary.billsPending,600);
-assert.equal(read('getSalesReportSummary',[{status:'paid'}]).summary.totalDocuments,0);
-const itemStats=read('getSalesReportSummary',[{item:'Enamel Slates'}]);
-assert.equal(itemStats.summary.grossSales,950);
-assert.equal(itemStats.topItems[0].itemName,'Enamel Slates');
-assert.ok(itemStats.items.includes('Tax Slate'));
+assert.equal(stats.topCustomers[0].balance,550);
+assert.equal(stats.topCustomers[1].customer,'Bob');
+assert.equal(stats.topCustomers[1].balance,600);
+assert.equal(stats.topCustomers[2].customer,'Charlie');
+assert.equal(stats.topCustomers[2].balance,-150);
+assert.equal(stats.months.length,2);
+assert.equal(stats.months[0].month,'2026-11');
+assert.equal(stats.months[0].gave,1550);
+assert.equal(stats.months[0].got,400);
+const aliceStats=read('getSalesReportSummary',[{customer:'alice'}]);
+assert.equal(aliceStats.summary.ledgerGave,950);
+assert.equal(aliceStats.summary.ledgerGot,400);
+assert.equal(aliceStats.summary.youWillGet,550);
+const decStats=read('getSalesReportSummary',[{fromDate:'2026-12-01',toDate:'2026-12-31'}]);
+assert.equal(decStats.summary.ledgerGave,0);
+assert.equal(decStats.summary.ledgerGot,150);
+assert.equal(decStats.summary.youWillGet,1150);
+assert.equal(decStats.summary.youWillGive,150);
 assert.throws(()=>read('getSalesReportSummary',[{fromDate:'2026-11-20',toDate:'2026-11-01'}]),/valid date/);
-console.log('PASS: read-only search, document types, deleted exclusions, formatted amounts, bounded results, exact-cent reconciliation, periods/opening/advance, missing/mismatched/duplicate links, sales report statistics, invalid data and isolated state');
+console.log('PASS: read-only search, document types, deleted exclusions, formatted amounts, bounded results, exact-cent reconciliation, periods/opening/advance, missing/mismatched/duplicate links, ledger summary statistics, invalid data and isolated state');

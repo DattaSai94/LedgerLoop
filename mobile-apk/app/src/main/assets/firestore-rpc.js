@@ -8,7 +8,7 @@
  // Only immutable, prepared I/O may leave the workspace queue. Mutations stay serialized.
  function deferred(task){task.catch(()=>{});return {deferredResult:task};}
  function syncStatus(status,detail={}){window.ledgerSyncState={status,...(localFirst?{appVersion:phoneSync.appVersion,androidApi:phoneSync.androidApi,lastSync:Number(phoneSync.lastSync)||0,lastAttemptAt:Number(phoneSync.lastAttemptAt)||0,online:networkAvailable()}:{}),...detail};if(window.dispatchEvent&&window.CustomEvent)window.dispatchEvent(new CustomEvent("ledger-sync-status",{detail:window.ledgerSyncState}));}
- function actionInfo(method,args){const first=args?.[0],value=first&&typeof first==="object"?(first.invoiceNumber||first.billNumber||first.entryId||first.billId||first.name||first.clientName||""):(first??"");return {action:method==='saveInvoice'?(first?.editingInvoiceNumber?'updateInvoice':'createInvoice'):method==='saveBill'?(first?.billId?'updateBill':'createBill'):method,reference:String(value).slice(0,120)};}
+ function actionInfo(method,args){const first=args?.[0],value=first&&typeof first==="object"?(first.invoiceNumber||first.billNumber||first.entryId||first.billId||(first.sourceName&&first.targetName?first.sourceName+' -> '+first.targetName:'')||first.name||first.clientName||""):(first??"");return {action:method==='saveInvoice'?(first?.editingInvoiceNumber?'updateInvoice':'createInvoice'):method==='saveBill'?(first?.billId?'updateBill':'createBill'):method,reference:String(value).slice(0,120)};}
  window.__firestoreResult=(id,response)=>{const call=pending.get(String(id));if(!call)return;pending.delete(String(id));clearTimeout(call.timer);response.ok?call.resolve(response.result):call.reject(Error(response.error||'Firebase operation failed'));};
  function native(operation,args){return new Promise((resolve,reject)=>{const id=String(++counter),timer=setTimeout(()=>{pending.delete(id);reject(Error('Firebase request timed out. Refresh before retrying.'));},60000);pending.set(id,{resolve,reject,timer});AndroidBridge.invokeFirestoreCall(id,operation,JSON.stringify(args));});}
  function networkAvailable(){return window.navigator?.onLine!==false&&(typeof AndroidBridge.isNetworkAvailable!=='function'||AndroidBridge.isNetworkAvailable());}
@@ -110,10 +110,10 @@
      await commit(computed.changes);return computed.result;
    }
    if(!methods.has(method))return remote(method,args);
-   const ledgerSave=['saveLedgerEntry','updateLedgerEntry'].includes(method);
+   const ledgerSave=['saveLedgerEntry','updateLedgerEntry'].includes(method),isMerge=method==='mergeLedgerCustomers';
    if(method==='saveBill')await load(false,['Bills','Customers','Settings']);
    const standalone=isLedgerStandaloneMode(),guarded=ledgerSave||(method==='saveBill'&&!standalone);
-   if(method!=='saveBill'||!standalone)await load(guarded||['getCustomerReconciliation','getCustomerAgeing'].includes(method),ledgerSave?(args?.[0]?.billId!==undefined&&!standalone?['Ledger','Ledger Parties','Bills']:['Ledger','Ledger Parties']):names);
+   if(method!=='saveBill'||!standalone)await load(guarded||isMerge||['getCustomerReconciliation','getCustomerAgeing'].includes(method),method==='getSalesReportSummary'?['Ledger','Ledger Parties']:ledgerSave?(args?.[0]?.billId!==undefined&&!standalone?['Ledger','Ledger Parties','Bills']:['Ledger','Ledger Parties']):isMerge?(standalone?['Ledger','Ledger Parties','Bills','Settings']:names):names);
    args=structuredClone(args||[]);if(guarded)warnDuplicate(method,args);
    if((['saveLedgerEntry','updateLedgerEntry','saveCashbookEntry'].includes(method)||(method==='saveBill'&&!standalone))&&args[0]?.pictureData){args[0]._uploadedPictureUrl=localFirst?(await native('stagePicture',args[0])).url:await remote('storeFirestorePicture',[args[0]]);}
    const computed=LedgerFirestoreEngine.run(method,args,state);await commit(computed.changes);
@@ -131,7 +131,7 @@
  }
  function successStatus(method){
    if(localFirst){
-    if(method==='retrySyncConnection'||method==='syncLedgerOnly'||/^(save|delete|restore|permanently|empty|update|import|set|undo)/.test(method))lastFailure=null;
+    if(method==='retrySyncConnection'||method==='syncLedgerOnly'||/^(save|delete|restore|permanently|empty|update|import|set|undo|merge)/.test(method))lastFailure=null;
     if(lastFailure){syncStatus('error',lastFailure);return;}
     const msg=String(phoneSync.error||''),conflict=/review/i.test(msg),transient=/^Saved on phone(?:\s*·|\.)\s*background sync/i.test(msg);
     if(phoneSync.syncRunning)syncStatus('syncing',{operation:'background'});
@@ -142,7 +142,7 @@
     return;
    }
    if(method==='retrySyncConnection'||method==='syncLedgerOnly'){lastFailure=null;syncStatus('refreshed');}
-   else if(/^(save|delete|restore|permanently|empty|update|import|set|undo)/.test(method)){lastFailure=null;syncStatus('saved');}
+   else if(/^(save|delete|restore|permanently|empty|update|import|set|undo|merge)/.test(method)){lastFailure=null;syncStatus('saved');}
    else if(lastFailure)syncStatus('error',lastFailure);
    else syncStatus(window.__firestoreOffline?'offline':'connected');
  }
@@ -156,7 +156,7 @@
    if(property==='withUserObject')return value=>runner(success,failure,value);
    return (...args)=>{
      const method=String(property),result=queue.then(async()=>{
-       activeAction=actionInfo(method,args);const showSyncing=!localFirst||method==='retrySyncConnection'||method==='syncLedgerOnly'||/^(save|delete|restore|permanently|empty|update|import|set|undo)/.test(method);if(showSyncing)syncStatus('syncing',{operation:method});
+       activeAction=actionInfo(method,args);const showSyncing=!localFirst||method==='retrySyncConnection'||method==='syncLedgerOnly'||/^(save|delete|restore|permanently|empty|update|import|set|undo|merge)/.test(method);if(showSyncing)syncStatus('syncing',{operation:method});
        try{const value=withPictures(await execute(method,args));if(!value?.deferredResult&&!value?.deferredPdf)successStatus(method);return value;}
        catch(error){activeAction=null;failureStatus(method,error);throw error;}
        finally{activeAction=null;}

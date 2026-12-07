@@ -1013,7 +1013,7 @@ if(demoLedger){const idx=entries.findIndex(x=>x.entryId===data.entryId);const ob
   document.head.appendChild(statementDesign);
   const profileDialog=document.createElement('dialog');
   profileDialog.id='ledgerCustomerProfile';
-  profileDialog.innerHTML='<header class="profile-top"><button type="button" id="profileBack" aria-label="Back">←</button><h2>Customer Profile</h2><span></span></header><section class="profile-photo"><div class="profile-avatar-wrap"><span id="profileInitials"></span><img id="profileAvatar" alt="Customer profile photo" hidden></div><div class="profile-photo-actions"><label class="profile-photo-button">Edit photo<input id="profilePhotoFile" type="file" accept="image/jpeg,image/png,image/webp" hidden></label><label class="profile-photo-button ll-camera-btn">📷 Camera<input id="profilePhotoCamera" type="file" accept="image/*" capture="environment" hidden></label></div></section><form id="customerProfileForm"><input type="hidden" name="photoData"><label>Name<input name="name" required></label><label>Mobile Number<input name="mobile" type="tel"></label><label>Add Address<textarea name="address" rows="2"></textarea></label><label>GSTIN<input name="gstNumber" autocapitalize="characters"></label><div class="grid"><label>City<input name="city"></label><label>State<input name="state"></label></div><label>Account type<select name="partyType"><option value="Customer">Customer</option><option value="Supplier">Supplier</option></select></label><button type="button" id="profileRoleToggle">Change to Supplier</button><section class="profile-settings"><h3>Customer Settings</h3><label class="profile-sms-setting"><input type="checkbox" id="profileSmsPrompt"> Show SMS action on the statement</label><small>Opens Messages for your review; it never sends automatically.</small></section><p id="profileStatus" role="status" aria-live="polite"></p><button type="submit" id="profileSave">Save profile</button><button type="button" id="profileHide">Hide customer</button><button type="button" id="profileDelete">Delete customer</button></form>';
+  profileDialog.innerHTML='<header class="profile-top"><button type="button" id="profileBack" aria-label="Back">←</button><h2>Customer Profile</h2><span></span></header><section class="profile-photo"><div class="profile-avatar-wrap"><span id="profileInitials"></span><img id="profileAvatar" alt="Customer profile photo" hidden></div><div class="profile-photo-actions"><label class="profile-photo-button">Edit photo<input id="profilePhotoFile" type="file" accept="image/jpeg,image/png,image/webp" hidden></label><label class="profile-photo-button ll-camera-btn">📷 Camera<input id="profilePhotoCamera" type="file" accept="image/*" capture="environment" hidden></label></div></section><form id="customerProfileForm"><input type="hidden" name="photoData"><label>Name<input name="name" required></label><label>Mobile Number<input name="mobile" type="tel"></label><label>Add Address<textarea name="address" rows="2"></textarea></label><label>GSTIN<input name="gstNumber" autocapitalize="characters"></label><div class="grid"><label>City<input name="city"></label><label>State<input name="state"></label></div><label>Notes<textarea name="notes" rows="2" placeholder="Alternate numbers, addresses &amp; notes"></textarea></label><label>Account type<select name="partyType"><option value="Customer">Customer</option><option value="Supplier">Supplier</option></select></label><button type="button" id="profileRoleToggle">Change to Supplier</button><section class="profile-settings"><h3>Customer Settings</h3><label class="profile-sms-setting"><input type="checkbox" id="profileSmsPrompt"> Show SMS action on the statement</label><small>Opens Messages for your review; it never sends automatically.</small></section><p id="profileStatus" role="status" aria-live="polite"></p><button type="submit" id="profileSave">Save profile</button><button type="button" id="profileMerge">Merge into another party</button><button type="button" id="profileHide">Hide customer</button><button type="button" id="profileDelete">Delete customer</button></form>';
   document.body.appendChild(profileDialog);
   const profileForm=profileDialog.querySelector('#customerProfileForm'),profileStatus=profileDialog.querySelector('#profileStatus');
   function showCustomerProfile(){
@@ -1022,7 +1022,7 @@ if(demoLedger){const idx=entries.findIndex(x=>x.entryId===data.entryId);const ob
     profileDialog.querySelector('.profile-settings h3').textContent=role+' Settings';
     profileDialog.querySelector('#profileDelete').textContent='Delete '+role.toLowerCase();
     profileForm.elements.name.value=party.name||selectedParty;
-    ['mobile','address','gstNumber','city','state'].forEach(key=>profileForm.elements[key].value=party[key]||'');
+    ['mobile','address','gstNumber','city','state','notes'].forEach(key=>profileForm.elements[key].value=party[key]||'');
     profileForm.elements.partyType.value=party.partyType||'Customer';
     profileDialog.querySelector('#profileRoleToggle').textContent=profileForm.elements.partyType.value==='Customer'?'Change to Supplier':'Change to Customer';
     profileForm.elements.photoData.value=party.photoData||'';
@@ -1063,7 +1063,7 @@ if(demoLedger){const idx=entries.findIndex(x=>x.entryId===data.entryId);const ob
   }
   profileForm.onsubmit=e=>{
     e.preventDefault();const data=Object.fromEntries(new FormData(profileForm));data.originalName=selectedParty;if(!window.reviewCustomerDuplicate(data,parties,selectedParty)){profileStatus.textContent='Review the matching customer before saving.';return;}
-    data.notes=(parties.find(x=>x.name===selectedParty)||{}).notes||'';data.hidden=!!(parties.find(x=>x.name===selectedParty)||{}).hidden;
+    data.notes=String(data.notes!==undefined?data.notes:((parties.find(x=>x.name===selectedParty)||{}).notes||'')).trim();data.hidden=!!(parties.find(x=>x.name===selectedParty)||{}).hidden;
     const button=profileDialog.querySelector('#profileSave');button.disabled=true;profileStatus.textContent='Saving customer profile…';
     if(demoLedger){const index=parties.findIndex(x=>x.name===selectedParty),oldName=selectedParty;
       if(parties.some((x,i)=>i!==index&&x.name.toLowerCase()===String(data.name).trim().toLowerCase())){profileStatus.textContent='A customer with this name already exists.';button.disabled=false;return;}
@@ -1087,14 +1087,14 @@ if(demoLedger){const idx=entries.findIndex(x=>x.entryId===data.entryId);const ob
     google.script.run.withSuccessHandler(done).withFailureHandler(err=>{button.disabled=false;profileStatus.textContent=err.message;}).deleteLedgerCustomer(selectedParty);
   };
   const profileStyle=document.createElement('style');
-  profileStyle.textContent='#ledgerCustomerProfile{width:min(620px,100%);height:min(100dvh,900px);max-height:100dvh;margin:auto;padding:0;border:0;border-radius:18px;background:#f3f5f2;color:#1b302e}#ledgerCustomerProfile::backdrop{background:#092c286e}#ledgerCustomerProfile .profile-top{position:sticky;top:0;display:grid;grid-template-columns:44px 1fr 44px;align-items:center;padding:10px 16px;background:#174d46;color:white}#ledgerCustomerProfile .profile-top h2{margin:0;font-size:18px}#ledgerCustomerProfile #profileBack{width:40px;margin:0;padding:4px;background:transparent;color:white;font-size:26px}#ledgerCustomerProfile .profile-photo{display:flex;flex-direction:column;align-items:center;gap:9px;padding:22px 14px;background:#e9efeb}#ledgerCustomerProfile .profile-avatar-wrap{display:grid;place-items:center;width:100px;height:100px;overflow:hidden;border-radius:50%;background:#d6ebe2;color:#147563;font-size:32px;font-weight:700}#ledgerCustomerProfile .profile-avatar-wrap img{width:100%;height:100%;object-fit:cover}#ledgerCustomerProfile .profile-photo-button{width:auto;margin:0;padding:8px 14px;border:1px solid #247c6b;border-radius:10px;background:white;color:#176754}#customerProfileForm{display:grid;gap:12px;padding:16px}#customerProfileForm>label{display:grid;gap:5px;padding:10px 12px;border:1px solid #e0e7e2;border-radius:12px;background:white;color:#718079;font-size:12px}#customerProfileForm input:not([type=checkbox]),#customerProfileForm textarea,#customerProfileForm select{width:100%;padding:8px 0;border:0;background:white;color:#20362f;font-size:16px}#customerProfileForm .profile-settings{padding:14px;border:1px solid #e0e7e2;border-radius:12px;background:white}#customerProfileForm .profile-settings h3{margin:0 0 12px;font-size:14px}#customerProfileForm .profile-sms-setting{display:flex;align-items:center;gap:8px;font-size:14px}#customerProfileForm .profile-settings small{display:block;margin:8px 0 0 25px;color:#718079;font-size:11px}#customerProfileForm #profileStatus{color:#176754;font-size:13px}#customerProfileForm #profileHide,#customerProfileForm #profileDelete{background:white;color:#176754;border:1px solid #b6d4c9}#customerProfileForm #profileDelete{color:#ab3343;border-color:#edcfd4}#statementViewSettings{display:block;width:auto;margin:3px 0;padding:0;background:transparent;color:#e8f4ee;font-size:12px;text-align:left}#statementPartyType{display:inline-block;margin:5px 0;padding:2px 8px;border-radius:12px;background:#ffffff2b;color:white;font-size:11px}#statementAvatar img{width:100%;height:100%;object-fit:cover;border-radius:50%}';document.head.appendChild(profileStyle);
+  profileStyle.textContent='#ledgerCustomerProfile{width:min(620px,100%);height:min(100dvh,900px);max-height:100dvh;margin:auto;padding:0;border:0;border-radius:18px;background:#f3f5f2;color:#1b302e}#ledgerCustomerProfile::backdrop{background:#092c286e}#ledgerCustomerProfile .profile-top{position:sticky;top:0;display:grid;grid-template-columns:44px 1fr 44px;align-items:center;padding:10px 16px;background:#174d46;color:white}#ledgerCustomerProfile .profile-top h2{margin:0;font-size:18px}#ledgerCustomerProfile #profileBack{width:40px;margin:0;padding:4px;background:transparent;color:white;font-size:26px}#ledgerCustomerProfile .profile-photo{display:flex;flex-direction:column;align-items:center;gap:9px;padding:22px 14px;background:#e9efeb}#ledgerCustomerProfile .profile-avatar-wrap{display:grid;place-items:center;width:100px;height:100px;overflow:hidden;border-radius:50%;background:#d6ebe2;color:#147563;font-size:32px;font-weight:700}#ledgerCustomerProfile .profile-avatar-wrap img{width:100%;height:100%;object-fit:cover}#ledgerCustomerProfile .profile-photo-button{width:auto;margin:0;padding:8px 14px;border:1px solid #247c6b;border-radius:10px;background:white;color:#176754}#customerProfileForm{display:grid;gap:12px;padding:16px}#customerProfileForm>label{display:grid;gap:5px;padding:10px 12px;border:1px solid #e0e7e2;border-radius:12px;background:white;color:#718079;font-size:12px}#customerProfileForm input:not([type=checkbox]),#customerProfileForm textarea,#customerProfileForm select{width:100%;padding:8px 0;border:0;background:white;color:#20362f;font-size:16px}#customerProfileForm .profile-settings{padding:14px;border:1px solid #e0e7e2;border-radius:12px;background:white}#customerProfileForm .profile-settings h3{margin:0 0 12px;font-size:14px}#customerProfileForm .profile-sms-setting{display:flex;align-items:center;gap:8px;font-size:14px}#customerProfileForm .profile-settings small{display:block;margin:8px 0 0 25px;color:#718079;font-size:11px}#customerProfileForm #profileStatus{color:#176754;font-size:13px}#customerProfileForm #profileMerge,#customerProfileForm #profileHide,#customerProfileForm #profileDelete{background:white;color:#176754;border:1px solid #b6d4c9}#customerProfileForm #profileDelete{color:#ab3343;border-color:#edcfd4}#statementViewSettings{display:block;width:auto;margin:3px 0;padding:0;background:transparent;color:#e8f4ee;font-size:12px;text-align:left}#statementPartyType{display:inline-block;margin:5px 0;padding:2px 8px;border-radius:12px;background:#ffffff2b;color:white;font-size:11px}#statementAvatar img{width:100%;height:100%;object-fit:cover;border-radius:50%}';document.head.appendChild(profileStyle);
 
   const overviewHeading=document.createElement('div');overviewHeading.className='ledger-overview-heading';head.prepend(overviewHeading);overviewHeading.append(document.querySelector('#ledgerBrandName'),document.querySelector('#ledgerRefresh'));
   // Keep everyday profile edits short; supplementary fields remain in the same form.
   const profileAdditional=document.createElement('details');profileAdditional.id='profileAdditional';
   profileAdditional.innerHTML='<summary>Address, tax & reminders</summary><div></div>';
   const addressLabel=profileForm.address.closest('label'),taxLabel=profileForm.gstNumber.closest('label'),cityGrid=profileForm.city.closest('.grid'),settingsPanel=profileForm.querySelector('.profile-settings');
-  addressLabel.before(profileAdditional);profileAdditional.lastElementChild.append(addressLabel,taxLabel,cityGrid,settingsPanel,profileForm.partyType.closest('label'),profileDialog.querySelector('#profileRoleToggle'),profileDialog.querySelector('#profileHide'),profileDialog.querySelector('#profileDelete'));
+  addressLabel.before(profileAdditional);profileAdditional.lastElementChild.append(addressLabel,taxLabel,cityGrid,profileForm.notes.closest('label'),settingsPanel,profileForm.partyType.closest('label'),profileDialog.querySelector('#profileRoleToggle'),profileDialog.querySelector('#profileMerge'),profileDialog.querySelector('#profileHide'),profileDialog.querySelector('#profileDelete'));
   profileDialog.addEventListener('close',()=>{profileAdditional.open=false;});
   const profileClose=document.createElement('button');profileClose.type='button';profileClose.id='profileClose';profileClose.setAttribute('aria-label','Close profile');profileClose.textContent='×';profileClose.onclick=()=>profileDialog.close();
   profileDialog.querySelector('.profile-top').lastElementChild.replaceWith(profileClose);
@@ -1217,8 +1217,125 @@ if(demoLedger){const idx=entries.findIndex(x=>x.entryId===data.entryId);const ob
   const periodTotals=document.createElement('p');periodTotals.id='statementPeriodTotals';periodTotals.hidden=true;document.querySelector('#ledgerStatementView .statement-columns').before(periodTotals);
   document.querySelector('#statementPeriodApply').onclick=()=>document.querySelector('#statementFrom').onchange();
   const periodPrintStyle=document.createElement('style');periodPrintStyle.textContent='@media print{.statement-period{display:none!important}}';document.head.appendChild(periodPrintStyle);
-  const toolsPanel=document.createElement('details');toolsPanel.className='ledger-extra-tools';toolsPanel.style='margin:14px;font-size:14px';toolsPanel.innerHTML='<summary>Ledger tools</summary><label style="display:flex;align-items:center;gap:8px;padding:8px 10px"><input type="checkbox" id="ledgerShowHidden"> Show hidden customers and suppliers</label><button type="button" id="ledgerBackupDownload">Download Ledger backup</button><p id="ledgerBackupStatus"></p><small>Ledger contacts and transactions only. Drive pictures are saved as links.</small>';document.querySelector('#ledgerPartyList').before(toolsPanel);document.querySelector('#ledgerShowHidden').onchange=drawPartyList;
-  const toolsStyle=document.createElement('style');toolsStyle.textContent='#ledgerPage.ledger-detail-open>.ledger-extra-tools{display:none!important}.ledger-reminder-tag{color:#b9002c!important;font-size:11px!important}';document.head.appendChild(toolsStyle);
+  const overviewNotice=document.createElement('p');overviewNotice.id='ledgerOverviewNotice';overviewNotice.className='ll-merge-overview-notice';overviewNotice.setAttribute('role','status');overviewNotice.setAttribute('aria-live','polite');overviewNotice.hidden=true;
+  const toolsPanel=document.createElement('details');toolsPanel.className='ledger-extra-tools';toolsPanel.innerHTML='<summary>Tools</summary><label class="ll-tools-toggle"><input type="checkbox" id="ledgerShowHidden"><span>Show hidden customers &amp; suppliers</span></label><div class="ll-tools-section-label">Ledger actions</div><button type="button" id="ledgerStatsOpen">Ledger summary &amp; top customers</button><button type="button" id="ledgerMergeOpen">Merge customers / parties</button><button type="button" id="ledgerBackupDownload">Download Ledger backup</button><p id="ledgerBackupStatus"></p><small class="ll-tools-note">Ledger contacts &amp; transactions only. Drive photos are saved as links.</small>';document.querySelector('#ledgerPartyList').before(overviewNotice,toolsPanel);document.querySelector('#ledgerShowHidden').onchange=drawPartyList;
+  const mergeDialog=document.createElement('dialog');mergeDialog.id='ledgerMergeDialog';mergeDialog.className='ledger-tools-dialog';mergeDialog.setAttribute('aria-labelledby','ledgerMergeTitle');
+  mergeDialog.innerHTML='<header><h2 id="ledgerMergeTitle">Merge Ledger Parties</h2><button type="button" id="ledgerMergeClose" aria-label="Close merge dialog">×</button></header><p class="ll-merge-intro">Combine a duplicate party into your kept party. All transactions, receipts, GSTIN, address, phones and notes are preserved without losing any data.</p><div class="ll-merge-pickers"><label>Merge from (duplicate removed)<select id="mergeSourceSelect"></select></label><div class="ll-merge-swap-row"><button type="button" id="mergeSwapBtn">⇄ Swap From / Keep</button></div><label>Merge into (kept account)<select id="mergeTargetSelect"></select></label></div><section id="mergePreviewBox" class="ll-merge-preview" hidden><div id="mergeCompareCards" class="ll-merge-cards"></div><div id="mergeCombinedCard" class="ll-merge-combined"></div><p id="mergeTypeWarning" class="ll-merge-warn" hidden></p><details class="ll-merge-details" open><summary>Combined profile details (review or edit)</summary><div class="ll-merge-fields"><div class="tool-grid"><label>Primary mobile<input id="mergeMobile" type="tel" placeholder="Mobile number"></label><label>Account type<select id="mergePartyType"><option value="Customer">Customer</option><option value="Supplier">Supplier</option></select></label></div><label>GSTIN<input id="mergeGst" autocapitalize="characters" placeholder="GSTIN"></label><label>Address<textarea id="mergeAddress" rows="2" placeholder="Street address"></textarea></label><div class="tool-grid"><label>City<input id="mergeCity" placeholder="City"></label><label>State<input id="mergeState" placeholder="State"></label></div><label>Combined notes &amp; preserved alternate details<textarea id="mergeNotes" rows="3" placeholder="All merged notes and secondary contacts"></textarea></label><small id="mergePhotoNote"></small></div></details></section><p id="mergeStatus" role="status" aria-live="polite"></p><button type="button" id="ledgerMergeConfirm" disabled>Merge Parties &amp; Keep All Data</button>';
+  document.body.append(mergeDialog);
+  if(!document.getElementById('ll-merge-dialog-style')){const ms=document.createElement('style');ms.id='ll-merge-dialog-style';ms.textContent='#ledgerMergeDialog .ll-merge-intro{margin:4px 0 12px;color:#546e66;font-size:12px;line-height:1.45}#ledgerMergeDialog .ll-merge-pickers{display:grid;gap:8px}#ledgerMergeDialog .ll-merge-swap-row{display:flex;justify-content:flex-end}#ledgerMergeDialog #mergeSwapBtn{width:auto!important;min-height:32px;margin:0;padding:5px 12px!important;border:1px solid #b8dbcb!important;border-radius:8px!important;background:#f3faf6!important;color:#176754!important;font-size:12px!important;font-weight:600!important;box-shadow:none!important}#ledgerOverviewNotice{margin:10px 14px 4px;padding:10px 12px;border:1px solid #b8dbcb;border-radius:12px;background:#edf8f2;color:#123d37;font-size:13px;font-weight:600;line-height:1.4}html[data-ui-theme=dark] #ledgerOverviewNotice{background:#14332a!important;border-color:#266350!important;color:#e9fff6!important}#ledgerMergeDialog .ll-merge-preview{margin:12px 0;display:grid;gap:10px}#ledgerMergeDialog .ll-merge-cards{display:grid;grid-template-columns:1fr 1fr;gap:8px}#ledgerMergeDialog .ll-merge-mini{padding:10px 11px;border:1px solid #dce7df;border-left:3px solid #c94a5a;border-radius:11px;background:#fafcfb;font-size:12px}#ledgerMergeDialog .ll-merge-mini+.ll-merge-mini{border-left-color:#176754;background:#f5fbf8}#ledgerMergeDialog .ll-merge-mini strong{display:block;margin:2px 0;font-size:13.5px;color:#123d37;overflow-wrap:anywhere}#ledgerMergeDialog .ll-merge-mini small{font-variant-numeric:tabular-nums}#ledgerMergeDialog .ll-merge-combined{padding:11px 12px;border:1px solid #b8dbcb;border-radius:12px;background:#edf8f2;color:#123d37;font-size:12.5px}#ledgerMergeDialog .ll-merge-combined strong{display:block;font-size:14px;margin-bottom:3px}#ledgerMergeDialog .ll-merge-warn{margin:0;padding:8px 10px;border-radius:9px;background:#fff4e5;color:#8a4b00;font-size:12px}#ledgerMergeDialog .ll-merge-details{border:1px solid #d6e4dc;border-radius:12px;padding:10px 12px;background:#fafcfb}#ledgerMergeDialog .ll-merge-details summary{cursor:pointer;font-size:12.5px;font-weight:650;color:#176754!important}#ledgerMergeDialog .ll-merge-fields{display:grid;gap:8px;margin-top:9px}#ledgerMergeDialog .ll-merge-fields label{margin-top:0!important;font-size:12px!important}#ledgerMergeDialog .ll-merge-fields .tool-grid{margin:0!important;gap:8px!important}#ledgerMergeDialog #ledgerMergeConfirm{min-height:44px!important;border:0!important;border-radius:11px!important;background:linear-gradient(135deg,#123d37,#1c5a4f)!important;color:#fff!important;font-weight:700!important;margin-top:6px;box-shadow:none!important}#ledgerMergeDialog #ledgerMergeConfirm:disabled{opacity:.48!important}@media(max-width:440px){#ledgerMergeDialog .ll-merge-cards{grid-template-columns:1fr}}html[data-ui-theme=dark] #ledgerMergeDialog .ll-merge-mini,html[data-ui-theme=dark] #ledgerMergeDialog .ll-merge-details{background:#1b1b1b!important;border-color:#3a3a3a!important}html[data-ui-theme=dark] #ledgerMergeDialog .ll-merge-mini{border-left-color:#e06c7a!important}html[data-ui-theme=dark] #ledgerMergeDialog .ll-merge-mini+.ll-merge-mini{border-left-color:#35b88f!important}html[data-ui-theme=dark] #ledgerMergeDialog .ll-merge-details summary{color:#9de8ca!important}html[data-ui-theme=dark] #ledgerMergeDialog .ll-merge-combined{background:#14332a!important;border-color:#266350!important;color:#e9fff6!important}html[data-ui-theme=dark] #ledgerMergeDialog .ll-merge-warn{background:#3d280e!important;color:#ffdca8!important}html[data-ui-theme=dark] #ledgerMergeDialog #mergeSwapBtn{background:#242424!important;border-color:#444!important;color:#9de8ca!important}html[data-ui-theme=dark] #ledgerMergeDialog #ledgerMergeConfirm{background:#218873!important;color:#fff!important}';document.head.append(ms);}
+  let mergePreviewReq=0,mergeBusy=false;
+  const mergeEl=id=>mergeDialog.querySelector('#'+id);
+  function composeMergedPreviewFields(sourceParty,targetParty){
+    const s=sourceParty||{},t=targetParty||{};
+    const pick=(a,b)=>String(a||'').trim()||String(b||'').trim();
+    const mobile=pick(t.mobile,s.mobile),address=pick(t.address,s.address),gst=pick(t.gstNumber,s.gstNumber),city=pick(t.city,s.city),state=pick(t.state,s.state);
+    const seen=new Set(),lines=[];
+    const add=txt=>String(txt||'').split(/\r?\n/).map(v=>v.trim()).filter(Boolean).forEach(line=>{const k=line.toLowerCase();if(!seen.has(k)){seen.add(k);lines.push(line);}});
+    add(t.notes);add(s.notes);
+    const sMob=String(s.mobile||'').trim(),tMob=String(t.mobile||'').trim();
+    if(sMob&&sMob!==mobile)add('Alt mobile: '+sMob);if(tMob&&tMob!==mobile)add('Alt mobile: '+tMob);
+    const sAddr=String(s.address||'').trim(),tAddr=String(t.address||'').trim();
+    if(sAddr&&sAddr.toLowerCase()!==address.toLowerCase())add('Alt address: '+sAddr);if(tAddr&&tAddr.toLowerCase()!==address.toLowerCase())add('Alt address: '+tAddr);
+    const sGst=String(s.gstNumber||'').trim(),tGst=String(t.gstNumber||'').trim();
+    if(sGst&&sGst.toLowerCase()!==gst.toLowerCase())add('Alt GSTIN: '+sGst);if(tGst&&tGst.toLowerCase()!==gst.toLowerCase())add('Alt GSTIN: '+tGst);
+    const sCity=String(s.city||'').trim(),tCity=String(t.city||'').trim();
+    if(sCity&&sCity.toLowerCase()!==city.toLowerCase())add('Alt city: '+sCity);if(tCity&&tCity.toLowerCase()!==city.toLowerCase())add('Alt city: '+tCity);
+    const sState=String(s.state||'').trim(),tState=String(t.state||'').trim();
+    if(sState&&sState.toLowerCase()!==state.toLowerCase())add('Alt state: '+sState);if(tState&&tState.toLowerCase()!==state.toLowerCase())add('Alt state: '+tState);
+    return {mobile,address,gstNumber:gst,city,state,partyType:t.partyType==='Supplier'?'Supplier':'Customer',notes:lines.join('\n'),photoData:t.photoData||s.photoData||''};
+  }
+  function populateMergeSelects(presetSource='',presetTarget=''){
+    const sorted=[...parties].sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),undefined,{sensitivity:'base'}));
+    const optsHtml=(placeholder,exclude='')=>'<option value="">'+placeholder+'</option>'+sorted.filter(p=>!exclude||p.name.toLowerCase()!==exclude.toLowerCase()).map(p=>'<option value="'+esc(p.name)+'">'+esc(p.name)+' ('+esc(p.partyType||'Customer')+(p.hidden?' · hidden':'')+')</option>').join('');
+    mergeEl('mergeSourceSelect').innerHTML=optsHtml('Select duplicate party to merge...');
+    mergeEl('mergeTargetSelect').innerHTML=optsHtml('Select party to keep...');
+    if(presetSource&&sorted.some(p=>p.name.toLowerCase()===presetSource.toLowerCase()))mergeEl('mergeSourceSelect').value=sorted.find(p=>p.name.toLowerCase()===presetSource.toLowerCase()).name;
+    if(presetTarget&&sorted.some(p=>p.name.toLowerCase()===presetTarget.toLowerCase()))mergeEl('mergeTargetSelect').value=sorted.find(p=>p.name.toLowerCase()===presetTarget.toLowerCase()).name;
+    if(!mergeEl('mergeTargetSelect').value&&sorted.length>1){const src=mergeEl('mergeSourceSelect').value.toLowerCase();const fallback=sorted.find(p=>p.name.toLowerCase()!==src&&(p.partyType||'Customer')===ledgerTab)||sorted.find(p=>p.name.toLowerCase()!==src);if(fallback&&presetSource)mergeEl('mergeTargetSelect').value=fallback.name;}
+  }
+  async function updateMergePreview(){
+    const req=++mergePreviewReq;
+    const srcName=mergeEl('mergeSourceSelect').value,tgtName=mergeEl('mergeTargetSelect').value;
+    const box=mergeEl('mergePreviewBox'),confirmBtn=mergeEl('ledgerMergeConfirm'),status=mergeEl('mergeStatus');
+    if(!srcName||!tgtName){box.hidden=true;confirmBtn.disabled=true;status.textContent=parties.length<2?'Add at least 2 parties in Ledger before merging.':'Choose both parties to preview the combined details.';return;}
+    if(srcName.toLowerCase()===tgtName.toLowerCase()){box.hidden=true;confirmBtn.disabled=true;status.textContent='Choose two different parties to merge.';return;}
+    const srcParty=parties.find(p=>p.name===srcName)||{},tgtParty=parties.find(p=>p.name===tgtName)||{};
+    const merged=composeMergedPreviewFields(srcParty,tgtParty);
+    mergeEl('mergeMobile').value=merged.mobile;mergeEl('mergeGst').value=merged.gstNumber;mergeEl('mergeAddress').value=merged.address;mergeEl('mergeCity').value=merged.city;mergeEl('mergeState').value=merged.state;mergeEl('mergePartyType').value=merged.partyType;mergeEl('mergeNotes').value=merged.notes;
+    mergeEl('mergePhotoNote').textContent=tgtParty.photoData?'Kept profile photo: using kept party photo.':srcParty.photoData?'Kept profile photo: copying photo from duplicate party.':'No profile photo on either party.';
+    const warnEl=mergeEl('mergeTypeWarning'),sType=srcParty.partyType||'Customer',tType=tgtParty.partyType||'Customer';
+    warnEl.hidden=sType===tType;if(!warnEl.hidden)warnEl.textContent='Note: Merging a '+sType+' ("'+srcName+'") into a '+tType+' ("'+tgtName+'"). Combined account type is set to '+merged.partyType+'.';
+    const renderMetrics=(sStats,tStats)=>{
+      const totalEntries=sStats.count!=null&&tStats.count!=null?(sStats.count+tStats.count)+' combined transactions':'All transactions combined';
+      const combinedBal=Math.round((Number(sStats.balance||0)+Number(tStats.balance||0))*100)/100;
+      const fmt=v=>'₹'+Math.abs(Number(v)||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
+      mergeEl('mergeCompareCards').innerHTML='<div class="ll-merge-mini"><span>From (removed)</span><strong>'+esc(srcName)+'</strong><small>'+esc(sType)+(sStats.count!=null?' · '+sStats.count+' entries':'')+' · '+esc(balanceText(sStats.balance||0))+'</small></div><div class="ll-merge-mini"><span>Into (kept)</span><strong>'+esc(tgtName)+'</strong><small>'+esc(tType)+(tStats.count!=null?' · '+tStats.count+' entries':'')+' · '+esc(balanceText(tStats.balance||0))+'</small></div>';
+      mergeEl('mergeCombinedCard').innerHTML='<strong>Combined result: '+esc(tgtName)+'</strong><div>'+esc(totalEntries)+' · New balance: '+esc((combinedBal<0?'You owe ':'They owe ')+fmt(combinedBal))+(combinedBal===0?' (Settled)':'')+'</div>';
+      box.hidden=false;confirmBtn.disabled=mergeBusy;status.textContent='Ready to merge without losing any transactions or profile fields.';
+    };
+    const ov=Array.isArray(cachedLedgerSnapshot?.overview)?cachedLedgerSnapshot.overview:[];
+    const quickStat=name=>{if(demoLedger){const rows=entries.filter(e=>e.customer.toLowerCase()===name.toLowerCase());return {count:rows.length,balance:rows.reduce((a,e)=>a+(e.kind==='gave'?Number(e.amount):-Number(e.amount)),0)};}const row=ov.find(r=>String(r.name).toLowerCase()===name.toLowerCase());return {count:null,balance:Number(row?.balance)||0};};
+    renderMetrics(quickStat(srcName),quickStat(tgtName));
+    if(!demoLedger){
+      try{
+        const [sr,tr]=await Promise.all([new Promise((res,rej)=>google.script.run.withSuccessHandler(res).withFailureHandler(rej).getLedger({customer:srcName})),new Promise((res,rej)=>google.script.run.withSuccessHandler(res).withFailureHandler(rej).getLedger({customer:tgtName}))]);
+        if(req!==mergePreviewReq||!mergeDialog.open)return;
+        renderMetrics({count:sr?.summary?.entryCount??0,balance:sr?.summary?.closingBalance??0},{count:tr?.summary?.entryCount??0,balance:tr?.summary?.closingBalance??0});
+      }catch(_){}
+    }
+  }
+  function openMergeDialog(presetSource=''){
+    if(demoLedger){parties=localParties();entries=localEntries();}
+    populateMergeSelects(presetSource,'');
+    mergeEl('mergeStatus').textContent='';
+    if(!mergeDialog.open)mergeDialog.showModal();
+    updateMergePreview();
+  }
+  mergeEl('ledgerMergeClose').onclick=()=>{if(!mergeBusy)mergeDialog.close();};
+  mergeDialog.addEventListener('cancel',e=>{if(mergeBusy)e.preventDefault();});
+  mergeEl('mergeSourceSelect').onchange=updateMergePreview;
+  mergeEl('mergeTargetSelect').onchange=updateMergePreview;
+  mergeEl('mergeSwapBtn').onclick=()=>{const a=mergeEl('mergeSourceSelect').value,b=mergeEl('mergeTargetSelect').value;mergeEl('mergeSourceSelect').value=b;mergeEl('mergeTargetSelect').value=a;updateMergePreview();};
+  mergeEl('ledgerMergeConfirm').onclick=async()=>{
+    if(mergeBusy)return;
+    const srcName=mergeEl('mergeSourceSelect').value,tgtName=mergeEl('mergeTargetSelect').value;
+    if(!srcName||!tgtName||srcName.toLowerCase()===tgtName.toLowerCase())return;
+    if(!confirm('Merge "'+srcName+'" into "'+tgtName+'"?\n\nAll transactions, photos, notes and profile details will be combined under "'+tgtName+'" without losing any data.'))return;
+    const srcParty=parties.find(p=>p.name===srcName)||{},tgtParty=parties.find(p=>p.name===tgtName)||{};
+    const payload={sourceName:srcName,targetName:tgtName,mobile:mergeEl('mergeMobile').value.trim(),gstNumber:mergeEl('mergeGst').value.trim(),address:mergeEl('mergeAddress').value.trim(),city:mergeEl('mergeCity').value.trim(),state:mergeEl('mergeState').value.trim(),partyType:mergeEl('mergePartyType').value==='Supplier'?'Supplier':'Customer',notes:mergeEl('mergeNotes').value.trim(),photoData:tgtParty.photoData||srcParty.photoData||''};
+    const migrateLocalMeta=(fromName,toName)=>{try{const rSrc=localStorage.getItem('ledgerReminder:'+fromName),rTgt=localStorage.getItem('ledgerReminder:'+toName);if(rSrc&&!rTgt)localStorage.setItem('ledgerReminder:'+toName,rSrc);if(rSrc!==null)localStorage.removeItem('ledgerReminder:'+fromName);const sSrc=localStorage.getItem('ledgerSmsPrompt:'+fromName),sTgt=localStorage.getItem('ledgerSmsPrompt:'+toName);if(sSrc&&sTgt===null)localStorage.setItem('ledgerSmsPrompt:'+toName,sSrc);if(sSrc!==null)localStorage.removeItem('ledgerSmsPrompt:'+fromName);}catch(_){}};
+    mergeBusy=true;mergeEl('ledgerMergeConfirm').disabled=true;mergeEl('mergeStatus').textContent='Merging parties and preserving all data…';
+    try{
+      let moved=0;
+      if(demoLedger){
+        const srcKey=srcName.toLowerCase(),tgtKey=tgtName.toLowerCase();
+        entries.forEach(e=>{if(String(e.customer||'').trim().toLowerCase()===srcKey){e.customer=tgtName;moved++;}});
+        const tIdx=parties.findIndex(p=>String(p.name||'').trim().toLowerCase()===tgtKey);
+        if(tIdx>=0)parties[tIdx]={...parties[tIdx],name:tgtName,mobile:payload.mobile,gstNumber:payload.gstNumber,address:payload.address,city:payload.city,state:payload.state,partyType:payload.partyType,notes:payload.notes,photoData:payload.photoData,hidden:false};
+        parties=parties.filter(p=>String(p.name||'').trim().toLowerCase()!==srcKey);
+        saveLocalParties();saveLocalEntries();migrateLocalMeta(srcName,tgtName);
+        fillPartySelect();drawPartyList();
+      }else{
+        const res=await new Promise((resolve,reject)=>google.script.run.withSuccessHandler(resolve).withFailureHandler(reject).mergeLedgerCustomers(payload,overviewDates));
+        moved=res?.movedCount||0;
+        migrateLocalMeta(srcName,res?.targetName||tgtName);
+        if(res?.ledgerSync)cacheLedgerSnapshot(res.ledgerSync);
+        fillPartySelect();drawPartyList(res?.overview);
+      }
+      mergeBusy=false;mergeDialog.close();
+      const notice='Merged "'+srcName+'" into "'+tgtName+'" ('+moved+' transaction'+(moved===1?'':'s')+' moved; all details kept).';
+      document.querySelector('#ledgerStatus').textContent=notice;
+      overviewNotice.textContent=notice;overviewNotice.hidden=false;
+      toolsPanel.open=false;
+      window.dispatchEvent(new CustomEvent('ledger-updated'));window.dispatchEvent(new CustomEvent('suppliers-updated'));window.dispatchEvent(new CustomEvent('customers-updated'));
+      if(!document.querySelector('#ledgerBook').hidden&&(selectedParty.toLowerCase()===srcName.toLowerCase()||selectedParty.toLowerCase()===tgtName.toLowerCase())){selectedParty=tgtName;openBook(tgtName);}
+    }catch(error){
+      mergeBusy=false;mergeEl('ledgerMergeConfirm').disabled=false;mergeEl('mergeStatus').textContent='Merge failed; existing records were kept. '+(error?.message||error);
+    }
+  };
+  document.querySelector('#ledgerMergeOpen').onclick=()=>openMergeDialog('');
+  profileDialog.querySelector('#profileMerge').onclick=()=>{const partyName=selectedParty;profileDialog.close();openMergeDialog(partyName);};
+  const toolsStyle=document.createElement('style');toolsStyle.textContent='#ledgerPage.ledger-detail-open>.ledger-extra-tools,#ledgerPage.ledger-detail-open>#ledgerOverviewNotice{display:none!important}.ledger-reminder-tag{color:#b9002c!important;font-size:11px!important}';document.head.appendChild(toolsStyle);
   const statementOptions=document.querySelector('#ledgerStatementView .statement-options');statementOptions.querySelector(':scope > .grid')?.remove();const optionsSummary=statementOptions.querySelector(':scope > summary');if(optionsSummary)optionsSummary.innerHTML='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg><span>Filters</span>';const searches=document.createElement('div');searches.className='statement-filters-inner';searches.innerHTML='<label>Search transactions<input id="statementSearch" type="search" placeholder="Amount, date or invoice number"></label><div class="grid"><label>Type<select id="statementType"><option value="all">All transactions</option><option value="gave">You gave</option><option value="got">You got</option></select></label><label>Reference<select id="statementMode"><option value="all">All modes</option><option>Cash</option><option>UPI</option><option>Bank transfer</option><option>Cheque</option><option>Credit</option><option>Other</option></select></label></div><div class="statement-export-row"><button type="button" id="statementShare">Share statement PDF</button></div><small>PDF includes all transactions within the From/To dates, plus opening and closing balances.</small><small id="statementFilterCount"></small>';const excelBtn=statementOptions.querySelector('#statementExcel');statementOptions.prepend(searches);if(optionsSummary)statementOptions.prepend(optionsSummary);if(excelBtn)searches.querySelector('.statement-export-row')?.append(excelBtn);[periodPanel,statementOptions].forEach(detail=>detail.addEventListener('toggle',()=>{if(detail.open)(detail===periodPanel?statementOptions:periodPanel).open=false;}));const statementControls=document.createElement('div');statementControls.className='statement-control-row';statement.querySelector('.statement-columns').before(statementControls);statementControls.append(periodPanel,statementOptions,statementRefresh);
   let statementSearchResult=null,statementSearchIndex=new Map();
   function filterStatementCards(){
@@ -5437,11 +5554,19 @@ html body #ledgerPage .ledger-period-open{grid-column:1/-1!important;width:auto!
 
 <script id="shared-action-icons">
 (()=>{
- const paths={refresh:'<path d="M20 7v5h-5M4 17v-5h5M6 6a8 8 0 0 1 13 2M18 18a8 8 0 0 1-13-2"/>',report:'<path d="M5 3h14v18H5zM8 8h8M8 12h8M8 16h5"/>',search:'<circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/>',history:'<path d="M3 4v6h6M4 10a8 8 0 1 1 1 8M12 7v5l3 2"/>',check:'<path d="m4 12 5 5L20 6M4 5h4M16 19h4"/>'};
- for(const [id,name] of [['ledgerRefresh','refresh'],['statementRefresh','refresh'],['bulkStatementsOpen','report'],['ledgerSearchOpen','search'],['ledgerActivityOpen','history'],['reportReconciliationOpen','check'],['workspaceSearchRefresh','refresh'],['reconciliationRefresh','refresh']]){
+ const paths={refresh:'<path d="M20 7v5h-5M4 17v-5h5M6 6a8 8 0 0 1 13 2M18 18a8 8 0 0 1-13-2"/>',report:'<path d="M5 3h14v18H5zM8 8h8M8 12h8M8 16h5"/>',stats:'<path d="M4 19h16M7 16v-5M12 16V7M17 16v-8"/>',search:'<circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/>',history:'<path d="M3 4v6h6M4 10a8 8 0 1 1 1 8M12 7v5l3 2"/>',check:'<path d="m4 12 5 5L20 6M4 5h4M16 19h4"/>',merge:'<circle cx="6.5" cy="7" r="2.2"/><circle cx="6.5" cy="17" r="2.2"/><circle cx="17.5" cy="12" r="2.2"/><path d="M8.7 7c2.8 0 2.8 5 6.6 5M8.7 17c2.8 0 2.8-5 6.6-5"/>',download:'<path d="M12 4v11m0 0-4-4m4 4 4-4M5 18h14"/>'};
+ for(const [id,name] of [['ledgerRefresh','refresh'],['statementRefresh','refresh'],['bulkStatementsOpen','report'],['reconciliationOpen','check'],['ledgerStatsOpen','stats'],['ledgerMergeOpen','merge'],['ledgerBackupDownload','download'],['ledgerSearchOpen','search'],['ledgerActivityOpen','history'],['reportReconciliationOpen','check'],['workspaceSearchRefresh','refresh'],['reconciliationRefresh','refresh']]){
   const button=document.getElementById(id);if(!button||button.querySelector('svg'))continue;
   for(const node of button.childNodes){if(node.nodeType===Node.TEXT_NODE)node.textContent=node.textContent.replace(/^\s*[↻↺⟳]+\s*/,'');}
   const icon=document.createElement('span');icon.className='ui-action-icon';icon.setAttribute('aria-hidden','true');icon.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+paths[name]+'</svg>';button.classList.add('has-ui-action-icon');button.prepend(icon);
+ }
+ const toolsPanel=document.querySelector('#ledgerPage .ledger-extra-tools');
+ if(toolsPanel&&!toolsPanel.querySelector('.ll-tools-action-list')){
+  const list=document.createElement('div');list.className='ll-tools-action-list';
+  const label=toolsPanel.querySelector('.ll-tools-section-label'),status=toolsPanel.querySelector('#ledgerBackupStatus'),note=toolsPanel.querySelector('.ll-tools-note');
+  if(label)label.after(list);else toolsPanel.append(list);
+  ['ledgerStatsOpen','ledgerMergeOpen','reconciliationOpen','bulkStatementsOpen','ledgerBackupDownload'].forEach(id=>{const btn=document.getElementById(id);if(btn)list.append(btn);});
+  if(status)list.after(status);if(note)(status||list).after(note);
  }
  const secondary={business:'<path d="M4 21V5h10v16M14 11h6v10M2 21h20M7 8h4M7 12h4M7 16h4M17 14v3"/>',number:'<path d="m10 3-4 18M18 3l-4 18M4 9h17M3 15h17"/>',backup:'<path d="M7 17H5a4 4 0 0 1-1-8 7 7 0 0 1 13-2 5 5 0 0 1 2 10h-2M12 21V11m-4 4 4-4 4 4"/>'};
  for(const mark of document.querySelectorAll('.settings-section-icon,.document-type-mark')){
@@ -5944,19 +6069,23 @@ html body #ledgerReportDialog #ledgerReportPhotos{width:18px!important;min-width
   html[data-ui-theme=dark] .ll-bill-ledger-sync:not(#uiControlGuard0){background:#16332b!important;border-color:#2f594d!important;color:#d6efe5!important}
   html body #salesStatsDialog:not(#uiControlGuard0):not(#uiControlGuard1):not(#uiControlGuard2):not(#uiControlGuard3){--surface:#ffffff;width:min(96vw,640px)!important;max-width:640px!important;background:#ffffff!important;background-color:#ffffff!important;color:#123d37!important;border:1px solid #d4e3da!important;opacity:1!important;animation:none!important}
   html[data-ui-theme=dark] body #salesStatsDialog:not(#uiControlGuard0):not(#uiControlGuard1):not(#uiControlGuard2):not(#uiControlGuard3){--surface:#121716;background:#121716!important;background-color:#121716!important;color:#eaf4ef!important;border-color:#28463e!important;opacity:1!important;animation:none!important}
-  html body #salesStatsDialog .ss-presets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:10px}
-  html body #salesStatsDialog .ss-presets button:not(#uiControlGuard0){width:100%!important;min-height:32px!important;margin:0!important;padding:5px 8px!important;border:1px solid #cfe2d7!important;border-radius:999px!important;background:#f4faf7!important;color:#123d37!important;font-size:11.5px!important;font-weight:700!important;box-shadow:none!important}
-  html body #salesStatsDialog .ss-presets button.is-active:not(#uiControlGuard0){background:#1c5a4f!important;border-color:#1c5a4f!important;color:#ffffff!important}
-  html body #salesStatsDialog .ss-presets #salesStatsReset:not(#uiControlGuard0){background:#ffffff!important;border-color:#d4dcd8!important;color:#4f6860!important}
-  html body #salesStatsDialog .ss-filter-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:10px}
-  html body #salesStatsDialog .ss-filter-grid label{min-width:0;margin:0!important;font-size:12px!important;font-weight:700!important;color:#35564d!important}
+  html body #salesStatsDialog .ss-presets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:4px;margin-bottom:9px;border-radius:12px;border:1px solid #d7e6de;background:#f3faf6}
+  html body #salesStatsDialog .ss-presets button:not(#uiControlGuard0){width:100%!important;min-height:36px!important;margin:0!important;padding:6px 10px!important;border:0!important;border-radius:9px!important;background:transparent!important;color:#35564d!important;font-size:12.5px!important;font-weight:700!important;box-shadow:none!important}
+  html body #salesStatsDialog .ss-presets button.is-active:not(#uiControlGuard0){background:#1c5a4f!important;color:#ffffff!important;box-shadow:0 2px 8px #123d3724!important}
+  html body #salesStatsDialog .ss-toolbar-row{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+  html body #salesStatsDialog .ss-toolbar-row select{flex:1;min-width:0;margin:0!important;min-height:40px!important}
+  html body #salesStatsDialog .ss-toolbar-row button.ss-share-btn:not(#uiControlGuard0):not(#uiControlGuard1){width:auto!important;flex:none;margin:0!important;min-height:40px!important;padding:8px 13px!important;font-size:12.5px!important;font-weight:700!important;border-radius:10px!important;background:#eaf7f1!important;border:1px solid #b6d6c7!important;color:#123d37!important;box-shadow:none!important;white-space:nowrap}
+  html body #salesStatsDialog .ss-custom-dates{margin-bottom:10px;border:1px solid #dce8e1;border-radius:11px;padding:0 10px;background:#f9fcfa}
+  html body #salesStatsDialog .ss-custom-dates>summary{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:36px;padding:6px 2px;cursor:pointer;font-size:12px;font-weight:650;color:#1c5a4f!important;list-style:none}
+  html body #salesStatsDialog .ss-custom-dates>summary span{padding:2px 8px;border-radius:999px;background:#e4f3eb;color:#123d37;font-size:10.5px;font-weight:700}
+  html body #salesStatsDialog .ss-filter-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:4px 0 8px}
+  html body #salesStatsDialog .ss-filter-grid label{min-width:0;margin:0!important;font-size:11.5px!important;font-weight:700!important;color:#35564d!important}
   html[data-ui-theme=dark] body #salesStatsDialog .ss-filter-grid label{color:#a8c3b9!important}
   html body #salesStatsDialog .ss-filter-grid :is(input,select){margin-top:4px!important}
   html body #salesStatsDialog select::picker-icon{display:none!important}
-  html body #salesStatsDialog .ss-action-row{display:flex;gap:8px;margin-bottom:8px}
-  html body #salesStatsDialog .ss-action-row button:not(#uiControlGuard0){flex:1;margin:0!important;min-height:38px!important;font-size:13px!important;font-weight:700!important;border-radius:10px!important;box-shadow:none!important}
-  html body #salesStatsDialog #salesStatsRefresh:not(#uiControlGuard0):not(#uiControlGuard1){background:#1c5a4f!important;border:1px solid #1c5a4f!important;color:#ffffff!important}
-  html body #salesStatsDialog .ss-share-btn:not(#uiControlGuard0):not(#uiControlGuard1){background:#eaf7f1!important;border:1px solid #b6d6c7!important;color:#123d37!important}
+  html body #salesStatsDialog .ss-date-actions{display:grid;grid-template-columns:1fr auto;gap:8px;margin-bottom:10px}
+  html body #salesStatsDialog #salesStatsRefresh:not(#uiControlGuard0):not(#uiControlGuard1){margin:0!important;min-height:36px!important;font-size:12.5px!important;font-weight:700!important;border-radius:9px!important;background:#1c5a4f!important;border:1px solid #1c5a4f!important;color:#ffffff!important;box-shadow:none!important}
+  html body #salesStatsDialog #salesStatsReset:not(#uiControlGuard0):not(#uiControlGuard1){width:auto!important;margin:0!important;padding:6px 12px!important;min-height:36px!important;font-size:12px!important;font-weight:700!important;border-radius:9px!important;background:#ffffff!important;border:1px solid #d4dcd8!important;color:#4f6860!important;box-shadow:none!important}
   html body #salesStatsDialog .ss-hero-card{padding:14px 16px;border-radius:14px;background:linear-gradient(125deg,#123d37,#1c5a4f 70%,#218873)!important;color:#ffffff!important;margin-bottom:10px}
   html body #salesStatsDialog .ss-hero-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
   html body dialog#salesStatsDialog .ss-hero-top span:not(#uiControlGuard0):not(#uiControlGuard1):not(#uiControlGuard2):not(#uiControlGuard3):not(#uiControlGuard4){display:block;font-size:10px;letter-spacing:.1em;color:#d6efe5!important;font-weight:700}
@@ -5973,6 +6102,8 @@ html body #ledgerReportDialog #ledgerReportPhotos{width:18px!important;min-width
   html body #salesStatsDialog .ss-kpi-grid>div{padding:10px 11px;border-radius:12px;border:1px solid #dce8e1;background:#f8fbf9}
   html body #salesStatsDialog .ss-kpi-grid span{display:block;font-size:11px;color:#4f6860;font-weight:700}
   html body #salesStatsDialog .ss-kpi-grid strong{display:block;font-size:17px;color:#123d37;margin-top:2px;font-variant-numeric:tabular-nums}
+  html body #salesStatsDialog .ss-kpi-grid>div.is-get strong{color:#b0263e!important}
+  html body #salesStatsDialog .ss-kpi-grid>div.is-give strong{color:#087e5e!important}
   html body #salesStatsDialog .ss-kpi-grid small{display:block;font-size:11px;color:#627b73;margin-top:2px}
   html body #salesStatsDialog .ss-card{padding:12px 13px;border-radius:12px;border:1px solid #dce8e1;background:#ffffff;margin-bottom:10px}
   html body #salesStatsDialog .ss-card h3{margin:0 0 9px;font-size:13.5px;color:#123d37;font-weight:800}
@@ -6005,11 +6136,17 @@ html body #ledgerReportDialog #ledgerReportPhotos{width:18px!important;min-width
   html body #salesStatsDialog .ss-mode-chips strong{display:block;font-size:13.5px;color:#123d37;margin-top:2px}
   html body #salesStatsDialog .ss-empty{text-align:center;color:#5a6e68}
   html body #salesStatsDialog .ss-empty strong{display:block;margin-bottom:4px;color:#123d37}
-  html[data-ui-theme=dark] body dialog#salesStatsDialog .ss-presets button:not(#g0):not(#g1):not(#g2):not(#g3):not(#g4):not(#g5):not(#g6):not(#g7){background:#163029!important;border-color:#2c5247!important;color:#d6efe5!important}
+  html[data-ui-theme=dark] body dialog#salesStatsDialog .ss-presets{background:#162420!important;border-color:#28463e!important}
+  html[data-ui-theme=dark] body dialog#salesStatsDialog .ss-presets button:not(#g0):not(#g1):not(#g2):not(#g3):not(#g4):not(#g5):not(#g6):not(#g7){background:transparent!important;border-color:transparent!important;color:#a8c3b9!important}
   html[data-ui-theme=dark] body dialog#salesStatsDialog .ss-presets button.is-active:not(#g0):not(#g1):not(#g2):not(#g3):not(#g4):not(#g5):not(#g6):not(#g7){background:#218873!important;border-color:#218873!important;color:#ffffff!important}
-  html[data-ui-theme=dark] body dialog#salesStatsDialog .ss-presets button#salesStatsReset:not(#g0):not(#g1):not(#g2):not(#g3):not(#g4):not(#g5):not(#g6):not(#g7){background:#13211d!important;border-color:#2c463e!important;color:#a8c3b9!important}
+  html[data-ui-theme=dark] body dialog#salesStatsDialog .ss-custom-dates{background:#162420!important;border-color:#28463e!important}
+  html[data-ui-theme=dark] body dialog#salesStatsDialog .ss-custom-dates>summary{color:#9de8ca!important}
+  html[data-ui-theme=dark] body dialog#salesStatsDialog .ss-custom-dates>summary span{background:#233d35!important;color:#d6efe5!important}
+  html[data-ui-theme=dark] body dialog#salesStatsDialog button#salesStatsReset:not(#g0):not(#g1):not(#g2):not(#g3):not(#g4):not(#g5):not(#g6):not(#g7){background:#13211d!important;border-color:#2c463e!important;color:#a8c3b9!important}
   html[data-ui-theme=dark] body dialog#salesStatsDialog button#salesStatsRefresh:not(#g0):not(#g1):not(#g2):not(#g3):not(#g4):not(#g5):not(#g6):not(#g7){background:#218873!important;border-color:#218873!important;color:#ffffff!important}
   html[data-ui-theme=dark] body dialog#salesStatsDialog button.ss-share-btn:not(#g0):not(#g1):not(#g2):not(#g3):not(#g4):not(#g5):not(#g6):not(#g7){background:#18362e!important;border-color:#346155!important;color:#d6efe5!important}
+  html[data-ui-theme=dark] body #salesStatsDialog .ss-kpi-grid>div.is-get strong:not(#uiControlGuard0){color:#ff8c9c!important}
+  html[data-ui-theme=dark] body #salesStatsDialog .ss-kpi-grid>div.is-give strong:not(#uiControlGuard0){color:#70dcb2!important}
   html[data-ui-theme=dark] body #salesStatsDialog .ss-kpi-grid>div:not(#uiControlGuard0),
   html[data-ui-theme=dark] body #salesStatsDialog .ss-card:not(#uiControlGuard0),
   html[data-ui-theme=dark] body #salesStatsDialog .ss-mode-chips>div:not(#uiControlGuard0){background:#162420!important;border-color:#28463e!important}
@@ -6053,6 +6190,53 @@ html body #ledgerReportDialog #ledgerReportPhotos{width:18px!important;min-width
   html body #homePage .ll-activity-date{white-space:nowrap!important}
   html body .app-shell-bottom button:focus:not(:focus-visible){outline:none!important}
   html body .app-shell-bottom button:focus-visible{outline:2px solid #218873!important;outline-offset:-3px!important}
+  /* Cohesive Emerald Filter/Tools Toolbar, Action Rows & Customer Profile Buttons */
+  html:not([data-ui-theme=dark]) body #ledgerPage .ledger-icon-toolbar > details > summary{border:1px solid #cfe2d7!important;border-radius:10px!important;background:#f3faf6!important;color:#123d37!important;font-weight:650!important;padding:6px 12px!important}
+  html:not([data-ui-theme=dark]) body #ledgerPage .ledger-icon-toolbar > details > summary svg{stroke:#1c5a4f!important}
+  html body #ledgerPage .ledger-icon-toolbar > details[open]{border:1px solid #cfe2d7!important;border-radius:15px!important;padding:12px!important;background:#f7fbf9!important;box-shadow:0 8px 24px #123d3712!important}
+  html body #ledgerPage .ledger-icon-toolbar > details[open] > summary{display:flex!important;align-items:center!important;width:100%!important;box-sizing:border-box!important;padding:8px 11px!important;margin-bottom:10px!important;border:1px solid #c5ded1!important;border-radius:10px!important;background:#eaf6ef!important;color:#123d37!important}
+  html body #ledgerPage .ledger-icon-toolbar > details[open] > summary::after{content:"Hide"!important;display:inline-block!important;margin-left:auto!important;font-size:11px!important;font-weight:650!important;color:#1c5a4f!important}
+  html body #ledgerPage .ledger-extra-tools .ll-tools-toggle{display:flex!important;align-items:center!important;gap:10px!important;margin:0 0 10px!important;padding:10px 12px!important;border:1px solid #dce8e1!important;border-radius:12px!important;background:#ffffff!important;color:#123d37!important;font-size:13px!important;font-weight:600!important;cursor:pointer}
+  html:not([data-ui-theme=dark]) body #ledgerPage .ledger-extra-tools .ll-tools-toggle span{color:#123d37!important}
+  html body #ledgerPage .ledger-extra-tools .ll-tools-toggle input[type=checkbox]{width:18px!important;min-width:18px!important;height:18px!important;min-height:18px!important;margin:0!important;padding:0!important;flex:none!important;accent-color:#1c5a4f!important}
+  html body #ledgerPage .ledger-extra-tools .ll-tools-section-label{font-size:10.5px!important;font-weight:700!important;letter-spacing:.07em!important;text-transform:uppercase!important;color:#546e66!important;margin:2px 4px 6px!important}
+  html body #ledgerPage .ledger-extra-tools .ll-tools-action-list{display:flex!important;flex-direction:column!important;border:1px solid #d7e6de!important;border-radius:13px!important;background:#ffffff!important;overflow:hidden!important}
+  html body #ledgerPage .ledger-extra-tools .ll-tools-action-list > button:not(#uiControlGuard0):not(#uiControlGuard1):not(#uiControlGuard2):not(#uiControlGuard3):not(#uiControlGuard4):not(#uiControlGuard5){display:flex!important;align-items:center!important;justify-content:flex-start!important;gap:10px!important;width:100%!important;min-height:48px!important;margin:0!important;padding:10px 12px!important;border:0!important;border-radius:0!important;background:#ffffff!important;background-image:none!important;color:#123d37!important;font-size:13px!important;font-weight:650!important;text-align:left!important;box-shadow:none!important}
+  html body #ledgerPage .ledger-extra-tools .ll-tools-action-list > button + button{border-top:1px solid #eaf1ed!important}
+  html body #ledgerPage .ledger-extra-tools .ll-tools-action-list > button .ui-action-icon{width:30px!important;height:30px!important;min-width:30px!important;border-radius:9px!important;background:#e8f5ee!important;color:#176754!important;margin-right:2px!important}
+  html body #ledgerPage .ledger-extra-tools .ll-tools-action-list > button .ui-action-icon svg{width:16px!important;height:16px!important}
+  html body #ledgerPage .ledger-extra-tools .ll-tools-action-list > button::after{content:"›"!important;display:inline-block!important;margin-left:auto!important;font-size:19px!important;line-height:1!important;font-weight:500!important;color:#7a948b!important}
+  html body #ledgerPage .ledger-extra-tools .ll-tools-action-list > button:active{background:#f2faf6!important}
+  html body #ledgerPage .ledger-extra-tools #ledgerBackupStatus:empty{display:none!important}
+  html body #ledgerPage .ledger-extra-tools #ledgerBackupStatus{margin:8px 0 0!important;padding:8px 10px!important;border-radius:9px!important;background:#edf7f2!important;color:#123d37!important;font-size:12px!important}
+  html body #ledgerPage .ledger-extra-tools .ll-tools-note{display:block!important;margin:9px 4px 0!important;font-size:11px!important;line-height:1.45!important;color:#5f766e!important}
+  html body #ledgerCustomerProfile .profile-settings h3{color:#123d37!important}
+  html body #ledgerCustomerProfile input[type=checkbox]{accent-color:#1c5a4f!important}
+  html body #ledgerCustomerProfile #profileSave:not(#uiControlGuard0):not(#uiControlGuard1){background:linear-gradient(135deg,#123d37,#1c5a4f)!important;color:#ffffff!important;border:0!important;box-shadow:none!important}
+  html body #ledgerCustomerProfile #profileRoleToggle:not(#uiControlGuard0):not(#uiControlGuard1),
+  html body #ledgerCustomerProfile #profileMerge:not(#uiControlGuard0):not(#uiControlGuard1),
+  html body #ledgerCustomerProfile #profileHide:not(#uiControlGuard0):not(#uiControlGuard1){background:#f3faf6!important;background-image:none!important;color:#123d37!important;border:1px solid #b8dbcb!important;box-shadow:none!important}
+  html body #ledgerCustomerProfile #profileDelete:not(#uiControlGuard0):not(#uiControlGuard1){background:#fff5f6!important;background-image:none!important;color:#b0263e!important;border:1px solid #f0cdd3!important;box-shadow:none!important}
+  html[data-ui-theme=dark] body #ledgerPage .ledger-icon-toolbar > details > summary{background:#222222!important;border-color:#3e3e3e!important;color:#eeeeee!important}
+  html[data-ui-theme=dark] body #ledgerPage .ledger-icon-toolbar > details[open]{background:#141414!important;border-color:#3a3a3a!important;box-shadow:none!important}
+  html[data-ui-theme=dark] body #ledgerPage .ledger-icon-toolbar > details[open] > summary{background:#222222!important;border-color:#3e3e3e!important;color:#eef6f2!important}
+  html[data-ui-theme=dark] body #ledgerPage .ledger-icon-toolbar > details[open] > summary::after{color:#9de8ca!important}
+  html[data-ui-theme=dark] body #ledgerPage .ledger-extra-tools .ll-tools-toggle{background:#1c1c1c!important;border-color:#383838!important;color:#eeeeee!important}
+  html[data-ui-theme=dark] body #ledgerPage .ledger-extra-tools .ll-tools-section-label,
+  html[data-ui-theme=dark] body #ledgerPage .ledger-extra-tools .ll-tools-note{color:#b0b0b0!important}
+  html[data-ui-theme=dark] body #ledgerPage .ledger-extra-tools .ll-tools-action-list{background:#1c1c1c!important;border-color:#383838!important}
+  html[data-ui-theme=dark] body #ledgerPage .ledger-extra-tools .ll-tools-action-list > button:not(#g0):not(#g1):not(#g2):not(#g3):not(#g4):not(#g5):not(#g6):not(#g7){min-height:48px!important;padding:10px 12px!important;font-size:13px!important;background:#1c1c1c!important;background-image:none!important;color:#eeeeee!important;border-color:#2e2e2e!important}
+  html[data-ui-theme=dark] body #ledgerPage .ledger-extra-tools .ll-tools-action-list > button + button{border-top:1px solid #2e2e2e!important}
+  html[data-ui-theme=dark] body #ledgerPage .ledger-extra-tools .ll-tools-action-list > button .ui-action-icon{background:#282828!important;color:#8fe6c4!important}
+  html[data-ui-theme=dark] body #ledgerPage .ledger-extra-tools .ll-tools-action-list > button::after{color:#9e9e9e!important}
+  html[data-ui-theme=dark] body #ledgerPage .ledger-extra-tools #ledgerBackupStatus{background:#14332a!important;color:#e9fff6!important}
+  html[data-ui-theme=dark] body #ledgerMergeDialog button#ledgerMergeConfirm:not(#g0):not(#g1):not(#g2):not(#g3):not(#g4):not(#g5):not(#g6):not(#g7){background:#218873!important;border-color:#218873!important;color:#ffffff!important}
+  html[data-ui-theme=dark] body #ledgerMergeDialog button#mergeSwapBtn:not(#g0):not(#g1):not(#g2):not(#g3):not(#g4):not(#g5):not(#g6):not(#g7){background:#242424!important;border-color:#444444!important;color:#9de8ca!important}
+  html[data-ui-theme=dark] body #ledgerCustomerProfile button#profileSave:not(#g0):not(#g1):not(#g2):not(#g3):not(#g4):not(#g5):not(#g6):not(#g7){background:#218873!important;color:#ffffff!important}
+  html[data-ui-theme=dark] body #ledgerCustomerProfile button#profileRoleToggle:not(#g0):not(#g1):not(#g2):not(#g3):not(#g4):not(#g5):not(#g6):not(#g7),
+  html[data-ui-theme=dark] body #ledgerCustomerProfile button#profileMerge:not(#g0):not(#g1):not(#g2):not(#g3):not(#g4):not(#g5):not(#g6):not(#g7),
+  html[data-ui-theme=dark] body #ledgerCustomerProfile button#profileHide:not(#g0):not(#g1):not(#g2):not(#g3):not(#g4):not(#g5):not(#g6):not(#g7){background:#17342d!important;background-image:none!important;color:#d6efe5!important;border-color:#346155!important}
+  html[data-ui-theme=dark] body #ledgerCustomerProfile button#profileDelete:not(#g0):not(#g1):not(#g2):not(#g3):not(#g4):not(#g5):not(#g6):not(#g7){background:#34171d!important;background-image:none!important;color:#ffb4be!important;border-color:#5a2630!important}
 }
 </style>
 <script id="phone-offline-workflows">
@@ -6212,24 +6396,22 @@ html body #ledgerReportDialog #ledgerReportPhotos{width:18px!important;min-width
  dlg.id='salesStatsDialog';
  dlg.className='ledger-tools-dialog sales-stats-dialog';
  dlg.setAttribute('aria-labelledby','salesStatsTitle');
- dlg.innerHTML='<header><h2 id="salesStatsTitle">Sales Report Summary</h2><button type="button" data-stats-close>Close</button></header>'
-  +'<div class="ss-presets" role="group" aria-label="Quick date range">'
-  +'<button type="button" data-ss-preset="today">Today</button>'
-  +'<button type="button" data-ss-preset="month">This Month</button>'
-  +'<button type="button" data-ss-preset="30d">Last 30 Days</button>'
-  +'<button type="button" data-ss-preset="fy">This FY</button>'
+ dlg.innerHTML='<header><h2 id="salesStatsTitle">Ledger Summary &amp; Top Customers</h2><button type="button" data-stats-close>Close</button></header>'
+  +'<div class="ss-presets" role="group" aria-label="Report period">'
   +'<button type="button" data-ss-preset="all" class="is-active">All Time</button>'
-  +'<button type="button" id="salesStatsReset">Reset</button>'
+  +'<button type="button" data-ss-preset="fy">This FY</button>'
   +'</div>'
+  +'<div class="ss-toolbar-row">'
+  +'<select id="salesStatsCustomer" aria-label="Filter by customer"><option value="">All customers</option></select>'
+  +'<button type="button" id="salesStatsShare" class="ss-share-btn">Share WhatsApp</button>'
+  +'</div>'
+  +'<details class="ss-custom-dates"><summary>Custom period dates <span id="ssRangeBadge">All Time</span></summary>'
   +'<div class="tool-grid ss-filter-grid">'
   +'<label>From<input id="salesStatsFrom" type="date"></label>'
   +'<label>To<input id="salesStatsTo" type="date"></label>'
-  +'<label>Source<select id="salesStatsSource"><option value="all">All Sales</option><option value="bills">Sales Bills Only</option><option value="tax">Tax Invoices Only</option><option value="supply">Bill of Supply Only</option></select></label>'
-  +'<label>Payment Status<select id="salesStatsPayStatus"><option value="all">All Status</option><option value="paid">Paid</option><option value="partial">Partial</option><option value="unpaid">Unpaid</option></select></label>'
-  +'<label>Customer<select id="salesStatsCustomer"><option value="">All customers</option></select></label>'
-  +'<label>Item<select id="salesStatsItem"><option value="">All items</option></select></label>'
   +'</div>'
-  +'<div class="ss-action-row"><button type="button" id="salesStatsRefresh">Apply Filters</button><button type="button" id="salesStatsShare" class="ss-share-btn">Share WhatsApp</button></div>'
+  +'<div class="ss-date-actions"><button type="button" id="salesStatsRefresh">Apply Custom Dates</button><button type="button" id="salesStatsReset">Reset</button></div>'
+  +'</details>'
   +'<p id="salesStatsStatus" role="status" aria-live="polite"></p>'
   +'<div id="salesStatsContent"></div>';
  document.body.append(dlg);
@@ -6237,28 +6419,75 @@ html body #ledgerReportDialog #ledgerReportPhotos{width:18px!important;min-width
  const find=id=>dlg.querySelector('#'+id);
  let currentData=null,generation=0;
 
+ function updateRangeBadge(kind){
+  const badge=find('ssRangeBadge');if(!badge)return;
+  const f=find('salesStatsFrom').value,t=find('salesStatsTo').value;
+  badge.textContent=kind==='fy'?'This FY':(f||t)?((f||'Start')+' → '+(t||'Today')):'All Time';
+ }
+
  function setPreset(kind){
   const now=todayIst(),yr=Number(now.slice(0,4)),mo=Number(now.slice(5,7));
   dlg.querySelectorAll('[data-ss-preset]').forEach(b=>b.classList.toggle('is-active',b.dataset.ssPreset===kind));
-  if(kind==='today'){find('salesStatsFrom').value=now;find('salesStatsTo').value=now;}
-  else if(kind==='month'){find('salesStatsFrom').value=now.slice(0,8)+'01';find('salesStatsTo').value=now;}
-  else if(kind==='30d'){find('salesStatsFrom').value=new Date(Date.now()+19800000-29*86400000).toISOString().slice(0,10);find('salesStatsTo').value=now;}
-  else if(kind==='fy'){const fyStart=mo>=4?yr:yr-1;find('salesStatsFrom').value=fyStart+'-04-01';find('salesStatsTo').value=now;}
+  if(kind==='fy'){const fyStart=mo>=4?yr:yr-1;find('salesStatsFrom').value=fyStart+'-04-01';find('salesStatsTo').value=now;}
   else{find('salesStatsFrom').value='';find('salesStatsTo').value='';}
+  updateRangeBadge(kind);
  }
 
  function localDemoSummary(filters){
-  const bills=JSON.parse(localStorage.getItem('mobileInvoiceBills')||'[]')||[];
-  const inv=JSON.parse(localStorage.getItem('mobileInvoiceDemoInvoices')||'[]')||[];
-  const from=filters.fromDate||'',to=filters.toDate||'',cust=(filters.customer||'').toLowerCase(),itemF=(filters.item||'').toLowerCase(),src=filters.source||'all',payF=filters.status||'all';
-  const match=(d,p)=>(!from||(d&&d>=from))&&(!to||(d&&d<=to))&&(!cust||String(p||'').toLowerCase()===cust);
-  const custMap=new Map(),itemMap=new Map(),monthMap=new Map(),custSet=new Set(),itemSet=new Set();
-  const collectItems=raw=>{raw.forEach(it=>{if(String(it.itemName||'').trim())itemSet.add(String(it.itemName).trim());});return itemF?raw.filter(it=>String(it.itemName||'').trim().toLowerCase()===itemF):raw;};
-  let billsCount=0,billsBilled=0,billsCollected=0,billsPending=0,paidCount=0,paidTotal=0,partialCount=0,partialTotal=0,unpaidCount=0,unpaidTotal=0,taxCount=0,taxTotal=0,taxable=0,gst=0,supCount=0,supTotal=0;
-  bills.forEach(b=>{if(b.party)custSet.add(b.party);const net=Number(b.netAmount??b.amount)||0;const rawItems=(b.items||[{itemName:b.itemName||'Sales Bill Item',itemQuantity:b.itemQuantity||1,itemPcs:b.itemPcs||1,amount:net}]).map(it=>({itemName:it.itemName||'Item',itemQuantity:Number(it.itemQuantity)||0,itemPcs:(Number(it.itemQuantity)||0)*(Number(it.itemPcs)||1),amount:Number(it.amount??net)||0}));const matchedItems=collectItems(rawItems);if(!match(b.date,b.party)||(src!=='all'&&src!=='bills')||(itemF&&!matchedItems.length))return;const paid=Math.min(net,Number(b.paidAmount)||0),due=Math.max(0,net-paid);const st=due<=0.005?'paid':(paid>0.005?'partial':'unpaid');if(payF!=='all'&&st!==payF)return;billsCount++;billsBilled+=net;billsCollected+=paid;billsPending+=due;if(st==='paid'){paidCount++;paidTotal+=net;}else if(st==='partial'){partialCount++;partialTotal+=net;}else{unpaidCount++;unpaidTotal+=net;}const m=(b.date||'Unknown').slice(0,7);const mo=monthMap.get(m)||{month:m,count:0,total:0,bills:0,collected:0};mo.count++;mo.total+=net;mo.bills+=net;mo.collected+=paid;monthMap.set(m,mo);const c=custMap.get(b.party)||{customer:b.party,count:0,total:0,billed:0,paid:0,due:0};c.count++;c.total+=net;c.billed+=net;c.paid+=paid;c.due+=due;custMap.set(b.party,c);matchedItems.forEach(it=>{const cur=itemMap.get(it.itemName)||{itemName:it.itemName,count:0,qty:0,pcs:0,revenue:0};cur.count++;cur.qty+=it.itemQuantity;cur.pcs+=it.itemPcs;cur.revenue+=it.amount;itemMap.set(it.itemName,cur);});});
-  inv.forEach(i=>{if(i.clientName)custSet.add(i.clientName);const t=i.documentType==='Bill of Supply'?'Bill of Supply':'Tax Invoice';const tot=Number(i.totalValue)||0;const rawItems=t==='Bill of Supply'&&Array.isArray(i.items)&&i.items.length?i.items.map(it=>({itemName:it.itemName||'Bill of Supply Item',itemQuantity:Number(it.quantity)||0,itemPcs:0,amount:(Number(it.quantity)||0)*(Number(it.rate)||0)})):[{itemName:i.itemName||(t==='Bill of Supply'?'Bill of Supply Item':'Tax Invoice Item'),itemQuantity:Number(i.quantity)||1,itemPcs:0,amount:tot}];const matchedItems=collectItems(rawItems);if(!match(i.date,i.clientName)||src==='bills'||payF!=='all'||(itemF&&!matchedItems.length))return;if((src==='tax'&&t!=='Tax Invoice')||(src==='supply'&&t!=='Bill of Supply'))return;if(t==='Bill of Supply'){supCount++;supTotal+=tot;}else{taxCount++;taxTotal+=tot;taxable+=Number(i.amount)||0;gst+=Number(i.tax18)||0;}matchedItems.forEach(it=>{const cur=itemMap.get(it.itemName)||{itemName:it.itemName,count:0,qty:0,pcs:0,revenue:0};cur.count++;cur.qty+=it.itemQuantity;cur.pcs+=it.itemPcs;cur.revenue+=it.amount;itemMap.set(it.itemName,cur);});const m=(i.date||'Unknown').slice(0,7);const mo=monthMap.get(m)||{month:m,count:0,total:0,bills:0,collected:0};mo.count++;mo.total+=tot;monthMap.set(m,mo);const c=custMap.get(i.clientName)||{customer:i.clientName,count:0,total:0,billed:0,paid:0,due:0};c.count++;c.total+=tot;custMap.set(i.clientName,c);});
-  const gross=billsBilled+taxTotal+supTotal,docs=billsCount+taxCount+supCount;
-  return {filters,customers:[...custSet].sort(),items:[...itemSet].sort(),summary:{grossSales:gross,averageOrder:docs?gross/docs:0,totalDocuments:docs,billsCount,billsBilled,billsCollected,billsPending,collectionRate:billsBilled>0?Math.min(100,Math.round((billsCollected/billsBilled)*1000)/10):0,transportLess:0,paidCount,paidTotal,partialCount,partialTotal,unpaidCount,unpaidTotal,taxInvoiceCount:taxCount,taxInvoiceTotal:taxTotal,taxableSales:taxable,gstTotal:gst,cgst:gst/2,sgst:gst/2,igst:0,billOfSupplyCount:supCount,billOfSupplyTotal:supTotal},months:[...monthMap.values()].sort((a,b)=>a.month.localeCompare(b.month)),topCustomers:[...custMap.values()].sort((a,b)=>b.total-a.total).slice(0,10).map(c=>({...c,share:gross>0?Math.round((c.total/gross)*1000)/10:0})),topItems:[...itemMap.values()].sort((a,b)=>b.revenue-a.revenue).slice(0,10).map(it=>({...it,share:gross>0?Math.round((it.revenue/gross)*1000)/10:0})),paymentModes:[]};
+  const rawParties=JSON.parse(localStorage.getItem('mobileInvoiceLedgerParties')||'[]')||[];
+  const rawEntries=JSON.parse(localStorage.getItem('mobileInvoiceLedgerEntries')||'[]')||[];
+  const from=filters.fromDate||'',to=filters.toDate||'',cust=(filters.customer||'').trim().toLowerCase();
+  const norm=v=>String(v||'').trim().toLowerCase(),cents=v=>Math.round((Number(v)||0)*100);
+  const partyByKey=new Map(),customerNames=new Set(),allCustMap=new Map();
+  rawParties.filter(p=>p&&p.name).forEach(p=>{
+   const label=String(p.name).trim(),key=norm(label);
+   const isSupplier=norm(p.partyType)==='supplier',hidden=!!p.hidden;
+   partyByKey.set(key,{name:label,isSupplier,hidden});
+   if(!isSupplier&&!hidden){
+    customerNames.add(label);
+    if(!cust||key===cust)allCustMap.set(key,{customer:label,gaveCents:0,gotCents:0});
+   }
+  });
+  const periodCustMap=new Map(),monthMap=new Map();
+  let entryCount=0,gaveCount=0,gotCount=0,ledgerGaveCents=0,ledgerGotCents=0;
+  rawEntries.forEach(e=>{
+   const rawName=String(e?.customer||'').trim();if(!rawName)return;
+   const key=norm(rawName),party=partyByKey.get(key);
+   if(party&&(party.isSupplier||party.hidden))return;
+   const label=party?party.name:rawName;
+   if(!party)customerNames.add(label);
+   if(cust&&key!==cust)return;
+   const d=String(e.date||'').slice(0,10);
+   const amt=cents(e.amount),debit=e.kind==='gave'?amt:0,credit=e.kind==='got'?amt:0;
+   if(!to||(d&&d<=to)){
+    if(!allCustMap.has(key))allCustMap.set(key,{customer:label,gaveCents:0,gotCents:0});
+    const a=allCustMap.get(key);a.gaveCents+=debit;a.gotCents+=credit;
+   }
+   const inRange=(!from||(d&&d>=from))&&(!to||(d&&d<=to));
+   if(!inRange)return;
+   entryCount++;
+   if(debit>0){gaveCount++;ledgerGaveCents+=debit;}
+   if(credit>0){gotCount++;ledgerGotCents+=credit;}
+   if(!periodCustMap.has(key))periodCustMap.set(key,{customer:label,count:0,gaveCents:0,gotCents:0});
+   const pc=periodCustMap.get(key);pc.count++;pc.gaveCents+=debit;pc.gotCents+=credit;
+   const m=(d||'Unknown').slice(0,7)||'Unknown';
+   if(!monthMap.has(m))monthMap.set(m,{month:m,count:0,gaveCents:0,gotCents:0});
+   const mo=monthMap.get(m);mo.count++;mo.gaveCents+=debit;mo.gotCents+=credit;
+  });
+  let youWillGetCents=0,youWillGiveCents=0,dueCustomerCount=0,advanceCustomerCount=0,settledCustomerCount=0;
+  allCustMap.forEach(acc=>{const b=acc.gaveCents-acc.gotCents;if(b>0){youWillGetCents+=b;dueCustomerCount++;}else if(b<0){youWillGiveCents+=-b;advanceCustomerCount++;}else settledCustomerCount++;});
+  const activeCustomerCount=periodCustMap.size;
+  const topCustomers=[...periodCustMap.entries()].map(([key,c])=>{
+   const acc=allCustMap.get(key)||{gaveCents:0,gotCents:0};const balCents=acc.gaveCents-acc.gotCents;
+   return {customer:c.customer,count:c.count,gaveCents:c.gaveCents,gotCents:c.gotCents,balanceCents:balCents,gave:c.gaveCents/100,got:c.gotCents/100,periodNet:(c.gaveCents-c.gotCents)/100,balance:balCents/100,total:(c.gaveCents>0?c.gaveCents:c.gotCents)/100,share:ledgerGaveCents>0?Math.round((c.gaveCents/ledgerGaveCents)*1000)/10:0};
+  }).sort((a,b)=>b.gaveCents-a.gaveCents||b.gotCents-a.gotCents||Math.abs(b.balanceCents)-Math.abs(a.balanceCents)||b.count-a.count||a.customer.localeCompare(b.customer)).slice(0,10).map(({gaveCents,gotCents,balanceCents,...r})=>r);
+  return {
+   filters,
+   customers:[...customerNames].sort((a,b)=>a.localeCompare(b)),
+   summary:{customerCount:allCustMap.size,activeCustomerCount,dueCustomerCount,advanceCustomerCount,settledCustomerCount,entryCount,gaveCount,gotCount,ledgerGave:ledgerGaveCents/100,ledgerGot:ledgerGotCents/100,netFlow:(ledgerGaveCents-ledgerGotCents)/100,youWillGet:youWillGetCents/100,youWillGive:youWillGiveCents/100,netLedgerBalance:(youWillGetCents-youWillGiveCents)/100,averagePerCustomer:activeCustomerCount?Math.round(ledgerGaveCents/activeCustomerCount)/100:0,collectionRate:ledgerGaveCents>0?Math.min(100,Math.round((ledgerGotCents/ledgerGaveCents)*1000)/10):0,isPeriodFiltered:!!(from||to)},
+   months:[...monthMap.values()].sort((a,b)=>String(a.month).localeCompare(String(b.month))).slice(-12).map(m=>({month:m.month,count:m.count,gave:m.gaveCents/100,got:m.gotCents/100,net:(m.gaveCents-m.gotCents)/100})),
+   topCustomers
+  };
  }
 
  function formatMonth(m){if(!/^\d{4}-\d{2}$/.test(m||''))return m||'—';const [y,mo]=m.split('-');const names=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];return (names[Number(mo)-1]||mo)+' '+y.slice(2);}
@@ -6266,95 +6495,65 @@ html body #ledgerReportDialog #ledgerReportPhotos{width:18px!important;min-width
  function render(){
   const host=find('salesStatsContent');
   if(!currentData){host.replaceChildren();return;}
-  const d=currentData,s=d.summary||{},sel=find('salesStatsCustomer'),prevCust=sel.value,itemSel=find('salesStatsItem'),prevItem=itemSel.value;
-  sel.innerHTML='<option value="">All customers</option>'+(d.customers||[]).map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join('');
+  const d=currentData,s=d.summary||{},sel=find('salesStatsCustomer'),prevCust=sel.value;
+  sel.innerHTML='<option value="">All customers ('+Number(s.customerCount||0)+')</option>'+(d.customers||[]).map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join('');
   if((d.customers||[]).includes(prevCust))sel.value=prevCust;
-  itemSel.innerHTML='<option value="">All items</option>'+(d.items||[]).map(it=>'<option value="'+esc(it)+'">'+esc(it)+'</option>').join('');
-  if((d.items||[]).includes(prevItem))itemSel.value=prevItem;
-
-  const billBase=Math.max(1,Number(s.billsBilled)||0);
-  const paidPct=s.billsCount?Math.round(((Number(s.paidTotal)||0)/billBase)*1000)/10:0;
-  const partPct=s.billsCount?Math.round(((Number(s.partialTotal)||0)/billBase)*1000)/10:0;
-  const unpPct=s.billsCount?Math.max(0,Math.round((100-paidPct-partPct)*10)/10):0;
 
   let html='<section class="ss-hero-card">'
-   +'<div class="ss-hero-top"><div><span>TOTAL SALES REVENUE</span><strong>'+esc(money(s.grossSales))+'</strong><small>'+s.totalDocuments+' document'+(s.totalDocuments===1?'':'s')+' · Avg '+esc(money(s.averageOrder))+'</small></div>'
-   +'<div class="ss-rate-badge"><strong>'+s.collectionRate+'%</strong><small>Collected</small></div></div>'
-   +(s.billsCount?'<div class="ss-progress-wrap"><div class="ss-progress-bar"><span style="width:'+Math.min(100,s.collectionRate)+'%"></span></div><div class="ss-progress-meta"><span>Collected '+esc(money(s.billsCollected))+'</span><span>Pending Due '+esc(money(s.billsPending))+'</span></div></div>':'')
+   +'<div class="ss-hero-top"><div><span>'+(s.isPeriodFiltered?'PERIOD LEDGER YOU GAVE':'LEDGER TOTAL YOU GAVE')+'</span><strong>'+esc(money(s.ledgerGave))+'</strong><small>'+Number(s.activeCustomerCount||0)+' active customer'+(s.activeCustomerCount===1?'':'s')+' · '+Number(s.entryCount||0)+' entr'+(s.entryCount===1?'y':'ies')+'</small></div>'
+   +'<div class="ss-rate-badge"><strong>'+Number(s.collectionRate||0)+'%</strong><small>Got</small></div></div>'
+   +'<div class="ss-progress-wrap"><div class="ss-progress-bar"><span style="width:'+Math.min(100,Number(s.collectionRate||0))+'%"></span></div><div class="ss-progress-meta"><span>You Got '+esc(money(s.ledgerGot))+'</span><span>You Will Get '+esc(money(s.youWillGet))+'</span></div></div>'
    +'</section>';
 
   html+='<section class="ss-kpi-grid">'
-   +'<div><span>Sales Bills ('+s.billsCount+')</span><strong>'+esc(compact(s.billsBilled))+'</strong><small>Due '+esc(compact(s.billsPending))+'</small></div>'
-   +'<div><span>Tax Invoices ('+s.taxInvoiceCount+')</span><strong>'+esc(compact(s.taxInvoiceTotal))+'</strong><small>GST '+esc(compact(s.gstTotal))+'</small></div>'
-   +'<div><span>Bill of Supply ('+s.billOfSupplyCount+')</span><strong>'+esc(compact(s.billOfSupplyTotal))+'</strong><small>0% GST items</small></div>'
-   +'<div><span>Transport Less</span><strong>'+esc(compact(s.transportLess))+'</strong><small>Deducted on bills</small></div>'
+   +'<div class="is-get"><span>You Will Get</span><strong>'+esc(compact(s.youWillGet))+'</strong><small>'+Number(s.dueCustomerCount||0)+' customer'+(s.dueCustomerCount===1?' owes you':'s owe you')+'</small></div>'
+   +'<div class="is-give"><span>You Will Give</span><strong>'+esc(compact(s.youWillGive))+'</strong><small>'+Number(s.advanceCustomerCount||0)+' in advance</small></div>'
+   +'<div><span>'+(s.isPeriodFiltered?'Period You Gave':'Total You Gave')+'</span><strong>'+esc(compact(s.ledgerGave))+'</strong><small>'+Number(s.gaveCount||0)+' debit entr'+(s.gaveCount===1?'y':'ies')+'</small></div>'
+   +'<div><span>'+(s.isPeriodFiltered?'Period You Got':'Total You Got')+'</span><strong>'+esc(compact(s.ledgerGot))+'</strong><small>'+Number(s.gotCount||0)+' receipt entr'+(s.gotCount===1?'y':'ies')+'</small></div>'
    +'</section>';
 
-  if(s.billsCount>0){
-   html+='<section class="ss-card"><h3>Sales Bill Collection Status</h3>'
-    +'<div class="ss-split-bar"><span class="is-paid" style="width:'+paidPct+'%"></span><span class="is-partial" style="width:'+partPct+'%"></span><span class="is-unpaid" style="width:'+unpPct+'%"></span></div>'
-    +'<div class="ss-status-pills">'
-    +'<div class="is-paid"><span>Paid ('+s.paidCount+')</span><strong>'+esc(compact(s.paidTotal))+'</strong></div>'
-    +'<div class="is-partial"><span>Partial ('+s.partialCount+')</span><strong>'+esc(compact(s.partialTotal))+'</strong></div>'
-    +'<div class="is-unpaid"><span>Unpaid ('+s.unpaidCount+')</span><strong>'+esc(compact(s.unpaidTotal))+'</strong></div>'
-    +'</div></section>';
-  }
-
   if((d.months||[]).length>0){
-   const maxM=Math.max(1,...d.months.map(m=>Math.max(Number(m.total)||0,Number(m.collected)||0)));
-   html+='<section class="ss-card"><h3>Monthly Sales vs Collected</h3><div class="ss-months">';
+   const maxM=Math.max(1,...d.months.map(m=>Math.max(Number(m.gave)||0,Number(m.got)||0)));
+   html+='<section class="ss-card"><h3>Monthly Ledger (Gave vs Got)</h3><div class="ss-months">';
    d.months.forEach(m=>{
-    const wTot=Math.max(3,Math.round(((Number(m.total)||0)/maxM)*100));
-    const wCol=Math.round(((Number(m.collected)||0)/maxM)*100);
-    html+='<div class="ss-month-row"><div class="ss-month-head"><strong>'+esc(formatMonth(m.month))+' ('+m.count+')</strong><span>Sales '+esc(compact(m.total))+(m.collected?' · Got '+esc(compact(m.collected)):'')+'</span></div>'
-     +'<div class="ss-bars"><div class="ss-bar-sales" style="width:'+wTot+'%"></div>'+(wCol>0?'<div class="ss-bar-got" style="width:'+wCol+'%"></div>':'')+'</div></div>';
+    const wGave=Number(m.gave)>0?Math.max(3,Math.round((Number(m.gave)/maxM)*100)):0;
+    const wGot=Number(m.got)>0?Math.max(3,Math.round((Number(m.got)/maxM)*100)):0;
+    html+='<div class="ss-month-row"><div class="ss-month-head"><strong>'+esc(formatMonth(m.month))+' ('+m.count+')</strong><span>Gave '+esc(compact(m.gave))+' · Got '+esc(compact(m.got))+'</span></div>'
+     +'<div class="ss-bars">'+(wGave>0?'<div class="ss-bar-sales" style="width:'+wGave+'%"></div>':'')+(wGot>0?'<div class="ss-bar-got" style="width:'+wGot+'%"></div>':'')+'</div></div>';
    });
    html+='</div></section>';
   }
 
   if((d.topCustomers||[]).length>0){
-   const maxC=Math.max(1,...d.topCustomers.map(c=>Number(c.total)||0));
-   html+='<section class="ss-card"><h3>Top Customers by Sales</h3><ul class="ss-rank-list">';
+   const maxC=Math.max(1,...d.topCustomers.map(c=>Math.max(Number(c.gave)||0,Number(c.got)||0)));
+   html+='<section class="ss-card"><h3>Top Customers (Ledger)</h3><ul class="ss-rank-list">';
    d.topCustomers.forEach((c,idx)=>{
-    const w=Math.max(4,Math.round(((Number(c.total)||0)/maxC)*100));
-    html+='<li><div class="ss-rank-top"><strong>'+(idx+1)+'. '+esc(c.customer)+'</strong><strong>'+esc(money(c.total))+'</strong></div>'
+    const primaryVal=Number(c.gave)>0?Number(c.gave):Number(c.got);
+    const w=Math.max(4,Math.round((primaryVal/maxC)*100));
+    const bal=Number(c.balance)||0;
+    const balLabel=bal>0.005?'Due '+money(bal):bal<-0.005?'Advance '+money(Math.abs(bal)):'Settled';
+    html+='<li><div class="ss-rank-top"><strong>'+(idx+1)+'. '+esc(c.customer)+'</strong><strong>'+(Number(c.gave)>0?'':'Got ')+esc(money(primaryVal))+'</strong></div>'
      +'<div class="ss-rank-bar"><span style="width:'+w+'%"></span></div>'
-     +'<small>'+c.count+' doc'+(c.count===1?'':'s')+' · '+c.share+'% share'+(c.due>0.005?' · Due '+esc(money(c.due)):c.billed>0?' · Paid':'')+'</small></li>';
+     +'<small>'+c.count+' entr'+(c.count===1?'y':'ies')+(Number(c.gave)>0?' · '+c.share+'% share':'')+' · Got '+esc(money(c.got))+' · '+esc(balLabel)+'</small></li>';
    });
    html+='</ul></section>';
   }
 
-  if((d.topItems||[]).length>0){
-   const maxI=Math.max(1,...d.topItems.map(it=>Number(it.revenue)||0));
-   html+='<section class="ss-card"><h3>Top Selling Items</h3><ul class="ss-rank-list">';
-   d.topItems.forEach((it,idx)=>{
-    const w=Math.max(4,Math.round(((Number(it.revenue)||0)/maxI)*100));
-    html+='<li><div class="ss-rank-top"><strong>'+(idx+1)+'. '+esc(it.itemName)+'</strong><strong>'+esc(money(it.revenue))+'</strong></div>'
-     +'<div class="ss-rank-bar is-item"><span style="width:'+w+'%"></span></div>'
-     +'<small>Qty '+it.qty+(it.pcs?' · '+it.pcs+' PCS':'')+' · '+it.share+'% of sales</small></li>';
-   });
-   html+='</ul></section>';
-  }
-
-  if((d.paymentModes||[]).length>0){
-   html+='<section class="ss-card"><h3>Collections by Payment Mode</h3><div class="ss-mode-chips">';
-   d.paymentModes.forEach(m=>{html+='<div><span>'+esc(m.mode)+' ('+m.count+')</span><strong>'+esc(money(m.amount))+'</strong></div>';});
-   html+='</div></section>';
-  }
-
-  if(!s.totalDocuments){
-   html+='<section class="ss-card ss-empty"><strong>No sales records in this range</strong><small>Try expanding the date preset or selecting All Sales.</small></section>';
+  if(!s.entryCount){
+   html+='<section class="ss-card ss-empty"><strong>No Ledger customer entries in this range</strong><small>Switch to All Time or check your customer Ledger book.</small></section>';
   }
 
   host.innerHTML=html;
-  find('salesStatsStatus').textContent=s.totalDocuments+' document'+(s.totalDocuments===1?'':'s')+' analyzed · Total '+money(s.grossSales);
+  find('salesStatsStatus').textContent=Number(s.activeCustomerCount||0)+' customer'+(s.activeCustomerCount===1?'':'s')+' · '+Number(s.entryCount||0)+' entr'+(s.entryCount===1?'y':'ies')+' · You will get '+money(s.youWillGet);
  }
 
  async function refresh(){
   const gen=++generation;
-  const filters={fromDate:find('salesStatsFrom').value,toDate:find('salesStatsTo').value,source:find('salesStatsSource').value,status:find('salesStatsPayStatus').value,customer:find('salesStatsCustomer').value,item:find('salesStatsItem').value};
+  const from=find('salesStatsFrom').value,to=find('salesStatsTo').value;
+  if(from&&to&&from>to){find('salesStatsStatus').textContent='Choose a valid date range (From must be on or before To).';return;}
+  const filters={fromDate:from,toDate:to,customer:find('salesStatsCustomer').value};
   find('salesStatsRefresh').disabled=true;
-  find('salesStatsStatus').textContent='Calculating sales statistics…';
+  find('salesStatsStatus').textContent='Calculating Ledger statistics…';
   try{
    const res=(window.google&&google.script&&google.script.run)?await rpc('getSalesReportSummary',filters):localDemoSummary(filters);
    if(gen!==generation)return;
@@ -6364,7 +6563,7 @@ html body #ledgerReportDialog #ledgerReportPhotos{width:18px!important;min-width
  }
 
  function resetFilters(){
-  setPreset('all');find('salesStatsSource').value='all';find('salesStatsPayStatus').value='all';find('salesStatsCustomer').value='';find('salesStatsItem').value='';
+  setPreset('all');find('salesStatsCustomer').value='';const det=dlg.querySelector('.ss-custom-dates');if(det)det.open=false;
  }
 
  function openDialog(){
@@ -6374,35 +6573,34 @@ html body #ledgerReportDialog #ledgerReportPhotos{width:18px!important;min-width
  }
  window.openSalesStatsDialog=openDialog;
 
- dlg.querySelectorAll('[data-ss-preset]').forEach(btn=>btn.onclick=()=>{setPreset(btn.dataset.ssPreset);refresh();});
+ dlg.querySelectorAll('[data-ss-preset]').forEach(btn=>btn.onclick=()=>{setPreset(btn.dataset.ssPreset);const det=dlg.querySelector('.ss-custom-dates');if(det)det.open=false;refresh();});
  find('salesStatsReset').onclick=()=>{resetFilters();refresh();};
- find('salesStatsRefresh').onclick=refresh;
- find('salesStatsSource').onchange=refresh;
- find('salesStatsPayStatus').onchange=refresh;
+ find('salesStatsRefresh').onclick=()=>{dlg.querySelectorAll('[data-ss-preset]').forEach(b=>b.classList.remove('is-active'));updateRangeBadge('custom');refresh();};
  find('salesStatsCustomer').onchange=refresh;
- find('salesStatsItem').onchange=refresh;
  find('salesStatsShare').onclick=()=>{
   if(!currentData)return;
   const d=currentData,s=d.summary||{},f=d.filters||{};
   const range=(f.fromDate||f.toDate)?((f.fromDate||'Start')+' to '+(f.toDate||'Today')):'All Time';
-  const tags=[range];if(f.source&&f.source!=='all')tags.push(f.source);if(f.status&&f.status!=='all')tags.push(f.status);if(f.customer)tags.push(f.customer);if(f.item)tags.push(f.item);
-  const lines=['*Sales Report Summary ('+tags.join(' · ')+')*','Total Sales: '+money(s.grossSales)+' ('+s.totalDocuments+' docs)','Sales Bills: '+money(s.billsBilled)+' ('+s.billsCount+')','Collected: '+money(s.billsCollected)+' ('+s.collectionRate+'%)','Pending Due: '+money(s.billsPending),'Tax Invoices: '+money(s.taxInvoiceTotal)+' (GST '+money(s.gstTotal)+')','Bill of Supply: '+money(s.billOfSupplyTotal),...((d.topCustomers||[]).slice(0,5).map((c,i)=>(i+1)+'. '+c.customer+': '+money(c.total)))];
+  const tags=[range];if(f.customer)tags.push(f.customer);
+  const lines=['*Ledger Summary ('+tags.join(' · ')+')*','You Will Get: '+money(s.youWillGet),'You Will Give: '+money(s.youWillGive),'You Gave: '+money(s.ledgerGave),'You Got: '+money(s.ledgerGot)+' ('+s.collectionRate+'%)',...((d.topCustomers||[]).slice(0,5).map((c,i)=>(i+1)+'. '+c.customer+': Gave '+money(c.gave)+' · Due '+money(Math.max(0,c.balance))))];
   window.open('https://wa.me/?text='+encodeURIComponent(lines.join('\n')),'_blank');
  };
  dlg.querySelector('[data-stats-close]').onclick=()=>dlg.close();
- window.addEventListener('sales-bill-synced',()=>{if(dlg.open)refresh();});
- window.addEventListener('sales-bill-saved',()=>{if(dlg.open)refresh();});
+ ['ledger-updated','ledger-only-synced','sales-bill-synced','sales-bill-saved'].forEach(ev=>window.addEventListener(ev,()=>{if(dlg.open)refresh();}));
+
+ const ledgerToolsStatsBtn=document.querySelector('#ledgerStatsOpen');
+ if(ledgerToolsStatsBtn)ledgerToolsStatsBtn.onclick=()=>{const tp=document.querySelector('#ledgerPage .ledger-extra-tools');if(tp)tp.open=false;openDialog();};
 
  if(reports&&!document.querySelector('#salesStatsOpen')){
   const btn=document.createElement('button');btn.type='button';btn.id='salesStatsOpen';
-  btn.innerHTML='<span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16M7 16v-5M12 16V7M17 16v-8"/></svg></span><span><b>Sales Summary &amp; Statistics</b><small>Revenue trends, collections, top customers &amp; items</small></span><i>›</i>';
+  btn.innerHTML='<span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16M7 16v-5M12 16V7M17 16v-8"/></svg></span><span><b>Ledger Summary &amp; Top Customers</b><small>Ledger balances, monthly flow &amp; top customers</small></span><i>›</i>';
   btn.onclick=openDialog;
   reports.prepend(btn);
  }
  const bhBtn=document.querySelector('#bhLedgerSyncBtn')||document.querySelector('#billHistoryRefresh');
  if(bhBtn&&!document.querySelector('#bhSalesStatsBtn')){
   const btn=document.createElement('button');btn.type='button';btn.id='bhSalesStatsBtn';btn.className='ll-bill-ledger-sync';
-  btn.textContent='📊 View Sales Statistics Summary';
+  btn.textContent='📊 View Ledger Summary & Top Customers';
   btn.onclick=openDialog;
   bhBtn.after(btn);
  }
