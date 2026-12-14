@@ -158,10 +158,26 @@ final class LocalRecordJournal {
             for(int column:new int[]{4,5}){double amount=entry.optDouble(column,0);if(!Double.isFinite(amount)||amount<0)problems.put("amount|"+id+"|"+column+"|"+amount,"Invalid ledger amount; pending records were kept.");}
             String bill=allocCol>=0&&!entry.isNull(allocCol)?entry.optString(allocCol,"").trim():"";
             if(!bill.isEmpty()){
-                JSONArray target=bills.get(bill);String customer=norm(entry.optString(2)),targetCustomer=target==null?"":norm(target.optString(3));
-                if(target==null||!customer.equals(targetCustomer)||entry.optDouble(4,0)!=0||entry.optDouble(5,0)<=0)
-                    problems.put("allocation|"+id+"|"+bill+"|"+customer+"|"+targetCustomer+"|"+entry.opt(4)+"|"+entry.opt(5),"Payment allocation changed. Review before syncing.");
-                double amount=entry.optDouble(5,0);if(Double.isFinite(amount))paid.put(bill,paid.getOrDefault(bill,BigDecimal.ZERO).add(money(amount)));
+                String customer=norm(entry.optString(2));
+                if(bill.startsWith("[")){
+                    try{
+                        JSONArray allocs=new JSONArray(bill);
+                        BigDecimal sum=BigDecimal.ZERO,creditVal=money(entry.optDouble(5,0));
+                        for(int k=0;k<allocs.length();k++){
+                            JSONObject item=allocs.getJSONObject(k);String bid=item.optString("billId","").trim();double allocAmt=item.optDouble("amount",0);
+                            JSONArray target=bills.get(bid);String targetCustomer=target==null?"":norm(target.optString(3));
+                            if(bid.isEmpty()||target==null||!customer.equals(targetCustomer)||!Double.isFinite(allocAmt)||allocAmt<=0||entry.optDouble(4,0)!=0||entry.optDouble(5,0)<=0)
+                                problems.put("allocation|"+id+"|"+bid,"Payment allocation changed. Review before syncing.");
+                            else{BigDecimal part=money(allocAmt);sum=sum.add(part);paid.put(bid,paid.getOrDefault(bid,BigDecimal.ZERO).add(part));}
+                        }
+                        if(sum.compareTo(creditVal)>0)problems.put("allocation|"+id+"|sum","Payment allocation exceeds received amount. Review before syncing.");
+                    }catch(Exception parseErr){problems.put("allocation|"+id+"|invalid","Payment allocation changed. Review before syncing.");}
+                }else{
+                    JSONArray target=bills.get(bill);String targetCustomer=target==null?"":norm(target.optString(3));
+                    if(target==null||!customer.equals(targetCustomer)||entry.optDouble(4,0)!=0||entry.optDouble(5,0)<=0)
+                        problems.put("allocation|"+id+"|"+bill+"|"+customer+"|"+targetCustomer+"|"+entry.opt(4)+"|"+entry.opt(5),"Payment allocation changed. Review before syncing.");
+                    double amount=entry.optDouble(5,0);if(Double.isFinite(amount))paid.put(bill,paid.getOrDefault(bill,BigDecimal.ZERO).add(money(amount)));
+                }
             }
         }
         for(Map.Entry<String,JSONArray> value:bills.entrySet()){

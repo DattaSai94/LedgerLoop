@@ -109,6 +109,10 @@
      }
      await commit(computed.changes);return computed.result;
    }
+   if(method==='getAccountInfo'&&localFirst){
+     const localEmail=typeof AndroidBridge.getCurrentAccountEmail==='function'?String(AndroidBridge.getCurrentAccountEmail()||'').trim():'';
+     if(localEmail)return {email:localEmail,access:'Signed in with Google'};
+   }
    if(!methods.has(method))return remote(method,args);
    if(method==='syncBillsToLedger'){
      await load(true,names);
@@ -136,7 +140,14 @@
    if(method!=='saveBill'||billSyncToLedger||billHasLedgerLink)await load(guarded||isMerge||['getCustomerReconciliation','getCustomerAgeing'].includes(method),method==='getSalesReportSummary'?['Ledger','Ledger Parties']:ledgerSave?(args?.[0]?.billId!==undefined&&!standalone?['Ledger','Ledger Parties','Bills']:['Ledger','Ledger Parties']):isMerge?(standalone?['Ledger','Ledger Parties','Bills','Settings']:names):names);
    args=structuredClone(args||[]);if(guarded)warnDuplicate(method,args);
    if((['saveLedgerEntry','updateLedgerEntry','saveCashbookEntry'].includes(method)||billSyncToLedger)&&args[0]?.pictureData){args[0]._uploadedPictureUrl=localFirst?(await native('stagePicture',args[0])).url:await remote('storeFirestorePicture',[args[0]]);}
-   const computed=LedgerFirestoreEngine.run(method,args,state);await commit(computed.changes);
+   let computed=LedgerFirestoreEngine.run(method,args,state);
+   try{await commit(computed.changes);}
+   catch(commitErr){
+     if(!localFirst||!/Phone records changed/i.test(String(commitErr?.message||'')))throw commitErr;
+     state=null;loadedAt=0;await load(false,names);
+     computed=LedgerFirestoreEngine.run(method,structuredClone(args||[]),state);
+     await commit(computed.changes);
+   }
    if(ledgerSave){
      // Only publish these views after the atomic commit has been acknowledged.
      const customer=args[0].customer;
@@ -152,8 +163,10 @@
  function successStatus(method){
    if(localFirst){
     if(method==='retrySyncConnection'||method==='syncLedgerOnly'||/^(save|delete|restore|permanently|empty|update|import|set|undo|merge)/.test(method))lastFailure=null;
+    else if(method==='background'&&!phoneSync.error&&!(phoneSync.pendingCount>0))lastFailure=null;
+    else if(lastFailure&&lastFailure.operation===method&&!/^(getAdminUsers|setAppUserAccess)$/.test(method))lastFailure=null;
     if(lastFailure){syncStatus('error',lastFailure);return;}
-    const msg=String(phoneSync.error||''),conflict=/review/i.test(msg),transient=/^Saved on phone(?:\s*·|\.)\s*background sync/i.test(msg);
+    const msg=String(phoneSync.error||''),conflict=/review/i.test(msg),transient=/^Saved on phone(?:\s*[·.]\s*|\.)\s*background sync/i.test(msg);
     if(phoneSync.syncRunning)syncStatus('syncing',{operation:'background'});
     else if(conflict)syncStatus('conflict',{message:msg});
     else if(msg&&!transient)syncStatus(!networkAvailable()?'offline':'error',{message:msg});
@@ -167,8 +180,9 @@
    else syncStatus(window.__firestoreOffline?'offline':'connected');
  }
  function failureStatus(method,error){
-   if(error.name==='DuplicateCancelled'){if(localFirst){successStatus('cancelled');return;}if(lastFailure)syncStatus('error',lastFailure);else syncStatus('connected');}
-   else{lastFailure={operation:method,message:error.message};if(!activeAction)syncStatus('error',lastFailure);}
+   if(error.name==='DuplicateCancelled'){if(localFirst){successStatus('cancelled');return;}if(lastFailure)syncStatus('error',lastFailure);else syncStatus('connected');return;}
+   if(localFirst&&/^(?:Enter |Choose |Select |Duplicate|Invalid bill|That Sales Bill|This bill|Bill ledger entry|Allocated|An allocated|Payment exceeds|Cannot |Linked bill|Ledger entry not found|Transaction not found|Sync is already running)/i.test(String(error?.message||''))){if(!activeAction)successStatus(method);return;}
+   lastFailure={operation:method,message:error.message};if(!activeAction)syncStatus('error',lastFailure);
  }
  function runner(success,failure,userObject){return new Proxy({}, {get(_,property){
    if(property==='withSuccessHandler')return handler=>runner(handler,failure,userObject);

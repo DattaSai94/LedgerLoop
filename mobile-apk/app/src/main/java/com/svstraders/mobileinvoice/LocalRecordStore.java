@@ -15,7 +15,7 @@ final class LocalRecordStore extends SQLiteOpenHelper {
     static void removeListener(Runnable listener){LISTENERS.remove(listener);}
     private final Context context;
     LocalRecordStore(Context context){super(context.getApplicationContext(),"ledgerloop-records.db",null,1);this.context=context.getApplicationContext();setWriteAheadLoggingEnabled(true);}
-    @Override public void onConfigure(SQLiteDatabase db){db.execSQL("PRAGMA synchronous=FULL");}
+    @Override public void onConfigure(SQLiteDatabase db){db.execSQL("PRAGMA synchronous=NORMAL");}
     @Override public void onCreate(SQLiteDatabase db){db.execSQL("CREATE TABLE accounts(uid TEXT PRIMARY KEY,body TEXT NOT NULL)");db.execSQL("CREATE TABLE pictures(uid TEXT NOT NULL,id TEXT NOT NULL,form TEXT NOT NULL,uploaded_url TEXT NOT NULL DEFAULT '',PRIMARY KEY(uid,id))");db.execSQL("CREATE TABLE shared_links(uid TEXT NOT NULL,source TEXT NOT NULL,url TEXT NOT NULL,PRIMARY KEY(uid,source))");}
     @Override public void onUpgrade(SQLiteDatabase db,int oldVersion,int newVersion){throw new IllegalStateException("Unsupported local records upgrade. Existing data was kept.");}
     private void check(String uid){if(uid==null||!uid.matches("[A-Za-z0-9_-]{1,128}"))throw new IllegalArgumentException("Verified account required.");}

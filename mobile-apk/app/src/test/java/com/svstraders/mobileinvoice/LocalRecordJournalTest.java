@@ -85,4 +85,15 @@ public class LocalRecordJournalTest {
   JSONObject before=new JSONObject().put("Ledger",otherDeviceLedger).put("Bills",billsBefore);
   LocalRecordJournal.validateTransition(before,after);
  }
+ @Test public void multiBillFifoJsonAllocationIsValidatedByJournal()throws Exception{
+  JSONArray ledgerBefore=new JSONArray().put(new JSONArray().put("Entry ID").put("Date").put("Customer").put("Description").put("Debit").put("Credit").put("Invoice No.").put("Created At").put("Reference").put("Picture URL").put("").put("Allocated Bill ID"))
+   .put(new JSONArray().put("BILL-1").put("2026-11-01").put("FIFO Cust").put("Bill 1").put(1904).put(0).put("1").put("").put("Bill").put("").put("").put(""))
+   .put(new JSONArray().put("BILL-2").put("2026-11-05").put("FIFO Cust").put("Bill 2").put(3246).put(0).put("2").put("").put("Bill").put("").put("").put(""));
+  JSONArray bills=new JSONArray().put(new JSONArray().put("Bill ID").put("Bill No.").put("Date").put("Name").put("Amount"))
+   .put(new JSONArray().put("BILL-1").put("1").put("2026-11-01").put("FIFO Cust").put(1904))
+   .put(new JSONArray().put("BILL-2").put("2").put("2026-11-05").put("FIFO Cust").put(3246));
+  String allocJson=new JSONArray().put(new JSONObject().put("billId","BILL-1").put("amount",1904)).put(new JSONObject().put("billId","BILL-2").put("amount",3096)).toString();
+  JSONArray ledgerAfter=new JSONArray(ledgerBefore.toString()).put(new JSONArray().put("PAY-FIFO").put("2026-11-15").put("FIFO Cust").put("You got").put(0).put(5000).put("1, 2").put("").put("Cash").put("").put("").put(allocJson));
+  LocalRecordJournal.validateTransition(new JSONObject().put("Ledger",ledgerBefore).put("Bills",bills),new JSONObject().put("Ledger",ledgerAfter).put("Bills",bills));
+ }
 }

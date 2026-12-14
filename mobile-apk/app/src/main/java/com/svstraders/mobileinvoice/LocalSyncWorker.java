@@ -86,7 +86,7 @@ public final class LocalSyncWorker extends Worker {
     if(phone.nextLedgerHead(uid)==null)return Result.success();
    }
    return phone.nextLedgerHead(uid)==null?Result.success():Result.retry();
-  }catch(Exception error){try(LocalRecordStore phone=new LocalRecordStore(context)){if(uid!=null){phone.error(uid,"Saved on phone · Ledger sync will retry. "+(error.getMessage()==null?"Connection unavailable.":error.getMessage()));phone.notifyChanged();}}catch(Exception ignored){}return Result.retry();}
+  }catch(Exception error){try(LocalRecordStore phone=new LocalRecordStore(context)){if(uid!=null){phone.error(uid,"Saved on phone · background sync will retry. "+(error.getMessage()==null?"Connection unavailable.":error.getMessage()));phone.notifyChanged();}}catch(Exception ignored){}return Result.retry();}
  }
  private static Result synchronizeLocked(Context context,String uid,boolean refresh,java.util.function.BooleanSupplier stopped){
   FirebaseAuth auth=FirebaseAuth.getInstance();if(auth.getCurrentUser()==null)return Result.retry();if(!same(auth,uid))return Result.success();
@@ -124,6 +124,6 @@ public final class LocalSyncWorker extends Worker {
     phone.acceptCloud(uid,new JSONObject().put("tables",confirmed),head.getString("id"));phone.notifyChanged();
    }
    return phone.head(uid)==null?Result.success():Result.retry();
-  }catch(Exception error){try(LocalRecordStore phone=new LocalRecordStore(context)){if(uid!=null){phone.error(uid,"Saved on phone · background sync will retry. "+(error.getMessage()==null?"Connection unavailable.":error.getMessage()));phone.notifyChanged();}}catch(Exception ignored){}return Result.retry();}
+  }catch(Exception error){try(LocalRecordStore phone=new LocalRecordStore(context)){if(uid!=null){boolean hasPending=phone.head(uid)!=null;String msg=error.getMessage()==null?"Connection unavailable.":error.getMessage();boolean conflict=msg.toLowerCase(Locale.ROOT).contains("review");if(hasPending||conflict)phone.error(uid,(hasPending&&!conflict?"Saved on phone · background sync will retry. ":"Sync needs review: ")+msg);phone.notifyChanged();}}catch(Exception ignored){}return Result.retry();}
  }
 }

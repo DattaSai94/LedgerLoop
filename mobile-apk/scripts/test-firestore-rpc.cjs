@@ -376,3 +376,14 @@ test('getSalesReportSummary loads only Ledger tables and returns Ledger-only cus
  const readCall=h.calls.slice(beforeCalls).find(c=>c.method==='read');
  if(readCall)assert.deepEqual(Array.from(readCall.args.tables),['Ledger','Ledger Parties']);
 });
+test('deleteLedgerEntry unlinks unpaid Sales Bill cleanly and clean background sync clears transient failure',async()=>{
+ const h=harness({},new Map(),{localFirst:true});
+ await h.call('saveLedgerCustomer',{name:'Del Party',partyType:'Customer'});
+ const bill=await h.call('saveBill',{billNumber:'DEL-1',party:'Del Party',date:'2026-12-10',items:[{itemName:'Slate',itemQuantity:1,itemPcs:1,itemPrice:300}],pictureData:'p'});
+ const delRes=await h.call('deleteLedgerEntry',bill.billId,{customer:'Del Party'},{});
+ assert.equal(delRes.deleted,true);
+ assert.equal(delRes.unlinkedBillId,bill.billId);
+ assert.equal(h.state.Bills.find(r=>String(r[0])===bill.billId)[13],'');
+ h.c.__localSyncChanged({localFirst:true,pendingCount:0,error:'',lastSync:Date.now(),recordRevisions:{}});
+ assert.equal(h.c.ledgerSyncState.status,'saved');
+});

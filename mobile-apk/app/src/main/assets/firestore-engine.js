@@ -518,12 +518,12 @@ function getCustomerAgeing(options) {
     const date=workspaceDate_(r[1]);if(!date){issues.push({customer:String(r[2]),id:String(r[0]),message:'Invalid date; excluded from ageing.'});return;}if(date>asOf)return;if(seenEntries.has(String(r[0])))throw new Error('Duplicate ledger identity; review before ageing.');seenEntries.add(String(r[0]));
     const debit=workspaceCents_(r[4]),credit=workspaceCents_(r[5]);if(debit<0||credit<0)throw new Error('Negative ledger amounts need review before ageing.');
     if(!groups.has(key))groups.set(key,{customer:String(party&&party[0]||r[2]),debits:[],payments:[]});const g=groups.get(key);
-    if(debit)g.debits.push({id:String(r[0]),date,created:workspaceDate_(r[7])||'',amount:debit});if(credit)g.payments.push({amount:credit,target:allocCol?bills.get(String(r[allocCol-1]||'')):null});
+    if(debit)g.debits.push({id:String(r[0]),date,created:workspaceDate_(r[7])||'',amount:debit});if(credit){const allocs=parseBillAllocations_(allocCol?r[allocCol-1]:'',Number(r[5])||0);g.payments.push({amount:credit,allocs:allocs.map(a=>({target:bills.get(a.billId),amount:Math.round(a.amount*100)}))});}
   });
   const rows=[];let advanceTotal=0;
   groups.forEach(g=>{
     g.debits.sort((a,b)=>a.date.localeCompare(b.date)||a.created.localeCompare(b.created)||a.id.localeCompare(b.id));const byId=new Map();g.debits.forEach(d=>{if(byId.has(d.id))throw new Error('Duplicate ledger identity; review before ageing.');byId.set(d.id,d);});
-    let unallocated=0;g.payments.forEach(p=>{const target=byId.get(p.target);if(target){const applied=Math.min(target.amount,p.amount);target.amount-=applied;unallocated+=p.amount-applied;}else unallocated+=p.amount;});
+    let unallocated=0;g.payments.forEach(p=>{let left=p.amount;(p.allocs||[]).forEach(a=>{const target=byId.get(a.target);if(target&&left>0){const applied=Math.min(target.amount,a.amount,left);target.amount-=applied;left-=applied;}});unallocated+=left;});
     const buckets=[0,0,0,0];let oldestDate='';g.debits.forEach(d=>{const applied=Math.min(d.amount,unallocated);d.amount-=applied;unallocated-=applied;if(!d.amount)return;const days=Math.floor((Date.parse(asOf+'T00:00:00Z')-Date.parse(d.date+'T00:00:00Z'))/86400000),bucket=days<=30?0:days<=60?1:days<=90?2:3;buckets[bucket]+=d.amount;if(!oldestDate)oldestDate=d.date;});
     buckets.forEach((v,i)=>totals[i]+=v);advanceTotal+=unallocated;const outstanding=buckets.reduce((n,v)=>n+v,0);if(outstanding||unallocated)rows.push({customer:g.customer,buckets:buckets.map(v=>v/100),outstanding:outstanding/100,advance:unallocated/100,oldestDate});
   });
@@ -580,8 +580,9 @@ function getLedger(filters) {
   const all = values.map((r, i) => {
     const date = r[1] instanceof Date ? r[1] : new Date(r[1]);
     const createdValue=typeof r[7]==='number'&&r[7]>20000&&r[7]<100000?Math.round((r[7]-25569)*86400000)-19800000:r[7],created=new Date(createdValue||''),createdAtMs=isNaN(created.getTime())?0:created.getTime();
+    const allocRaw=allocCol?String(r[allocCol-1]||''):'',allocatedBills=parseBillAllocations_(allocRaw,Number(r[5])||0);
     return { entryId: r[0], createdAtMs, sourceOrder:i, date: display[i][1], dateInput: isNaN(date.getTime()) ? '' : Utilities.formatDate(date, Session.getScriptTimeZone(), 'yyyy-MM-dd'), dateMs: date.getTime(), customer: r[2], description: r[3],
-      debit: Number(r[4]) || 0, credit: Number(r[5]) || 0, reference: r[6] || '', paymentMode: r[8] || 'Cash', pictureUrl: r[9] || '', allocatedBillId: allocCol ? String(r[allocCol - 1] || '') : '' };
+      debit: Number(r[4]) || 0, credit: Number(r[5]) || 0, reference: r[6] || '', paymentMode: r[8] || 'Cash', pictureUrl: r[9] || '', allocatedBillId: allocatedBills.length ? allocatedBills[0].billId : '', allocatedBills };
   }).filter(r => r.entryId && String(r.customer).trim().toLowerCase() === requestedName.toLowerCase())
     .sort((a, b) => a.dateMs - b.dateMs || a.createdAtMs - b.createdAtMs || a.sourceOrder - b.sourceOrder);
   let running = 0, openingBalance = 0, gave = 0, got = 0;
@@ -759,7 +760,7 @@ function mergeLedgerCustomers(form, overviewFilters) {
         ledgerNameVals[idx][0] = targetName;
         if (r[0]) movedEntryIds.add(String(r[0]).trim());
         const alloc = allocCol ? String(r[allocCol - 1] || '').trim() : '';
-        if (alloc) allocatedBillIds.add(alloc);
+        parseBillAllocations_(alloc, 0).forEach(a => allocatedBillIds.add(a.billId));
       }
     });
 
@@ -925,37 +926,58 @@ function saveLedgerEntry(form, overviewFilters) {
   const id = 'LED-' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyyMMdd-HHmmss') + '-' + Utilities.getUuid();
   const pictureUrl = saveLedgerPicture_(form);
   const billId = String(form.billId || '').trim();
-  let allocatedBill = null;
-  if (billId) {
+  const isFifo = billId === 'auto' || (form.autoAllocateBills === true && !billId);
+  let allocatedBill = null, fifoAlloc = null;
+  if (isFifo) {
+    if (form.kind !== 'got') throw new Error('Allocated bill payments must remain You Got.');
+    fifoAlloc = allocateBillsFifo_(customer, amount, '');
+  } else if (billId) {
     if (form.kind !== 'got') throw new Error('Allocated bill payments must remain You Got.');
     allocatedBill = validateBillPayment_(billId, customer, amount, '');
   }
   const ledger = ensureLedgerSheet();
-  const refText = String(form.reference || '').trim() || (allocatedBill ? String(allocatedBill[1] || '') : '');
-  if (allocatedBill) {
+  const autoRef = fifoAlloc && fifoAlloc.allocs.length ? fifoAlloc.allocs.map(a => a.billNumber).filter(Boolean).join(', ') : (allocatedBill ? String(allocatedBill[1] || '') : '');
+  const refText = String(form.reference || '').trim() || autoRef;
+  const allocCellVal = fifoAlloc ? fifoAlloc.allocValue : (allocatedBill ? String(allocatedBill[0]) : '');
+  if (allocCellVal) {
     const allocCol = ledgerAllocationCol_(ledger, true);
     const row = [id, date, customer, description, 0, amount, refText, new Date(), String(form.paymentMode || 'Cash'), pictureUrl];
     while (row.length < allocCol - 1) row.push('');
-    row[allocCol - 1] = String(allocatedBill[0]);
+    row[allocCol - 1] = allocCellVal;
     ledger.appendRow(row);
   } else {
     ledger.appendRow([id, date, customer, description, debit, credit, refText, new Date(), String(form.paymentMode || 'Cash'), pictureUrl]);
   }
-  const out = { entryId: id, allocatedBillId: allocatedBill ? String(allocatedBill[0]) : '', ledger: getLedger({ customer, fromDate:overviewFilters && overviewFilters.fromDate, toDate:overviewFilters && overviewFilters.toDate }), overview: getLedgerSyncOverview_(overviewFilters) };
-  if (allocatedBill) out.bills = listBills();
+  const allocatedList = fifoAlloc ? fifoAlloc.allocs : (allocatedBill ? [{ billId: String(allocatedBill[0]), billNumber: String(allocatedBill[1] || ''), amount }] : []);
+  const firstAllocatedId = allocatedList.length ? allocatedList[0].billId : '';
+  const out = { entryId: id, allocatedBillId: firstAllocatedId, allocatedBills: allocatedList, ledger: getLedger({ customer, fromDate:overviewFilters && overviewFilters.fromDate, toDate:overviewFilters && overviewFilters.toDate }), overview: getLedgerSyncOverview_(overviewFilters) };
+  if (allocatedList.length || isFifo) out.bills = listBills();
   return out;
 }
 
 function deleteLedgerEntry(entryId, bookFilters, overviewFilters) {
   const id=String(entryId||'').trim();if(!id)throw new Error('Transaction ID is required.');
-  if(billPaidAmount_(id,'')>0)throw new Error('This bill has allocated payments. Remove those allocations before deleting its ledger debit.');
+  if(billPaidAmount_(id,'')>0)throw new Error('This bill has allocated payments. Delete this bill from Sales Bills or remove its payment allocations first.');
   const lock=LockService.getScriptLock(), alreadyLocked=typeof lock.hasLock==='function'&&lock.hasLock();if(!alreadyLocked)lock.waitLock(30000);
   try {
     const sheet=ensureLedgerSheet(), rows=sheet.getLastRow()<2?[]:sheet.getRange(2,1,sheet.getLastRow()-1,3).getValues();
     const index=rows.findIndex(row=>String(row[0])===id);
     const customer=String(bookFilters&&bookFilters.customer||index>=0&&rows[index][2]||'');
     if(index>=0)sheet.deleteRow(index+2);
-    const result={deleted:true,entryId:id,alreadyDeleted:index<0};
+    let unlinkedBillId='';
+    const ss=typeof SpreadsheetApp!=='undefined'&&typeof tenantSpreadsheetId_==='function'?SpreadsheetApp.openById(tenantSpreadsheetId_()):null;
+    const bills=ss&&typeof ss.getSheetByName==='function'?ss.getSheetByName('Bills'):null;
+    if(bills&&bills.getLastRow()>=2){
+      const billRows=bills.getRange(2,1,bills.getLastRow()-1,14).getValues();
+      for(let b=0;b<billRows.length;b++){
+        const linkedId=String(billRows[b][13]||'').trim();
+        if(linkedId===id||(String(billRows[b][0]||'').trim()===id&&linkedId)){
+          bills.getRange(b+2,14).setValue('');
+          unlinkedBillId=String(billRows[b][0]||'');
+        }
+      }
+    }
+    const result={deleted:true,entryId:id,alreadyDeleted:index<0,unlinkedBillId};
     // Rollback callers only need removal; interactive callers receive the refreshed views.
     if(bookFilters){result.ledger=getLedger({...bookFilters,customer});result.ledgerSync=getLedgerSnapshot(overviewFilters||{});}
     return result;
@@ -979,23 +1001,33 @@ function updateLedgerEntry(form, overviewFilters) {
   if (index < 0) throw new Error('Ledger entry not found.');
   let allocCol = ledgerAllocationCol_(sheet, false);
   const allocatedBill = allocCol ? String(sheet.getRange(index + 2, allocCol).getValue() || '') : '';
-  const nextBillId = form.billId !== undefined ? String(form.billId || '').trim() : allocatedBill;
-  let linkedBill = null;
-  if (nextBillId) {
-    if (form.kind !== 'got') throw new Error('An allocated bill payment must remain You Got.');
-    linkedBill = validateBillPayment_(nextBillId, customer, amount, entryId);
+  const rawNextBillId = form.billId !== undefined ? String(form.billId || '').trim() : (allocatedBill.startsWith('[') ? 'auto' : allocatedBill);
+  const isFifo = rawNextBillId === 'auto' || (form.autoAllocateBills === true && !rawNextBillId);
+  let linkedBill = null, fifoAlloc = null, nextBillCell = '';
+  if (form.kind === 'gave') {
+    if (rawNextBillId && form.billId !== '') throw new Error('An allocated bill payment must remain You Got.');
+    nextBillCell = '';
+  } else if (isFifo) {
+    fifoAlloc = allocateBillsFifo_(customer, amount, entryId);
+    nextBillCell = fifoAlloc.allocValue;
+  } else if (rawNextBillId) {
+    linkedBill = validateBillPayment_(rawNextBillId, customer, amount, entryId);
+    nextBillCell = rawNextBillId;
   }
   const date = form.date ? new Date(form.date + 'T00:00:00+05:30') : new Date();
   const debit = form.kind === 'gave' ? amount : 0, credit = form.kind === 'got' ? amount : 0;
   const pictureUrl = form.pictureData ? saveLedgerPicture_(form) : String(sheet.getRange(index + 2, 10).getValue() || '');
-  const refText = String(form.reference || '').trim() || (linkedBill && form.billId !== undefined ? String(linkedBill[1] || '') : '');
+  const autoRef = fifoAlloc && fifoAlloc.allocs.length ? fifoAlloc.allocs.map(a => a.billNumber).filter(Boolean).join(', ') : (linkedBill && form.billId !== undefined ? String(linkedBill[1] || '') : '');
+  const refText = String(form.reference || '').trim() || autoRef;
   sheet.getRange(index + 2, 1, 1, 10).setValues([[entryId, date, customer, description, debit, credit, refText, new Date(), String(form.paymentMode || 'Cash'), pictureUrl]]);
-  if (form.billId !== undefined && (nextBillId || allocCol)) {
-    if (!allocCol && nextBillId) allocCol = ledgerAllocationCol_(sheet, true);
-    if (allocCol) sheet.getRange(index + 2, allocCol).setValue(nextBillId);
+  if (form.billId !== undefined || form.kind === 'gave' || isFifo) {
+    if (!allocCol && nextBillCell) allocCol = ledgerAllocationCol_(sheet, true);
+    if (allocCol) sheet.getRange(index + 2, allocCol).setValue(nextBillCell);
   }
-  const out = { entryId, updated: true, allocatedBillId: nextBillId, ledger: getLedger({ customer, fromDate:overviewFilters && overviewFilters.fromDate, toDate:overviewFilters && overviewFilters.toDate }), overview: getLedgerSyncOverview_(overviewFilters) };
-  if (allocatedBill || nextBillId) out.bills = listBills();
+  const allocatedList = fifoAlloc ? fifoAlloc.allocs : (linkedBill ? [{ billId: String(linkedBill[0]), billNumber: String(linkedBill[1] || ''), amount }] : []);
+  const firstAllocatedId = allocatedList.length ? allocatedList[0].billId : (nextBillCell && !nextBillCell.startsWith('[') ? nextBillCell : '');
+  const out = { entryId, updated: true, allocatedBillId: firstAllocatedId, allocatedBills: allocatedList, ledger: getLedger({ customer, fromDate:overviewFilters && overviewFilters.fromDate, toDate:overviewFilters && overviewFilters.toDate }), overview: getLedgerSyncOverview_(overviewFilters) };
+  if (allocatedBill || nextBillCell || isFifo) out.bills = listBills();
   return out;
 }
 
@@ -1382,21 +1414,37 @@ function deleteBill(billId) {
       return { deleted: true, billId: id, ledgerEntryId: '', alreadyDeleted: billIndex < 0, standalone: true, bills: billRowsToObjects_(billRows.filter(row => String(row[0]) !== id)), ledgerSync: null };
     }
     const ledger = ensureLedgerSheet();
-    if(billPaidAmount_(id,'')>0)throw new Error('This bill has allocated payments. Remove its payment allocations before deleting the bill.');
+    const allocCol = ledgerAllocationCol_(ledger, false);
+    const linkedEntryId = billIndex >= 0 && String(billRows[billIndex][13] || '').trim() ? String(billRows[billIndex][13]).trim() : id;
+    let unlinkedPayments = 0;
+    if (allocCol) {
+      const allPayRows = billPaymentRows_();
+      for (let idx = 0; idx < allPayRows.length; idx++) {
+        const payRow = allPayRows[idx], rawAlloc = String(payRow[11] || '').trim();
+        if (!rawAlloc) continue;
+        const parsed = parseBillAllocations_(rawAlloc, Number(payRow[5]) || 0);
+        if (!parsed.some(a => a.billId === id)) continue;
+        const remaining = parsed.filter(a => a.billId !== id);
+        const nextVal = formatBillAllocations_(remaining, Number(payRow[5]) || 0);
+        ledger.getRange(idx + 2, allocCol).setValue(nextVal);
+        unlinkedPayments++;
+      }
+    }
     const ledgerRows = ledger.getLastRow() < 2 ? [] : ledger.getRange(2,1,ledger.getLastRow()-1,10).getValues();
     const ledgerParties = listLedgerCustomers();
-    const ledgerIndex = ledgerRows.findIndex(row => String(row[0]) === id);
-    // Remove only the ledger transaction owned by this bill; other party entries remain.
+    const ledgerIndex = ledgerRows.findIndex(row => String(row[0]) === linkedEntryId || String(row[0]) === id);
+    // Remove only the ledger transaction owned by this bill; customer receipts remain safely unlinked.
     if (ledgerIndex >= 0) ledger.deleteRow(ledgerIndex + 2);
     if (billIndex >= 0) bills.deleteRow(billIndex + 2);
-    return { deleted: true, billId: id, ledgerEntryId: id, alreadyDeleted: billIndex < 0 && ledgerIndex < 0, bills: billRowsToObjects_(billRows.filter(row => String(row[0]) !== id)), ledgerSync: { parties: ledgerParties, overview: ledgerOverviewFromRows_(ledgerParties,ledgerRows.filter(row => String(row[0]) !== id),{}), filters:{} } };
+    const nextLedgerRows = ledger.getLastRow() < 2 ? [] : ledger.getRange(2,1,ledger.getLastRow()-1,10).getValues();
+    return { deleted: true, billId: id, ledgerEntryId: linkedEntryId, unlinkedPayments, alreadyDeleted: billIndex < 0 && ledgerIndex < 0, bills: billRowsToObjects_(billRows.filter(row => String(row[0]) !== id)), ledgerSync: { parties: ledgerParties, overview: ledgerOverviewFromRows_(ledgerParties,nextLedgerRows,{}), filters:{} } };
   } finally { lock.releaseLock(); }
 }
 
 function ledgerAllocationCol_(sheet, createIfMissing) {
-  if (!sheet || sheet.getLastRow() < 1) return createIfMissing ? 12 : 0;
+  if (!sheet || sheet.getLastRow() < 1 || (!createIfMissing && typeof sheet.getLastColumn !== 'function')) return createIfMissing ? 12 : 0;
   const lastRow = sheet.getLastRow();
-  const lastCol = Math.max(12, sheet.getLastColumn());
+  const lastCol = Math.max(12, typeof sheet.getLastColumn === 'function' ? sheet.getLastColumn() : 12);
   const headers = sheet.getRange(1, 12, 1, lastCol - 12 + 1).getValues()[0];
   for (let i = 0; i < headers.length; i++) {
     if (String(headers[i] || '').trim() === 'Allocated Bill ID') {
@@ -1456,8 +1504,81 @@ function billPaymentRows_() {
   const rows=sheet.getLastRow()<2?[]:sheet.getRange(2,1,sheet.getLastRow()-1,width).getValues();
   return rows.map(r=>{const out=r.slice(0,11);out[11]=allocCol?String(r[allocCol-1]||''):'';return out;});
 }
+function parseBillAllocations_(rawAlloc, rowCredit) {
+  const text = String(rawAlloc || '').trim();
+  if (!text) return [];
+  if (text.charAt(0) === '[') {
+    try {
+      const parsed = JSON.parse(text);
+      if (Array.isArray(parsed)) {
+        return parsed.map(item => ({
+          billId: String((item && item.billId) || '').trim(),
+          amount: Math.round((Number(item && item.amount) || 0) * 100) / 100
+        })).filter(item => item.billId && Number.isFinite(item.amount) && item.amount > 0);
+      }
+    } catch (ignored) {}
+    return [];
+  }
+  const credit = Math.round((Number(rowCredit) || 0) * 100) / 100;
+  return [{ billId: text, amount: credit > 0 ? credit : 0 }];
+}
+function formatBillAllocations_(allocs, rowCredit) {
+  const clean = (Array.isArray(allocs) ? allocs : []).map(a => ({
+    billId: String((a && a.billId) || '').trim(),
+    amount: Math.round((Number(a && a.amount) || 0) * 100) / 100
+  })).filter(a => a.billId && Number.isFinite(a.amount) && a.amount > 0);
+  if (!clean.length) return '';
+  const totalCreditCents = Math.round((Number(rowCredit) || 0) * 100);
+  if (clean.length === 1 && Math.round(clean[0].amount * 100) === totalCreditCents) return clean[0].billId;
+  return JSON.stringify(clean);
+}
+function allocateBillsFifo_(customer, amount, excludeEntryId) {
+  const payCents = Math.round((Number(amount) || 0) * 100);
+  if (payCents <= 0) return { allocs: [], allocValue: '' };
+  const target = String(customer || '').trim().toLowerCase();
+  const billsSheet = ensureBillsSheet_(), billRows = billsSheet.getLastRow() < 2 ? [] : billsSheet.getRange(2, 1, billsSheet.getLastRow() - 1, 14).getValues();
+  const payRows = billPaymentRows_(), debitIds = new Map(), paidCents = new Map();
+  payRows.forEach(r => {
+    const id = String(r[0] || '').trim();
+    if (!id) return;
+    if (Number(r[4] || 0) > 0 && !Number(r[5] || 0)) debitIds.set(id, r);
+    if (id !== String(excludeEntryId || '')) {
+      parseBillAllocations_(r[11], r[5]).forEach(a => paidCents.set(a.billId, (paidCents.get(a.billId) || 0) + Math.round(a.amount * 100)));
+    }
+  });
+  const open = [];
+  billRows.forEach((b, idx) => {
+    const billId = String(b[0] || '').trim();
+    if (!billId || String(b[3] || '').trim().toLowerCase() !== target) return;
+    const totalCents = Math.round((Number(b[10] !== '' && b[10] != null ? b[10] : b[4]) || 0) * 100);
+    const debitRow = debitIds.get(String(b[13] || billId).trim());
+    if (!debitRow || String(debitRow[2] || '').trim().toLowerCase() !== target || Math.round(Number(debitRow[4] || 0) * 100) !== totalCents) return;
+    const remCents = totalCents - (paidCents.get(billId) || 0);
+    if (remCents > 0) {
+      open.push({ billId, billNumber: String(b[1] || ''), date: workspaceDate_(b[2]) || '', order: idx, remCents });
+    }
+  });
+  open.sort((a, b) => a.date.localeCompare(b.date) || a.order - b.order || a.billId.localeCompare(b.billId));
+  let left = payCents;
+  const allocs = [];
+  for (const bill of open) {
+    if (left <= 0) break;
+    const apply = Math.min(bill.remCents, left);
+    if (apply > 0) {
+      allocs.push({ billId: bill.billId, billNumber: bill.billNumber, amount: Math.round(apply) / 100 });
+      left -= apply;
+    }
+  }
+  return { allocs, allocValue: formatBillAllocations_(allocs.map(a => ({ billId: a.billId, amount: a.amount })), amount) };
+}
 function billPaidAmount_(billId,excludeId) {
-  return Math.round(billPaymentRows_().filter(r=>String(r[11]||'')===String(billId)&&String(r[0])!==String(excludeId||'')).reduce((sum,r)=>sum+Number(r[5]||0),0)*100)/100;
+  const target=String(billId);
+  let cents=0;
+  billPaymentRows_().forEach(r=>{
+    if(String(r[0])===String(excludeId||''))return;
+    parseBillAllocations_(r[11],r[5]).forEach(a=>{if(a.billId===target)cents+=Math.round(a.amount*100);});
+  });
+  return cents/100;
 }
 function validateBillPayment_(billId,customer,amount,excludeId) {
   const sheet=ensureBillsSheet_(),rows=sheet.getLastRow()<2?[]:sheet.getRange(2,1,sheet.getLastRow()-1,14).getValues();
@@ -1475,13 +1596,22 @@ function setBillPaymentAllocation(form) {
  try {
   const sheet=ensureLedgerSheet(),rows=billPaymentRows_(),index=rows.findIndex(r=>String(r[0])===String(form.entryId||''));if(index<0)throw new Error('Received payment not found.');const row=rows[index],billId=String(form.billId||'');
   if(String(row[2]).trim().toLowerCase()!==String(form.customer||'').trim().toLowerCase()||Number(row[4])||!Number.isFinite(Number(row[5]))||Number(row[5])<=0)throw new Error('Choose a received payment belonging to this customer.');
-  if(billId){if(row[11]&&String(row[11])!==billId)throw new Error('This payment is already assigned to another bill.');validateBillPayment_(billId,row[2],Number(row[5]),row[0]);}
-  const allocCol=ledgerAllocationCol_(sheet,true);sheet.getRange(index+2,allocCol).setValue(billId);
+  const fromBillId=String(form.fromBillId||'');
+  if(billId){const existingAllocs=parseBillAllocations_(row[11],row[5]);if(existingAllocs.length&&!(existingAllocs.length===1&&existingAllocs[0].billId===billId))throw new Error('This payment is already assigned to another bill.');validateBillPayment_(billId,row[2],Number(row[5]),row[0]);}
+  let nextAlloc=billId;
+  if(!billId&&fromBillId){const remaining=parseBillAllocations_(row[11],row[5]).filter(a=>a.billId!==fromBillId);nextAlloc=formatBillAllocations_(remaining,row[5]);}
+  const allocCol=ledgerAllocationCol_(sheet,true);sheet.getRange(index+2,allocCol).setValue(nextAlloc);
   return {entryId:String(row[0]),bills:listBills(),ledgerSync:getLedgerSnapshot({})};
  }finally{lock.releaseLock();}
 }
 function getBillPayments(billId) {
-  const id=String(billId||'');return billPaymentRows_().filter(r=>String(r[11]||'')===id).map(r=>({entryId:String(r[0]),date:r[1] instanceof Date?Utilities.formatDate(r[1],Session.getScriptTimeZone(),'yyyy-MM-dd'):String(r[1]),customer:String(r[2]),amount:Number(r[5])||0,reference:String(r[6]||''),paymentMode:String(r[8]||'Cash')}));
+  const id=String(billId||'');
+  const out=[];
+  billPaymentRows_().forEach(r=>{
+    const hit=parseBillAllocations_(r[11],r[5]).find(a=>a.billId===id);
+    if(hit)out.push({entryId:String(r[0]),date:r[1] instanceof Date?Utilities.formatDate(r[1],Session.getScriptTimeZone(),'yyyy-MM-dd'):String(r[1]),customer:String(r[2]),amount:hit.amount||0,totalReceiptAmount:Number(r[5])||0,reference:String(r[6]||''),paymentMode:String(r[8]||'Cash')});
+  });
+  return out;
 }
 function saveBillPayment(form) {
   const id=String(form.paymentId||''),billId=String(form.billId||''),amount=Math.round(Number(form.amount)*100)/100;
@@ -1515,8 +1645,8 @@ function syncLedgerBillPayments(options) {
       entryById.set(id,{row:r,rowNum:idx+2});
       const cust=norm(r[2]),debit=Math.round(Number(r[4]||0)*100),credit=Math.round(Number(r[5]||0)*100);
       balanceByCustomer.set(cust,(balanceByCustomer.get(cust)||0)+debit-credit);
-      const alloc=String(r[11]||'').trim();
-      if(alloc){paidByBill.set(alloc,(paidByBill.get(alloc)||0)+credit);}
+      const alloc=String(r[11]||'').trim(),parsedAllocs=parseBillAllocations_(alloc,credit/100);
+      if(parsedAllocs.length){parsedAllocs.forEach(a=>paidByBill.set(a.billId,(paidByBill.get(a.billId)||0)+Math.round(a.amount*100)));}
       else if(debit===0&&credit>0){
         if(!unallocatedByCustomer.has(cust))unallocatedByCustomer.set(cust,[]);
         unallocatedByCustomer.get(cust).push({rowNum:idx+2,entryId:id,date:workspaceDate_(r[1])||'',reference:String(r[6]||'').trim().toLowerCase(),amountCents:credit});
@@ -1573,7 +1703,7 @@ function listBills() {
   return billRowsToObjects_(sheet.getRange(2,1,sheet.getLastRow()-1,14).getValues());
 }
 function billRowsToObjects_(rows) {
-  const totals={};billPaymentRows_().forEach(r=>{const id=String(r[11]||'');if(id)totals[id]=(totals[id]||0)+Math.round(Number(r[5]||0)*100);});const paid=id=>(totals[String(id)]||0)/100;
+  const totals={};billPaymentRows_().forEach(r=>parseBillAllocations_(r[11],r[5]).forEach(a=>{if(a.billId)totals[a.billId]=(totals[a.billId]||0)+Math.round(a.amount*100);}));const paid=id=>(totals[String(id)]||0)/100;
   return rows.filter(r=>r[0]).map(r=>({billId:r[0],billNumber:String(r[1]),date:r[2] instanceof Date?Utilities.formatDate(r[2],Session.getScriptTimeZone(),'yyyy-MM-dd'):String(r[2]),party:String(r[3]),amount:Number(r[4])||0,itemName:r[6]||'',itemQuantity:r[7]||'',itemPcs:r[8]||'',transportLess:Number(r[9])||0,netAmount:r[10]!==''?Number(r[10]):Number(r[4])||0,itemPrice:r[11]!==''?Number(r[11]):null,items:r[12]?JSON.parse(r[12]):null,ledgerEntryId:r[13]||'',paidAmount:paid(r[0]),remainingAmount:Math.round(((r[10]!==''?Number(r[10]):Number(r[4]))-paid(r[0]))*100)/100}));
 }
 function validateBill_(form) {

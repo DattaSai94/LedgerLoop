@@ -386,7 +386,7 @@ public final class MainActivity extends Activity {
             if(connectivity!=null){syncNetworkCallback=new android.net.ConnectivityManager.NetworkCallback(){
                 @Override public void onCapabilitiesChanged(android.net.Network network,android.net.NetworkCapabilities capabilities){
                     boolean validated=capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED),restored=validated&&!syncNetworkValidated;syncNetworkValidated=validated;
-                    if(appReady&&restored&&firebaseAuth!=null){FirebaseUser user=firebaseAuth.getCurrentUser();if(user!=null)schedulePhoneSync(user.getUid(),false);}
+                    if(appReady&&restored&&firebaseAuth!=null){lastPassiveSyncScheduleAt=0;FirebaseUser user=firebaseAuth.getCurrentUser();if(user!=null)schedulePhoneSync(user.getUid(),false);}
                 }
                 @Override public void onLost(android.net.Network network){syncNetworkValidated=false;}
             };connectivity.registerDefaultNetworkCallback(syncNetworkCallback);}
@@ -485,18 +485,22 @@ public final class MainActivity extends Activity {
             if(firebaseAuth.getCurrentUser()==null||!uid.equals(firebaseAuth.getCurrentUser().getUid()))throw new IllegalStateException("Account changed; phone data was kept.");phoneRecords.initialize(uid,read);
         }
         if(operation.equals("commit")){request.put("actorEmail",user.getEmail()==null?"":user.getEmail());JSONObject result=phoneRecords.commit(uid,request);try{schedulePhoneSync(uid,true);}catch(Exception delayed){result.put("error","Saved on phone. Background sync will resume when the app can schedule it.");}return result;}
-        JSONObject result=phoneRecords.read(uid,request);if(!request.optBoolean("ledgerOnly")&&(request.optBoolean("server")||result.optInt("pendingCount")>0||System.currentTimeMillis()-result.optLong("lastSync")>30000))schedulePhoneSync(uid,false);return result;
+        JSONObject result=phoneRecords.read(uid,request);if(!request.optBoolean("ledgerOnly")&&(request.optBoolean("server")||result.optInt("pendingCount")>0||System.currentTimeMillis()-result.optLong("lastSync")>120000))schedulePhoneSync(uid,false);return result;
     }
+    private volatile long lastPassiveSyncScheduleAt = 0;
     private void schedulePhoneSync(String uid,boolean appended){
         if(networkExecutor==null||networkExecutor.isShutdown())return;
         try{networkExecutor.execute(()->{
             if(firebaseAuth==null||firebaseAuth.getCurrentUser()==null||!uid.equals(firebaseAuth.getCurrentUser().getUid()))return;
             try{LocalSyncWorker.schedule(getApplicationContext(),uid,appended);}
-            catch(Exception|LinkageError error){android.util.Log.e("LedgerLoopSync","Could not schedule sync; phone records are retained.",error);try{phoneRecords.error(uid,"Saved on phone. Background sync could not start; retry sync when available.");publishPhoneSync();}catch(Exception ignored){}}
+            catch(Exception|LinkageError error){android.util.Log.e("LedgerLoopSync","Could not schedule sync; phone records are retained.",error);try{if(phoneRecords.head(uid)!=null){phoneRecords.error(uid,"Saved on phone. Background sync could not start; retry sync when available.");publishPhoneSync();}}catch(Exception ignored){}}
+            long now=System.currentTimeMillis();
+            if(!appended&&lastPassiveSyncScheduleAt>0&&now-lastPassiveSyncScheduleAt<45000)return;
+            if(!appended)lastPassiveSyncScheduleAt=now;
             // An open app should not wait for Android/Samsung's job scheduler.
             // WorkManager remains the durable fallback when this Activity closes.
             try{if(new MobileBridge().isNetworkAvailable())LocalSyncWorker.synchronize(getApplicationContext(),uid,!appended,()->isDestroyed()||Thread.currentThread().isInterrupted());}
-            catch(Exception|LinkageError error){try{phoneRecords.error(uid,"Sync could not complete. "+(error.getMessage()==null?error.getClass().getSimpleName():error.getMessage()));publishPhoneSync();}catch(Exception ignored){}}
+            catch(Exception|LinkageError error){try{boolean hasPending=phoneRecords.head(uid)!=null;String msg=error.getMessage()==null?error.getClass().getSimpleName():error.getMessage();boolean conflict=msg.toLowerCase(java.util.Locale.ROOT).contains("review");if(hasPending||conflict)phoneRecords.error(uid,(hasPending&&!conflict?"Saved on phone · background sync will retry. ":"Sync needs review: ")+msg);publishPhoneSync();}catch(Exception ignored){}}
         });}catch(java.util.concurrent.RejectedExecutionException closing){/* Activity is closing. Durable pending records remain. */}
     }
     private void publishPhoneSync(){
