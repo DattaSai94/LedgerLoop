@@ -14,7 +14,7 @@
  function networkAvailable(){return window.navigator?.onLine!==false&&(typeof AndroidBridge.isNetworkAvailable!=='function'||AndroidBridge.isNetworkAvailable());}
  function remote(method,args){if(localFirst&&!networkAvailable())return Promise.reject(Error('Internet connection required for this cloud action. Your phone records are available.'));return new Promise((resolve,reject)=>remoteRunner.withSuccessHandler(resolve).withFailureHandler(error=>reject(Error(error.message||error)))[method](...(args||[])));}
  const headers={InvoiceData:['InvoiceNumber','Invoice Date','ClientName','ClientAddress1','Cell No','Gst','City','State','Quantity','Rate','Amount','Tax18%','Total Value','','File Name','File URL','Document Type','Mobile Request ID','Non-taxable Amount','Recycle Bin','Deleted At','Item Description','HSN/SAC','PDF Layout Version','Bill of Supply Items JSON'],Customers:['Customer Name','Address','Mobile','GSTIN','City','State','Profile Photo'],Ledger:['Entry ID','Date','Customer','Description','Debit','Credit','Invoice No.','Created At','Reference','Picture URL'],'Ledger Parties':['Party Name','Mobile','Notes','Created At','Party Type','Address','GSTIN','City','State','Profile Photo','Hidden'],Bills:['Bill ID','Bill No.','Date','Name','Amount','Created At','Item Name','Item Quantity','Item PCS','Transport Less','Net Amount','Item Price','Items JSON','Ledger Entry ID']};
- function isLedgerStandaloneMode(){const row=state?.Settings?.find?.(r=>String(r?.[0]||'')==='ledgerStandalone');return String(row?row[1]:'true').trim().toLowerCase()!=='false';}
+ function isLedgerStandaloneMode(){const row=state?.Settings?.find?.(r=>String(r?.[0]||'')==='ledgerStandalone');const policy=state?.Settings?.find?.(r=>String(r?.[0]||'')==='ledgerStandalonePolicy');if(String(policy?.[1]||'')!=='v2')return false;const val=row?.[1];return String(val===undefined||val===''?'false':val).trim().toLowerCase()!=='false';}
  async function load(force,requestedTables=names,ledgerOnly=false){
    if(state&&!force&&!forceRead&&!hasChangedTables()&&Date.now()-loadedAt<30000)return;
    const version=invalidationVersion;
@@ -110,12 +110,32 @@
      await commit(computed.changes);return computed.result;
    }
    if(!methods.has(method))return remote(method,args);
+   if(method==='syncBillsToLedger'){
+     await load(true,names);
+     args=structuredClone(args||[]);
+     const opts=args[0]&&typeof args[0]==='object'?args[0]:(args[0]={});
+     const pics=opts.pictures&&typeof opts.pictures==='object'?opts.pictures:{};
+     const uploaded=opts._uploadedPictureUrls&&typeof opts._uploadedPictureUrls==='object'?opts._uploadedPictureUrls:{};
+     for(const [billId,dataUrl] of Object.entries(pics)){
+       if(!dataUrl||uploaded[billId])continue;
+       const payload={pictureData:dataUrl};
+       uploaded[billId]=localFirst?(await native('stagePicture',payload)).url:await remote('storeFirestorePicture',[payload]);
+     }
+     opts._uploadedPictureUrls=uploaded;
+     delete opts.pictures;
+     const computed=LedgerFirestoreEngine.run('syncBillsToLedger',args,state);
+     await commit(computed.changes);
+     return computed.result;
+   }
    const ledgerSave=['saveLedgerEntry','updateLedgerEntry'].includes(method),isMerge=method==='mergeLedgerCustomers';
    if(method==='saveBill')await load(false,['Bills','Customers','Settings']);
-   const standalone=isLedgerStandaloneMode(),guarded=ledgerSave||(method==='saveBill'&&!standalone);
-   if(method!=='saveBill'||!standalone)await load(guarded||isMerge||['getCustomerReconciliation','getCustomerAgeing'].includes(method),method==='getSalesReportSummary'?['Ledger','Ledger Parties']:ledgerSave?(args?.[0]?.billId!==undefined&&!standalone?['Ledger','Ledger Parties','Bills']:['Ledger','Ledger Parties']):isMerge?(standalone?['Ledger','Ledger Parties','Bills','Settings']:names):names);
+   const standalone=isLedgerStandaloneMode();
+   const billSyncToLedger=method==='saveBill'?(args?.[0]?.syncToLedger!==undefined?(args[0].syncToLedger===true||String(args[0].syncToLedger).trim().toLowerCase()==='true'):!standalone):false;
+   const billHasLedgerLink=method==='saveBill'&&!billSyncToLedger&&!!args?.[0]?.billId&&(state?.Bills||[]).some(r=>String(r?.[0]||'')===String(args[0].billId)&&String(r?.[13]||'').trim());
+   const guarded=ledgerSave||billSyncToLedger;
+   if(method!=='saveBill'||billSyncToLedger||billHasLedgerLink)await load(guarded||isMerge||['getCustomerReconciliation','getCustomerAgeing'].includes(method),method==='getSalesReportSummary'?['Ledger','Ledger Parties']:ledgerSave?(args?.[0]?.billId!==undefined&&!standalone?['Ledger','Ledger Parties','Bills']:['Ledger','Ledger Parties']):isMerge?(standalone?['Ledger','Ledger Parties','Bills','Settings']:names):names);
    args=structuredClone(args||[]);if(guarded)warnDuplicate(method,args);
-   if((['saveLedgerEntry','updateLedgerEntry','saveCashbookEntry'].includes(method)||(method==='saveBill'&&!standalone))&&args[0]?.pictureData){args[0]._uploadedPictureUrl=localFirst?(await native('stagePicture',args[0])).url:await remote('storeFirestorePicture',[args[0]]);}
+   if((['saveLedgerEntry','updateLedgerEntry','saveCashbookEntry'].includes(method)||billSyncToLedger)&&args[0]?.pictureData){args[0]._uploadedPictureUrl=localFirst?(await native('stagePicture',args[0])).url:await remote('storeFirestorePicture',[args[0]]);}
    const computed=LedgerFirestoreEngine.run(method,args,state);await commit(computed.changes);
    if(ledgerSave){
      // Only publish these views after the atomic commit has been acknowledged.

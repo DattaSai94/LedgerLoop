@@ -299,14 +299,24 @@ test('getInvoice and getInvoicePdfBase64 preserve transport field for Tax Invoic
  const pdfRes=await h.call('getInvoicePdfBase64',saved.invoiceNumber,'Tax Invoice');
  assert.equal(pdfRes.invoice.transport,'ARC Parcel');
 });
-test('Standalone Ledger default skips picture/Ledger writes on saveBill and syncLedgerOnly only reads Ledger tables',async()=>{
+test('Default linked saveBill syncs to Ledger, syncToLedger:false stays standalone, syncBillsToLedger stages images and syncLedgerOnly only reads Ledger tables',async()=>{
  const h=harness({},new Map(),{localFirst:true,native:{syncLedgerOnly:()=>{h.externalUpdate('Ledger',rows=>rows.push(['REMOTE-L1','2026-12-05','Synthetic Customer','Remote note',500,0,'','2026-12-05','Cash','']));return {localFirst:true,pendingCount:1,error:'',syncedLedgerOnly:true,busy:false};}}});
  await h.call('saveCustomer',{clientName:'Synthetic Customer'});
- const billRes=await h.call('saveBill',{billNumber:'SA-RPC-1',party:'Synthetic Customer',date:'2026-12-05',items:[{itemName:'Slate',itemQuantity:2,itemPcs:1,itemPrice:100}],pictureData:'data:image/jpeg;base64,QUJD'});
+ const defaultBill=await h.call('saveBill',{billNumber:'LINK-DEF-1',party:'Synthetic Customer',date:'2026-12-05',items:[{itemName:'Slate',itemQuantity:1,itemPcs:1,itemPrice:150}],pictureData:'data:image/jpeg;base64,QUJD'});
+ assert.equal(defaultBill.ledgerEntryId,defaultBill.billId,'Default saveBill adds directly to Ledger');
+ assert.equal(h.calls.filter(c=>c.method==='stagePicture').length,1,'Default linked bill stages its JPG');
+ const billRes=await h.call('saveBill',{billNumber:'SA-RPC-1',party:'Synthetic Customer',date:'2026-12-05',items:[{itemName:'Slate',itemQuantity:2,itemPcs:1,itemPrice:100}],pictureData:'data:image/jpeg;base64,QUJD',syncToLedger:false});
  assert.equal(billRes.standalone,true);
- assert.equal(h.calls.filter(c=>c.method==='stagePicture').length,0,'Standalone bill skips photo staging');
+ assert.equal(h.calls.filter(c=>c.method==='stagePicture').length,1,'syncToLedger:false bill skips photo staging');
  const lastCommit=h.calls.filter(c=>c.method==='commit').at(-1);
- assert.deepEqual(lastCommit.args.changes.map(c=>c.table),['Bills'],'Standalone bill commits only Bills');
+ assert.deepEqual(lastCommit.args.changes.map(c=>c.table),['Bills'],'Unlinked bill commits only Bills');
+ const pushRes=await h.call('syncBillsToLedger',{billIds:[billRes.billId],pictures:{[billRes.billId]:'data:image/jpeg;base64,QUJD'}});
+ assert.equal(pushRes.syncedCount,1,'syncBillsToLedger pushes prior unlinked Sales Bill into Ledger');
+ assert.equal(h.calls.filter(c=>c.method==='stagePicture').length,2,'syncBillsToLedger stages picture for pushed bill');
+ h.externalUpdate('Settings',()=>[['ledgerStandalone','true']]);
+ h.calls.length;
+ const afterLegacyRes=await h.call('saveBill',{billNumber:'LINK-LEGACY-1',party:'Synthetic Customer',date:'2026-12-06',items:[{itemName:'Slate',itemQuantity:1,itemPcs:1,itemPrice:200}],pictureData:'data:image/jpeg;base64,QUJD'});
+ assert.equal(afterLegacyRes.ledgerEntryId,afterLegacyRes.billId,'Legacy v4.99.10 Settings row without policy v2 does not block Sales Bill sync');
  const beforeCalls=h.calls.length;
  const syncRes=await h.call('syncLedgerOnly',{});
  assert.equal(syncRes.syncedLedgerOnly,true);
@@ -317,10 +327,12 @@ test('Standalone Ledger default skips picture/Ledger writes on saveBill and sync
  assert.equal(ledgerRead.args.ledgerOnly,true);
  const led=await h.call('getLedger',{customer:'Synthetic Customer'});
  assert.ok(led.rows.some(r=>r.entryId==='REMOTE-L1'));
+ assert.ok(led.rows.some(r=>r.entryId===billRes.billId),'Synced prior Sales Bill appears in Ledger');
  assert.equal((await h.call('listBills')).some(b=>b.billNumber==='SA-RPC-1'),true,'Bills stay preserved during syncLedgerOnly');
 });
 test('mergeLedgerCustomers commits only Ledger tables when standalone and combines entries without loss',async()=>{
  const h=harness({},new Map(),{localFirst:true});
+ await h.call('saveSettings',{ledgerStandalone:'true'});
  await h.call('saveLedgerCustomer',{name:'Merge Src',mobile:'9000000001',gstNumber:'GST1',notes:'Note A',partyType:'Customer'});
  await h.call('saveLedgerCustomer',{name:'Merge Tgt',mobile:'9000000002',address:'Main Rd',notes:'Note B',partyType:'Customer'});
  await h.call('saveLedgerEntry',{customer:'Merge Src',kind:'gave',amount:400,date:'2026-12-05',reference:'REF-A'});

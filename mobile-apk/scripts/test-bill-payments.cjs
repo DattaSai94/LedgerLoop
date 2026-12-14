@@ -1,14 +1,20 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');const c={structuredClone,console,crypto:require('node:crypto').webcrypto};vm.createContext(c);vm.runInContext(fs.readFileSync('mobile-apk/app/src/main/assets/firestore-engine.js','utf8'),c);const fixture=JSON.parse(fs.readFileSync('mobile-apk/scripts/fixtures/records.json','utf8'));let state=Object.fromEntries(Object.entries(fixture).map(([k,v])=>[k,k==='Settings'?[['businessName','Synthetic']]:[v[0]]]));const run=(m,...args)=>{const out=c.LedgerFirestoreEngine.run(m,args,state);for(const change of out.changes)state[change.table]=structuredClone(change.rows);return out.result;};
 run('saveCustomer',{clientName:'Standalone Party'});
-const standaloneBill=run('saveBill',{billNumber:'SA-1',party:'Standalone Party',date:'2026-10-26',items:[{itemName:'Slates',itemQuantity:1,itemPcs:1,itemPrice:250}]});
-assert.equal(standaloneBill.standalone,true,'Default saveBill keeps Ledger standalone without requiring pictureData');
-assert.equal(standaloneBill.ledgerEntryId,'');
+const explicitStandalone=run('saveBill',{billNumber:'SA-1',party:'Standalone Party',date:'2026-10-26',items:[{itemName:'Slates',itemQuantity:1,itemPcs:1,itemPrice:250}],syncToLedger:false});
+assert.equal(explicitStandalone.standalone,true,'syncToLedger:false keeps Sales Bill out of Ledger without requiring pictureData');
+assert.equal(explicitStandalone.ledgerEntryId,'');
 assert.equal(state.Ledger.length,1,'Standalone Sales Bill does not add Ledger rows');
 assert.equal(state['Ledger Parties'].length,1,'Standalone Sales Bill does not add Ledger Parties');
-assert.equal(run('syncLedgerBillPayments',{settledOnly:false}).standalone,true);
-assert.equal(run('deleteBill',standaloneBill.billId).standalone,true);
-console.log('PASS default standalone Sales Bill mode keeps Ledger decoupled');
+const backfilled=run('syncBillsToLedger',{billIds:[explicitStandalone.billId],_uploadedPictureUrls:{[explicitStandalone.billId]:'https://drive.google.com/file/d/backfill/view'}});
+assert.equal(backfilled.syncedCount,1,'syncBillsToLedger adds previously unsynced Sales Bill into Ledger');
+assert.equal(state.Ledger.length,2,'Ledger gains synced Sales Bill row');
+assert.equal(run('listBills')[0].ledgerEntryId,explicitStandalone.billId,'Bills row links to created Ledger entry');
+assert.equal(run('deleteBill',explicitStandalone.billId).ledgerEntryId,explicitStandalone.billId,'Deleting synced bill removes its Ledger row');
+assert.equal(state.Ledger.length,1);
+console.log('PASS per-bill syncToLedger:false, syncBillsToLedger backfill, and linked deleteBill cleanup');
 
+run('saveSettings',{ledgerStandalone:'true'});
+assert.equal(run('syncLedgerBillPayments',{settledOnly:false}).standalone,true);
 run('saveSettings',{ledgerStandalone:'false'});
 run('saveCustomer',{clientName:'Payment Test'});run('saveLedgerCustomer',{name:'Payment Test',partyType:'Customer'});run('saveLedgerCustomer',{name:'Other',partyType:'Customer'});
 const form={billNumber:'PARTIAL-1',party:'Payment Test',date:'2026-10-26',items:[{itemName:'Test goods',itemQuantity:1,itemPcs:1,itemPrice:100}],pictureData:'prepared',_uploadedPictureUrl:'https://drive.google.com/file/d/synthetic/view'};const saved=run('saveBill',form),billId=saved.billId;
