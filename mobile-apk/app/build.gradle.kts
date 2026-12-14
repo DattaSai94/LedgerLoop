@@ -11,8 +11,8 @@ android {
         applicationId = "com.svstraders.mobileinvoice"
         minSdk = 26
         targetSdk = 35
-        versionCode = 140
-        versionName = "4.99.12"
+        versionCode = 141
+        versionName = "4.99.13"
         val mobileApiUrl = providers.gradleProperty("mobileApiUrl").orElse("").get()
         buildConfigField("String", "API_URL", "\"$mobileApiUrl\"")
     }
