@@ -385,23 +385,25 @@ function getDayBook(dateStr) {
   });
   return { date: targetDate, totalIn: totalInCents / 100, totalOut: totalOutCents / 100, netFlow: (totalInCents - totalOutCents) / 100, count: rows.length, rows };
 }
-// Read-only Ledger summary statistics for Customers: excludes Tax Invoices, Bills of Supply, Suppliers and hidden parties.
+// Read-only Ledger summary statistics for Customers or Suppliers: excludes Tax Invoices, Bills of Supply and hidden parties.
 function getSalesReportSummary(filters) {
   filters = filters && typeof filters === 'object' ? filters : {};
   const from = String(filters.fromDate || '').trim();
   const to = String(filters.toDate || '').trim();
-  const customerFilter = String(filters.customer || '').trim().toLowerCase();
+  const norm = v => String(v || '').trim().toLowerCase();
+  const isSupplierTarget = norm(filters.partyType) === 'supplier';
+  const partyType = isSupplierTarget ? 'Supplier' : 'Customer';
+  const customerFilter = norm(filters.customer);
   if ((from && !workspaceDate_(from)) || (to && !workspaceDate_(to)) || (from && to && from > to)) {
     throw new Error('Choose a valid date range.');
   }
-  const norm = v => String(v || '').trim().toLowerCase();
   const partyByKey = new Map(), customerNames = new Set(), allCustMap = new Map();
   workspaceRows_('Ledger Parties').filter(r => r[0]).forEach(r => {
     const label = String(r[0]).trim(), key = norm(label);
     const isSupplier = norm(r[4]) === 'supplier';
     const hidden = String(r[10]).toLowerCase() === 'true';
     partyByKey.set(key, { name: label, isSupplier, hidden });
-    if (!isSupplier && !hidden) {
+    if ((isSupplierTarget ? isSupplier : !isSupplier) && !hidden) {
       customerNames.add(label);
       if (!customerFilter || key === customerFilter) {
         allCustMap.set(key, { customer: label, gaveCents: 0, gotCents: 0 });
@@ -416,7 +418,8 @@ function getSalesReportSummary(filters) {
     const rawName = String(r[2] || '').trim();
     if (!rawName) return;
     const key = norm(rawName), party = partyByKey.get(key);
-    if (party && (party.isSupplier || party.hidden)) return;
+    if (party && (party.hidden || (isSupplierTarget ? !party.isSupplier : party.isSupplier))) return;
+    if (!party && isSupplierTarget) return;
     const label = party ? party.name : rawName;
     if (!party) customerNames.add(label);
     if (customerFilter && key !== customerFilter) return;
@@ -462,38 +465,46 @@ function getSalesReportSummary(filters) {
   });
 
   const activeCustomerCount = periodCustMap.size;
+  const primaryTotalCents = isSupplierTarget ? ledgerGotCents : ledgerGaveCents;
   const topCustomers = [...periodCustMap.entries()].map(([key, c]) => {
     const acc = allCustMap.get(key) || { gaveCents: 0, gotCents: 0 };
     const balCents = acc.gaveCents - acc.gotCents;
+    const primaryPartyCents = isSupplierTarget ? c.gotCents : c.gaveCents;
+    const fallbackPartyCents = isSupplierTarget ? c.gaveCents : c.gotCents;
     return {
       customer: c.customer,
       count: c.count,
       gaveCents: c.gaveCents,
       gotCents: c.gotCents,
+      primaryPartyCents,
+      fallbackPartyCents,
       balanceCents: balCents,
       gave: c.gaveCents / 100,
       got: c.gotCents / 100,
       periodNet: (c.gaveCents - c.gotCents) / 100,
       balance: balCents / 100,
-      total: (c.gaveCents > 0 ? c.gaveCents : c.gotCents) / 100,
-      share: ledgerGaveCents > 0 ? Math.round((c.gaveCents / ledgerGaveCents) * 1000) / 10 : 0
+      total: (primaryPartyCents > 0 ? primaryPartyCents : fallbackPartyCents) / 100,
+      share: primaryTotalCents > 0 ? Math.round((primaryPartyCents / primaryTotalCents) * 1000) / 10 : 0
     };
   }).sort((a, b) =>
-    b.gaveCents - a.gaveCents ||
-    b.gotCents - a.gotCents ||
+    b.primaryPartyCents - a.primaryPartyCents ||
+    b.fallbackPartyCents - a.fallbackPartyCents ||
     Math.abs(b.balanceCents) - Math.abs(a.balanceCents) ||
     b.count - a.count ||
     a.customer.localeCompare(b.customer)
-  ).slice(0, 10).map(({ gaveCents, gotCents, balanceCents, ...rest }) => rest);
+  ).slice(0, 10).map(({ gaveCents, gotCents, balanceCents, primaryPartyCents, fallbackPartyCents, ...rest }) => rest);
 
   const netFlowCents = ledgerGaveCents - ledgerGotCents;
-  const averagePerCustomerCents = activeCustomerCount ? Math.round(ledgerGaveCents / activeCustomerCount) : 0;
-  const collectionRate = ledgerGaveCents > 0 ? Math.min(100, Math.round((ledgerGotCents / ledgerGaveCents) * 1000) / 10) : 0;
+  const averagePerCustomerCents = activeCustomerCount ? Math.round(primaryTotalCents / activeCustomerCount) : 0;
+  const collectionRate = isSupplierTarget
+    ? (ledgerGotCents > 0 ? Math.min(100, Math.round((ledgerGaveCents / ledgerGotCents) * 1000) / 10) : 0)
+    : (ledgerGaveCents > 0 ? Math.min(100, Math.round((ledgerGotCents / ledgerGaveCents) * 1000) / 10) : 0);
 
   return {
-    filters: { fromDate: from, toDate: to, customer: String(filters.customer || '') },
+    filters: { fromDate: from, toDate: to, customer: String(filters.customer || ''), partyType },
     customers: [...customerNames].sort((a, b) => a.localeCompare(b)),
     summary: {
+      partyType,
       customerCount: allCustMap.size,
       activeCustomerCount,
       dueCustomerCount,

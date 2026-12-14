@@ -1218,7 +1218,7 @@ if(demoLedger){const idx=entries.findIndex(x=>x.entryId===data.entryId);const ob
   document.querySelector('#statementPeriodApply').onclick=()=>document.querySelector('#statementFrom').onchange();
   const periodPrintStyle=document.createElement('style');periodPrintStyle.textContent='@media print{.statement-period{display:none!important}}';document.head.appendChild(periodPrintStyle);
   const overviewNotice=document.createElement('p');overviewNotice.id='ledgerOverviewNotice';overviewNotice.className='ll-merge-overview-notice';overviewNotice.setAttribute('role','status');overviewNotice.setAttribute('aria-live','polite');overviewNotice.hidden=true;
-  const toolsPanel=document.createElement('details');toolsPanel.className='ledger-extra-tools';toolsPanel.innerHTML='<summary>Tools</summary><label class="ll-tools-toggle"><input type="checkbox" id="ledgerShowHidden"><span>Show hidden customers &amp; suppliers</span></label><div class="ll-tools-section-label">Ledger actions</div><button type="button" id="ledgerStatsOpen">Ledger summary &amp; top customers</button><button type="button" id="ledgerMergeOpen">Merge customers / parties</button><button type="button" id="ledgerBackupDownload">Download Ledger backup</button><p id="ledgerBackupStatus"></p><small class="ll-tools-note">Ledger contacts &amp; transactions only. Drive photos are saved as links.</small>';document.querySelector('#ledgerPartyList').before(overviewNotice,toolsPanel);document.querySelector('#ledgerShowHidden').onchange=drawPartyList;
+  const toolsPanel=document.createElement('details');toolsPanel.className='ledger-extra-tools';toolsPanel.innerHTML='<summary>Tools</summary><label class="ll-tools-toggle"><input type="checkbox" id="ledgerShowHidden"><span>Show hidden customers &amp; suppliers</span></label><div class="ll-tools-section-label">Ledger actions</div><button type="button" id="ledgerStatsOpen">Ledger summary (Customers &amp; Suppliers)</button><button type="button" id="ledgerMergeOpen">Merge customers / parties</button><button type="button" id="ledgerBackupDownload">Download Ledger backup</button><p id="ledgerBackupStatus"></p><small class="ll-tools-note">Ledger contacts &amp; transactions only. Drive photos are saved as links.</small>';document.querySelector('#ledgerPartyList').before(overviewNotice,toolsPanel);document.querySelector('#ledgerShowHidden').onchange=drawPartyList;
   const mergeDialog=document.createElement('dialog');mergeDialog.id='ledgerMergeDialog';mergeDialog.className='ledger-tools-dialog';mergeDialog.setAttribute('aria-labelledby','ledgerMergeTitle');
   mergeDialog.innerHTML='<header><h2 id="ledgerMergeTitle">Merge Ledger Parties</h2><button type="button" id="ledgerMergeClose" aria-label="Close merge dialog">×</button></header><p class="ll-merge-intro">Combine a duplicate party into your kept party. All transactions, receipts, GSTIN, address, phones and notes are preserved without losing any data.</p><div class="ll-merge-pickers"><label>Merge from (duplicate removed)<select id="mergeSourceSelect"></select></label><div class="ll-merge-swap-row"><button type="button" id="mergeSwapBtn">⇄ Swap From / Keep</button></div><label>Merge into (kept account)<select id="mergeTargetSelect"></select></label></div><section id="mergePreviewBox" class="ll-merge-preview" hidden><div id="mergeCompareCards" class="ll-merge-cards"></div><div id="mergeCombinedCard" class="ll-merge-combined"></div><p id="mergeTypeWarning" class="ll-merge-warn" hidden></p><details class="ll-merge-details" open><summary>Combined profile details (review or edit)</summary><div class="ll-merge-fields"><div class="tool-grid"><label>Primary mobile<input id="mergeMobile" type="tel" placeholder="Mobile number"></label><label>Account type<select id="mergePartyType"><option value="Customer">Customer</option><option value="Supplier">Supplier</option></select></label></div><label>GSTIN<input id="mergeGst" autocapitalize="characters" placeholder="GSTIN"></label><label>Address<textarea id="mergeAddress" rows="2" placeholder="Street address"></textarea></label><div class="tool-grid"><label>City<input id="mergeCity" placeholder="City"></label><label>State<input id="mergeState" placeholder="State"></label></div><label>Combined notes &amp; preserved alternate details<textarea id="mergeNotes" rows="3" placeholder="All merged notes and secondary contacts"></textarea></label><small id="mergePhotoNote"></small></div></details></section><p id="mergeStatus" role="status" aria-live="polite"></p><button type="button" id="ledgerMergeConfirm" disabled>Merge Parties &amp; Keep All Data</button>';
   document.body.append(mergeDialog);
@@ -6488,13 +6488,17 @@ html body #ledgerReportDialog #ledgerReportPhotos{width:18px!important;min-width
  dlg.id='salesStatsDialog';
  dlg.className='ledger-tools-dialog sales-stats-dialog';
  dlg.setAttribute('aria-labelledby','salesStatsTitle');
- dlg.innerHTML='<header><h2 id="salesStatsTitle">Ledger Summary &amp; Top Customers</h2><button type="button" data-stats-close>Close</button></header>'
+ dlg.innerHTML='<header><h2 id="salesStatsTitle">Ledger Summary</h2><button type="button" data-stats-close>Close</button></header>'
+  +'<div class="ss-presets" role="tablist" aria-label="Party type">'
+  +'<button type="button" role="tab" data-ss-party-type="Customer" aria-selected="true" class="is-active">Customers</button>'
+  +'<button type="button" role="tab" data-ss-party-type="Supplier" aria-selected="false">Suppliers</button>'
+  +'</div>'
   +'<div class="ss-presets" role="group" aria-label="Report period">'
   +'<button type="button" data-ss-preset="all" class="is-active">All Time</button>'
   +'<button type="button" data-ss-preset="fy">This FY</button>'
   +'</div>'
   +'<div class="ss-toolbar-row">'
-  +'<select id="salesStatsCustomer" aria-label="Filter by customer"><option value="">All customers</option></select>'
+  +'<select id="salesStatsCustomer" aria-label="Filter by party"><option value="">All customers</option></select>'
   +'<button type="button" id="salesStatsShare" class="ss-share-btn">Share WhatsApp</button>'
   +'</div>'
   +'<details class="ss-custom-dates"><summary>Custom period dates <span id="ssRangeBadge">All Time</span></summary>'
@@ -6509,12 +6513,23 @@ html body #ledgerReportDialog #ledgerReportPhotos{width:18px!important;min-width
  document.body.append(dlg);
 
  const find=id=>dlg.querySelector('#'+id);
- let currentData=null,generation=0;
+ let currentData=null,generation=0,activePartyType='Customer';
 
  function updateRangeBadge(kind){
   const badge=find('ssRangeBadge');if(!badge)return;
   const f=find('salesStatsFrom').value,t=find('salesStatsTo').value;
   badge.textContent=kind==='fy'?'This FY':(f||t)?((f||'Start')+' → '+(t||'Today')):'All Time';
+ }
+
+ function setPartyTypeUi(type){
+  activePartyType=type==='Supplier'?'Supplier':'Customer';
+  dlg.querySelectorAll('[data-ss-party-type]').forEach(b=>{
+   const on=b.dataset.ssPartyType===activePartyType;
+   b.classList.toggle('is-active',on);
+   b.setAttribute('aria-selected',on?'true':'false');
+  });
+  const sel=find('salesStatsCustomer');
+  if(sel){sel.value='';sel.options[0].textContent=activePartyType==='Supplier'?'All suppliers':'All customers';}
  }
 
  function setPreset(kind){
@@ -6528,14 +6543,14 @@ html body #ledgerReportDialog #ledgerReportPhotos{width:18px!important;min-width
  function localDemoSummary(filters){
   const rawParties=JSON.parse(localStorage.getItem('mobileInvoiceLedgerParties')||'[]')||[];
   const rawEntries=JSON.parse(localStorage.getItem('mobileInvoiceLedgerEntries')||'[]')||[];
-  const from=filters.fromDate||'',to=filters.toDate||'',cust=(filters.customer||'').trim().toLowerCase();
-  const norm=v=>String(v||'').trim().toLowerCase(),cents=v=>Math.round((Number(v)||0)*100);
+  const from=filters.fromDate||'',to=filters.toDate||'',norm=v=>String(v||'').trim().toLowerCase(),cents=v=>Math.round((Number(v)||0)*100);
+  const isSupplierTarget=norm(filters.partyType)==='supplier',partyType=isSupplierTarget?'Supplier':'Customer',cust=norm(filters.customer);
   const partyByKey=new Map(),customerNames=new Set(),allCustMap=new Map();
   rawParties.filter(p=>p&&p.name).forEach(p=>{
    const label=String(p.name).trim(),key=norm(label);
    const isSupplier=norm(p.partyType)==='supplier',hidden=!!p.hidden;
    partyByKey.set(key,{name:label,isSupplier,hidden});
-   if(!isSupplier&&!hidden){
+   if((isSupplierTarget?isSupplier:!isSupplier)&&!hidden){
     customerNames.add(label);
     if(!cust||key===cust)allCustMap.set(key,{customer:label,gaveCents:0,gotCents:0});
    }
@@ -6545,7 +6560,8 @@ html body #ledgerReportDialog #ledgerReportPhotos{width:18px!important;min-width
   rawEntries.forEach(e=>{
    const rawName=String(e?.customer||'').trim();if(!rawName)return;
    const key=norm(rawName),party=partyByKey.get(key);
-   if(party&&(party.isSupplier||party.hidden))return;
+   if(party&&(party.hidden||(isSupplierTarget?!party.isSupplier:party.isSupplier)))return;
+   if(!party&&isSupplierTarget)return;
    const label=party?party.name:rawName;
    if(!party)customerNames.add(label);
    if(cust&&key!==cust)return;
@@ -6568,15 +6584,17 @@ html body #ledgerReportDialog #ledgerReportPhotos{width:18px!important;min-width
   });
   let youWillGetCents=0,youWillGiveCents=0,dueCustomerCount=0,advanceCustomerCount=0,settledCustomerCount=0;
   allCustMap.forEach(acc=>{const b=acc.gaveCents-acc.gotCents;if(b>0){youWillGetCents+=b;dueCustomerCount++;}else if(b<0){youWillGiveCents+=-b;advanceCustomerCount++;}else settledCustomerCount++;});
-  const activeCustomerCount=periodCustMap.size;
+  const activeCustomerCount=periodCustMap.size,primaryTotalCents=isSupplierTarget?ledgerGotCents:ledgerGaveCents;
   const topCustomers=[...periodCustMap.entries()].map(([key,c])=>{
    const acc=allCustMap.get(key)||{gaveCents:0,gotCents:0};const balCents=acc.gaveCents-acc.gotCents;
-   return {customer:c.customer,count:c.count,gaveCents:c.gaveCents,gotCents:c.gotCents,balanceCents:balCents,gave:c.gaveCents/100,got:c.gotCents/100,periodNet:(c.gaveCents-c.gotCents)/100,balance:balCents/100,total:(c.gaveCents>0?c.gaveCents:c.gotCents)/100,share:ledgerGaveCents>0?Math.round((c.gaveCents/ledgerGaveCents)*1000)/10:0};
-  }).sort((a,b)=>b.gaveCents-a.gaveCents||b.gotCents-a.gotCents||Math.abs(b.balanceCents)-Math.abs(a.balanceCents)||b.count-a.count||a.customer.localeCompare(b.customer)).slice(0,10).map(({gaveCents,gotCents,balanceCents,...r})=>r);
+   const primaryPartyCents=isSupplierTarget?c.gotCents:c.gaveCents,fallbackPartyCents=isSupplierTarget?c.gaveCents:c.gotCents;
+   return {customer:c.customer,count:c.count,gaveCents:c.gaveCents,gotCents:c.gotCents,primaryPartyCents,fallbackPartyCents,balanceCents:balCents,gave:c.gaveCents/100,got:c.gotCents/100,periodNet:(c.gaveCents-c.gotCents)/100,balance:balCents/100,total:(primaryPartyCents>0?primaryPartyCents:fallbackPartyCents)/100,share:primaryTotalCents>0?Math.round((primaryPartyCents/primaryTotalCents)*1000)/10:0};
+  }).sort((a,b)=>b.primaryPartyCents-a.primaryPartyCents||b.fallbackPartyCents-a.fallbackPartyCents||Math.abs(b.balanceCents)-Math.abs(a.balanceCents)||b.count-a.count||a.customer.localeCompare(b.customer)).slice(0,10).map(({gaveCents,gotCents,balanceCents,primaryPartyCents,fallbackPartyCents,...r})=>r);
+  const collectionRate=isSupplierTarget?(ledgerGotCents>0?Math.min(100,Math.round((ledgerGaveCents/ledgerGotCents)*1000)/10):0):(ledgerGaveCents>0?Math.min(100,Math.round((ledgerGotCents/ledgerGaveCents)*1000)/10):0);
   return {
-   filters,
+   filters:{...filters,partyType},
    customers:[...customerNames].sort((a,b)=>a.localeCompare(b)),
-   summary:{customerCount:allCustMap.size,activeCustomerCount,dueCustomerCount,advanceCustomerCount,settledCustomerCount,entryCount,gaveCount,gotCount,ledgerGave:ledgerGaveCents/100,ledgerGot:ledgerGotCents/100,netFlow:(ledgerGaveCents-ledgerGotCents)/100,youWillGet:youWillGetCents/100,youWillGive:youWillGiveCents/100,netLedgerBalance:(youWillGetCents-youWillGiveCents)/100,averagePerCustomer:activeCustomerCount?Math.round(ledgerGaveCents/activeCustomerCount)/100:0,collectionRate:ledgerGaveCents>0?Math.min(100,Math.round((ledgerGotCents/ledgerGaveCents)*1000)/10):0,isPeriodFiltered:!!(from||to)},
+   summary:{partyType,customerCount:allCustMap.size,activeCustomerCount,dueCustomerCount,advanceCustomerCount,settledCustomerCount,entryCount,gaveCount,gotCount,ledgerGave:ledgerGaveCents/100,ledgerGot:ledgerGotCents/100,netFlow:(ledgerGaveCents-ledgerGotCents)/100,youWillGet:youWillGetCents/100,youWillGive:youWillGiveCents/100,netLedgerBalance:(youWillGetCents-youWillGiveCents)/100,averagePerCustomer:activeCustomerCount?Math.round(primaryTotalCents/activeCustomerCount)/100:0,collectionRate,isPeriodFiltered:!!(from||to)},
    months:[...monthMap.values()].sort((a,b)=>String(a.month).localeCompare(String(b.month))).slice(-12).map(m=>({month:m.month,count:m.count,gave:m.gaveCents/100,got:m.gotCents/100,net:(m.gaveCents-m.gotCents)/100})),
    topCustomers
   };
@@ -6587,65 +6605,85 @@ html body #ledgerReportDialog #ledgerReportPhotos{width:18px!important;min-width
  function render(){
   const host=find('salesStatsContent');
   if(!currentData){host.replaceChildren();return;}
-  const d=currentData,s=d.summary||{},sel=find('salesStatsCustomer'),prevCust=sel.value;
-  sel.innerHTML='<option value="">All customers ('+Number(s.customerCount||0)+')</option>'+(d.customers||[]).map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join('');
+  const d=currentData,s=d.summary||{},isSup=(s.partyType||activePartyType)==='Supplier',sel=find('salesStatsCustomer'),prevCust=sel.value;
+  sel.innerHTML='<option value="">'+(isSup?'All suppliers':'All customers')+' ('+Number(s.customerCount||0)+')</option>'+(d.customers||[]).map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join('');
   if((d.customers||[]).includes(prevCust))sel.value=prevCust;
 
-  let html='<section class="ss-hero-card">'
-   +'<div class="ss-hero-top"><div><span>'+(s.isPeriodFiltered?'PERIOD LEDGER YOU GAVE':'LEDGER TOTAL YOU GAVE')+'</span><strong>'+esc(money(s.ledgerGave))+'</strong><small>'+Number(s.activeCustomerCount||0)+' active customer'+(s.activeCustomerCount===1?'':'s')+' · '+Number(s.entryCount||0)+' entr'+(s.entryCount===1?'y':'ies')+'</small></div>'
-   +'<div class="ss-rate-badge"><strong>'+Number(s.collectionRate||0)+'%</strong><small>Got</small></div></div>'
-   +'<div class="ss-progress-wrap"><div class="ss-progress-bar"><span style="width:'+Math.min(100,Number(s.collectionRate||0))+'%"></span></div><div class="ss-progress-meta"><span>You Got '+esc(money(s.ledgerGot))+'</span><span>You Will Get '+esc(money(s.youWillGet))+'</span></div></div>'
-   +'</section>';
+  const partySing=isSup?'supplier':'customer',partyPlur=isSup?'suppliers':'customers';
+  let html='<section class="ss-hero-card">';
+  if(isSup){
+   html+='<div class="ss-hero-top"><div><span>'+(s.isPeriodFiltered?'PERIOD SUPPLIER PURCHASES (YOU GOT)':'SUPPLIER TOTAL YOU GOT')+'</span><strong>'+esc(money(s.ledgerGot))+'</strong><small>'+Number(s.activeCustomerCount||0)+' active '+esc(s.activeCustomerCount===1?partySing:partyPlur)+' · '+Number(s.entryCount||0)+' entr'+(s.entryCount===1?'y':'ies')+'</small></div>'
+    +'<div class="ss-rate-badge"><strong>'+Number(s.collectionRate||0)+'%</strong><small>Paid</small></div></div>'
+    +'<div class="ss-progress-wrap"><div class="ss-progress-bar"><span style="width:'+Math.min(100,Number(s.collectionRate||0))+'%"></span></div><div class="ss-progress-meta"><span>You Gave '+esc(money(s.ledgerGave))+'</span><span>You Will Give '+esc(money(s.youWillGive))+'</span></div></div>';
+  }else{
+   html+='<div class="ss-hero-top"><div><span>'+(s.isPeriodFiltered?'PERIOD LEDGER YOU GAVE':'LEDGER TOTAL YOU GAVE')+'</span><strong>'+esc(money(s.ledgerGave))+'</strong><small>'+Number(s.activeCustomerCount||0)+' active '+esc(s.activeCustomerCount===1?partySing:partyPlur)+' · '+Number(s.entryCount||0)+' entr'+(s.entryCount===1?'y':'ies')+'</small></div>'
+    +'<div class="ss-rate-badge"><strong>'+Number(s.collectionRate||0)+'%</strong><small>Got</small></div></div>'
+    +'<div class="ss-progress-wrap"><div class="ss-progress-bar"><span style="width:'+Math.min(100,Number(s.collectionRate||0))+'%"></span></div><div class="ss-progress-meta"><span>You Got '+esc(money(s.ledgerGot))+'</span><span>You Will Get '+esc(money(s.youWillGet))+'</span></div></div>';
+  }
+  html+='</section>';
 
-  html+='<section class="ss-kpi-grid">'
-   +'<div class="is-get"><span>You Will Get</span><strong>'+esc(compact(s.youWillGet))+'</strong><small>'+Number(s.dueCustomerCount||0)+' customer'+(s.dueCustomerCount===1?' owes you':'s owe you')+'</small></div>'
-   +'<div class="is-give"><span>You Will Give</span><strong>'+esc(compact(s.youWillGive))+'</strong><small>'+Number(s.advanceCustomerCount||0)+' in advance</small></div>'
-   +'<div><span>'+(s.isPeriodFiltered?'Period You Gave':'Total You Gave')+'</span><strong>'+esc(compact(s.ledgerGave))+'</strong><small>'+Number(s.gaveCount||0)+' debit entr'+(s.gaveCount===1?'y':'ies')+'</small></div>'
-   +'<div><span>'+(s.isPeriodFiltered?'Period You Got':'Total You Got')+'</span><strong>'+esc(compact(s.ledgerGot))+'</strong><small>'+Number(s.gotCount||0)+' receipt entr'+(s.gotCount===1?'y':'ies')+'</small></div>'
-   +'</section>';
+  if(isSup){
+   html+='<section class="ss-kpi-grid">'
+    +'<div class="is-give"><span>You Will Give</span><strong>'+esc(compact(s.youWillGive))+'</strong><small>'+Number(s.advanceCustomerCount||0)+' supplier'+(s.advanceCustomerCount===1?' to pay':'s to pay')+'</small></div>'
+    +'<div class="is-get"><span>You Will Get</span><strong>'+esc(compact(s.youWillGet))+'</strong><small>'+Number(s.dueCustomerCount||0)+' advance given</small></div>'
+    +'<div><span>'+(s.isPeriodFiltered?'Period You Got':'Total You Got')+'</span><strong>'+esc(compact(s.ledgerGot))+'</strong><small>'+Number(s.gotCount||0)+' purchase/credit</small></div>'
+    +'<div><span>'+(s.isPeriodFiltered?'Period You Gave':'Total You Gave')+'</span><strong>'+esc(compact(s.ledgerGave))+'</strong><small>'+Number(s.gaveCount||0)+' payment entr'+(s.gaveCount===1?'y':'ies')+'</small></div>'
+    +'</section>';
+  }else{
+   html+='<section class="ss-kpi-grid">'
+    +'<div class="is-get"><span>You Will Get</span><strong>'+esc(compact(s.youWillGet))+'</strong><small>'+Number(s.dueCustomerCount||0)+' customer'+(s.dueCustomerCount===1?' owes you':'s owe you')+'</small></div>'
+    +'<div class="is-give"><span>You Will Give</span><strong>'+esc(compact(s.youWillGive))+'</strong><small>'+Number(s.advanceCustomerCount||0)+' in advance</small></div>'
+    +'<div><span>'+(s.isPeriodFiltered?'Period You Gave':'Total You Gave')+'</span><strong>'+esc(compact(s.ledgerGave))+'</strong><small>'+Number(s.gaveCount||0)+' debit entr'+(s.gaveCount===1?'y':'ies')+'</small></div>'
+    +'<div><span>'+(s.isPeriodFiltered?'Period You Got':'Total You Got')+'</span><strong>'+esc(compact(s.ledgerGot))+'</strong><small>'+Number(s.gotCount||0)+' receipt entr'+(s.gotCount===1?'y':'ies')+'</small></div>'
+    +'</section>';
+  }
 
   if((d.months||[]).length>0){
    const maxM=Math.max(1,...d.months.map(m=>Math.max(Number(m.gave)||0,Number(m.got)||0)));
-   html+='<section class="ss-card"><h3>Monthly Ledger (Gave vs Got)</h3><div class="ss-months">';
+   html+='<section class="ss-card"><h3>'+(isSup?'Monthly Supplier Ledger (Got vs Gave)':'Monthly Ledger (Gave vs Got)')+'</h3><div class="ss-months">';
    d.months.forEach(m=>{
     const wGave=Number(m.gave)>0?Math.max(3,Math.round((Number(m.gave)/maxM)*100)):0;
     const wGot=Number(m.got)>0?Math.max(3,Math.round((Number(m.got)/maxM)*100)):0;
-    html+='<div class="ss-month-row"><div class="ss-month-head"><strong>'+esc(formatMonth(m.month))+' ('+m.count+')</strong><span>Gave '+esc(compact(m.gave))+' · Got '+esc(compact(m.got))+'</span></div>'
-     +'<div class="ss-bars">'+(wGave>0?'<div class="ss-bar-sales" style="width:'+wGave+'%"></div>':'')+(wGot>0?'<div class="ss-bar-got" style="width:'+wGot+'%"></div>':'')+'</div></div>';
+    html+='<div class="ss-month-row"><div class="ss-month-head"><strong>'+esc(formatMonth(m.month))+' ('+m.count+')</strong><span>'+(isSup?'Got '+esc(compact(m.got))+' · Gave '+esc(compact(m.gave)):'Gave '+esc(compact(m.gave))+' · Got '+esc(compact(m.got)))+'</span></div>'
+     +'<div class="ss-bars">'+(isSup?((wGot>0?'<div class="ss-bar-got" style="width:'+wGot+'%"></div>':'')+(wGave>0?'<div class="ss-bar-sales" style="width:'+wGave+'%"></div>':'')):((wGave>0?'<div class="ss-bar-sales" style="width:'+wGave+'%"></div>':'')+(wGot>0?'<div class="ss-bar-got" style="width:'+wGot+'%"></div>':'')))+'</div></div>';
    });
    html+='</div></section>';
   }
 
   if((d.topCustomers||[]).length>0){
    const maxC=Math.max(1,...d.topCustomers.map(c=>Math.max(Number(c.gave)||0,Number(c.got)||0)));
-   html+='<section class="ss-card"><h3>Top Customers (Ledger)</h3><ul class="ss-rank-list">';
+   html+='<section class="ss-card"><h3>'+(isSup?'Top Suppliers (Ledger)':'Top Customers (Ledger)')+'</h3><ul class="ss-rank-list">';
    d.topCustomers.forEach((c,idx)=>{
-    const primaryVal=Number(c.gave)>0?Number(c.gave):Number(c.got);
+    const primaryVal=isSup?(Number(c.got)>0?Number(c.got):Number(c.gave)):(Number(c.gave)>0?Number(c.gave):Number(c.got));
     const w=Math.max(4,Math.round((primaryVal/maxC)*100));
     const bal=Number(c.balance)||0;
-    const balLabel=bal>0.005?'Due '+money(bal):bal<-0.005?'Advance '+money(Math.abs(bal)):'Settled';
-    html+='<li><div class="ss-rank-top"><strong>'+(idx+1)+'. '+esc(c.customer)+'</strong><strong>'+(Number(c.gave)>0?'':'Got ')+esc(money(primaryVal))+'</strong></div>'
+    const balLabel=isSup?(bal<-0.005?'Payable '+money(Math.abs(bal)):bal>0.005?'Advance '+money(bal):'Settled'):(bal>0.005?'Due '+money(bal):bal<-0.005?'Advance '+money(Math.abs(bal)):'Settled');
+    const rowPrefix=isSup?(Number(c.got)>0?'':'Paid '):(Number(c.gave)>0?'':'Got ');
+    const subText=isSup
+     ?(c.count+' entr'+(c.count===1?'y':'ies')+(Number(c.got)>0?' · '+c.share+'% share':'')+' · Paid '+esc(money(c.gave))+' · '+esc(balLabel))
+     :(c.count+' entr'+(c.count===1?'y':'ies')+(Number(c.gave)>0?' · '+c.share+'% share':'')+' · Got '+esc(money(c.got))+' · '+esc(balLabel));
+    html+='<li><div class="ss-rank-top"><strong>'+(idx+1)+'. '+esc(c.customer)+'</strong><strong>'+rowPrefix+esc(money(primaryVal))+'</strong></div>'
      +'<div class="ss-rank-bar"><span style="width:'+w+'%"></span></div>'
-     +'<small>'+c.count+' entr'+(c.count===1?'y':'ies')+(Number(c.gave)>0?' · '+c.share+'% share':'')+' · Got '+esc(money(c.got))+' · '+esc(balLabel)+'</small></li>';
+     +'<small>'+subText+'</small></li>';
    });
    html+='</ul></section>';
   }
 
   if(!s.entryCount){
-   html+='<section class="ss-card ss-empty"><strong>No Ledger customer entries in this range</strong><small>Switch to All Time or check your customer Ledger book.</small></section>';
+   html+='<section class="ss-card ss-empty"><strong>No Ledger '+esc(partySing)+' entries in this range</strong><small>Switch to All Time or check your '+esc(partySing)+' Ledger book.</small></section>';
   }
 
   host.innerHTML=html;
-  find('salesStatsStatus').textContent=Number(s.activeCustomerCount||0)+' customer'+(s.activeCustomerCount===1?'':'s')+' · '+Number(s.entryCount||0)+' entr'+(s.entryCount===1?'y':'ies')+' · You will get '+money(s.youWillGet);
+  find('salesStatsStatus').textContent=Number(s.activeCustomerCount||0)+' '+(s.activeCustomerCount===1?partySing:partyPlur)+' · '+Number(s.entryCount||0)+' entr'+(s.entryCount===1?'y':'ies')+' · '+(isSup?'You will give '+money(s.youWillGive):'You will get '+money(s.youWillGet));
  }
 
  async function refresh(){
   const gen=++generation;
   const from=find('salesStatsFrom').value,to=find('salesStatsTo').value;
   if(from&&to&&from>to){find('salesStatsStatus').textContent='Choose a valid date range (From must be on or before To).';return;}
-  const filters={fromDate:from,toDate:to,customer:find('salesStatsCustomer').value};
+  const filters={fromDate:from,toDate:to,customer:find('salesStatsCustomer').value,partyType:activePartyType};
   find('salesStatsRefresh').disabled=true;
-  find('salesStatsStatus').textContent='Calculating Ledger statistics…';
+  find('salesStatsStatus').textContent='Calculating '+(activePartyType==='Supplier'?'Supplier':'Customer')+' Ledger statistics…';
   try{
    const res=(window.google&&google.script&&google.script.run)?await rpc('getSalesReportSummary',filters):localDemoSummary(filters);
    if(gen!==generation)return;
@@ -6654,27 +6692,32 @@ html body #ledgerReportDialog #ledgerReportPhotos{width:18px!important;min-width
   finally{if(gen===generation)find('salesStatsRefresh').disabled=false;}
  }
 
- function resetFilters(){
+ function resetFilters(initialPartyType){
+  setPartyTypeUi(initialPartyType||activePartyType);
   setPreset('all');find('salesStatsCustomer').value='';const det=dlg.querySelector('.ss-custom-dates');if(det)det.open=false;
  }
 
- function openDialog(){
-  resetFilters();
+ function openDialog(initialPartyType){
+  const defaultType=initialPartyType||(document.querySelector('#ledgerSupplierTab')?.classList.contains('active')&&!document.querySelector('#ledgerPage')?.hidden?'Supplier':'Customer');
+  resetFilters(defaultType);
   if(!dlg.open)dlg.showModal();
   refresh();
  }
  window.openSalesStatsDialog=openDialog;
 
+ dlg.querySelectorAll('[data-ss-party-type]').forEach(btn=>btn.onclick=()=>{setPartyTypeUi(btn.dataset.ssPartyType);refresh();});
  dlg.querySelectorAll('[data-ss-preset]').forEach(btn=>btn.onclick=()=>{setPreset(btn.dataset.ssPreset);const det=dlg.querySelector('.ss-custom-dates');if(det)det.open=false;refresh();});
- find('salesStatsReset').onclick=()=>{resetFilters();refresh();};
+ find('salesStatsReset').onclick=()=>{resetFilters(activePartyType);refresh();};
  find('salesStatsRefresh').onclick=()=>{dlg.querySelectorAll('[data-ss-preset]').forEach(b=>b.classList.remove('is-active'));updateRangeBadge('custom');refresh();};
  find('salesStatsCustomer').onchange=refresh;
  find('salesStatsShare').onclick=()=>{
   if(!currentData)return;
-  const d=currentData,s=d.summary||{},f=d.filters||{};
+  const d=currentData,s=d.summary||{},f=d.filters||{},isSup=(s.partyType||activePartyType)==='Supplier';
   const range=(f.fromDate||f.toDate)?((f.fromDate||'Start')+' to '+(f.toDate||'Today')):'All Time';
   const tags=[range];if(f.customer)tags.push(f.customer);
-  const lines=['*Ledger Summary ('+tags.join(' · ')+')*','You Will Get: '+money(s.youWillGet),'You Will Give: '+money(s.youWillGive),'You Gave: '+money(s.ledgerGave),'You Got: '+money(s.ledgerGot)+' ('+s.collectionRate+'%)',...((d.topCustomers||[]).slice(0,5).map((c,i)=>(i+1)+'. '+c.customer+': Gave '+money(c.gave)+' · Due '+money(Math.max(0,c.balance))))];
+  const lines=isSup
+   ?['*Supplier Ledger Summary ('+tags.join(' · ')+')*','You Will Give: '+money(s.youWillGive),'You Will Get (Advance): '+money(s.youWillGet),'Total You Got: '+money(s.ledgerGot),'You Gave (Paid): '+money(s.ledgerGave)+' ('+s.collectionRate+'%)',...((d.topCustomers||[]).slice(0,5).map((c,i)=>(i+1)+'. '+c.customer+': Got '+money(c.got)+' · Payable '+money(Math.max(0,-c.balance))))]
+   :['*Ledger Summary ('+tags.join(' · ')+')*','You Will Get: '+money(s.youWillGet),'You Will Give: '+money(s.youWillGive),'You Gave: '+money(s.ledgerGave),'You Got: '+money(s.ledgerGot)+' ('+s.collectionRate+'%)',...((d.topCustomers||[]).slice(0,5).map((c,i)=>(i+1)+'. '+c.customer+': Gave '+money(c.gave)+' · Due '+money(Math.max(0,c.balance))))];
   window.open('https://wa.me/?text='+encodeURIComponent(lines.join('\n')),'_blank');
  };
  dlg.querySelector('[data-stats-close]').onclick=()=>dlg.close();
@@ -6685,15 +6728,15 @@ html body #ledgerReportDialog #ledgerReportPhotos{width:18px!important;min-width
 
  if(reports&&!document.querySelector('#salesStatsOpen')){
   const btn=document.createElement('button');btn.type='button';btn.id='salesStatsOpen';
-  btn.innerHTML='<span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16M7 16v-5M12 16V7M17 16v-8"/></svg></span><span><b>Ledger Summary &amp; Top Customers</b><small>Ledger balances, monthly flow &amp; top customers</small></span><i>›</i>';
-  btn.onclick=openDialog;
+  btn.innerHTML='<span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16M7 16v-5M12 16V7M17 16v-8"/></svg></span><span><b>Ledger Summary &amp; Top Parties</b><small>Customer &amp; supplier balances, monthly flow &amp; top ranks</small></span><i>›</i>';
+  btn.onclick=()=>openDialog('Customer');
   reports.prepend(btn);
  }
  const bhBtn=document.querySelector('#bhLedgerSyncBtn')||document.querySelector('#billHistoryRefresh');
  if(bhBtn&&!document.querySelector('#bhSalesStatsBtn')){
   const btn=document.createElement('button');btn.type='button';btn.id='bhSalesStatsBtn';btn.className='ll-bill-ledger-sync';
-  btn.textContent='📊 View Ledger Summary & Top Customers';
-  btn.onclick=openDialog;
+  btn.textContent='📊 View Ledger Summary (Customers & Suppliers)';
+  btn.onclick=()=>openDialog('Customer');
   bhBtn.after(btn);
  }
 })();

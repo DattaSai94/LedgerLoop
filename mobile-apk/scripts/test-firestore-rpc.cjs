@@ -354,16 +354,25 @@ test('mergeLedgerCustomers commits only Ledger tables when standalone and combin
  assert.ok(party.notes.includes('Note B')&&party.notes.includes('Note A')&&party.notes.includes('Alt mobile: 9000000001'));
  await assert.rejects(h.call('mergeLedgerCustomers',{sourceName:'Merge Tgt',targetName:'Merge Tgt'}),/different/);
 });
-test('getSalesReportSummary loads only Ledger tables and returns Ledger-only customer totals',async()=>{
+test('getSalesReportSummary loads only Ledger tables and returns Ledger-only customer and supplier totals',async()=>{
  const h=harness({},new Map(),{localFirst:true});
  await h.call('saveLedgerCustomer',{name:'Led Cust',partyType:'Customer'});
+ await h.call('saveLedgerCustomer',{name:'Led Sup',partyType:'Supplier'});
  await h.call('saveLedgerEntry',{customer:'Led Cust',kind:'gave',amount:1200,date:'2026-12-05'});
  await h.call('saveLedgerEntry',{customer:'Led Cust',kind:'got',amount:300,date:'2026-12-06'});
+ await h.call('saveLedgerEntry',{customer:'Led Sup',kind:'got',amount:4000,date:'2026-12-06'});
+ await h.call('saveLedgerEntry',{customer:'Led Sup',kind:'gave',amount:1500,date:'2026-12-07'});
  const beforeCalls=h.calls.length;
  const res=await h.call('getSalesReportSummary',{});
  assert.equal(res.summary.ledgerGave,1200);
  assert.equal(res.summary.ledgerGot,300);
  assert.equal(res.summary.youWillGet,900);
+ const supRes=await h.call('getSalesReportSummary',{partyType:'Supplier'});
+ assert.equal(supRes.summary.partyType,'Supplier');
+ assert.equal(supRes.summary.ledgerGot,4000);
+ assert.equal(supRes.summary.ledgerGave,1500);
+ assert.equal(supRes.summary.youWillGive,2500);
+ assert.equal(supRes.topCustomers[0].customer,'Led Sup');
  const readCall=h.calls.slice(beforeCalls).find(c=>c.method==='read');
  if(readCall)assert.deepEqual(Array.from(readCall.args.tables),['Ledger','Ledger Parties']);
 });
