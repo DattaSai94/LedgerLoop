@@ -387,3 +387,18 @@ test('deleteLedgerEntry unlinks unpaid Sales Bill cleanly and clean background s
  h.c.__localSyncChanged({localFirst:true,pendingCount:0,error:'',lastSync:Date.now(),recordRevisions:{}});
  assert.equal(h.c.ledgerSyncState.status,'saved');
 });
+test('updateLedgerEntry stages and returns photos for normal entries and paid/unpaid Sales Bills',async()=>{
+ const h=harness({},new Map(),{localFirst:true});
+ await h.call('saveLedgerCustomer',{name:'Photo Party',partyType:'Customer'});
+ const led=await h.call('saveLedgerEntry',{customer:'Photo Party',kind:'gave',amount:500,date:'2026-12-10'});
+ const ledUp=await h.call('updateLedgerEntry',{entryId:led.entryId,customer:'Photo Party',kind:'gave',amount:500,date:'2026-12-10',pictureData:'data:image/jpeg;base64,/9j/'});
+ const ledRow=ledUp.ledger.rows.find(r=>r.entryId===led.entryId);
+ assert.ok(/^local-photo:\/\//.test(ledRow.pictureUrl),'Existing ledger entry stores staged photo');
+ const bill=await h.call('saveBill',{billNumber:'PH-BILL-1',party:'Photo Party',date:'2026-12-10',items:[{itemName:'Slate',itemQuantity:2,itemPcs:1,itemPrice:300}],pictureData:'data:image/jpeg;base64,/9j/'});
+ await h.call('saveLedgerEntry',{customer:'Photo Party',kind:'got',amount:100,date:'2026-12-11',billId:bill.billId});
+ const billUp=await h.call('updateLedgerEntry',{entryId:bill.billId,customer:'Photo Party',kind:'gave',amount:600,date:'2026-12-10',reference:'PH-BILL-1',paymentMode:'Bill',pictureData:'data:image/jpeg;base64,/9j/2'});
+ const billRow=billUp.ledger.rows.find(r=>r.entryId===bill.billId);
+ assert.ok(/^local-photo:\/\//.test(billRow.pictureUrl),'Paid Sales Bill entry accepts photo upload from Ledger');
+ assert.notEqual(billRow.pictureUrl,bill.ledgerEntryId&&h.state.Ledger.find(r=>r[0]===bill.billId)?.[9]+'_old');
+ assert.ok(billRow.description.startsWith('Bill PH-BILL-1 · '));
+});

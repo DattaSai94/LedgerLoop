@@ -142,4 +142,18 @@ assert.equal(delLedRes.deleted,true);
 assert.equal(delLedRes.unlinkedBillId,unpaidBill.billId,'Deleting unpaid bill debit from Ledger records unlinkedBillId');
 assert.equal(run('listBills').find(b=>b.billId===unpaidBill.billId).ledgerEntryId,'','Bills row col 14 is cleared so LocalRecordJournal stays consistent');
 run('deleteBill',unpaidBill.billId);
+// Case 7: updateLedgerEntry allows photo updates on unpaid and partially-paid Sales Bills while preserving Bill description/mode
+const photoBill=run('saveBill',{billNumber:'PHOTO-1',party:'FIFO Party',date:'2026-11-22',items:[{itemName:'Slate',itemQuantity:5,itemPcs:1,itemPrice:200}],pictureData:'p',_uploadedPictureUrl:''});
+assert.equal(run('getLedger',{customer:'FIFO Party'}).rows.find(r=>r.entryId===photoBill.billId).pictureUrl,'');
+run('updateLedgerEntry',{entryId:photoBill.billId,customer:'FIFO Party',kind:'gave',amount:1000,date:'2026-11-22',reference:'PHOTO-1',paymentMode:'Bill',pictureData:'p',_uploadedPictureUrl:'https://drive.google.com/file/d/photo1/view'});
+const afterUnpaidPhoto=run('getLedger',{customer:'FIFO Party'}).rows.find(r=>r.entryId===photoBill.billId);
+assert.equal(afterUnpaidPhoto.pictureUrl,'https://drive.google.com/file/d/photo1/view');
+assert.ok(afterUnpaidPhoto.description.startsWith('Bill PHOTO-1 · '),'Itemized Bill description preserved on Ledger photo edit');
+assert.equal(afterUnpaidPhoto.paymentMode,'Bill');
+run('saveLedgerEntry',{customer:'FIFO Party',kind:'got',amount:400,date:'2026-11-23',billId:photoBill.billId});
+run('updateLedgerEntry',{entryId:photoBill.billId,customer:'FIFO Party',kind:'gave',amount:1000,date:'2026-11-22',reference:'PHOTO-1',paymentMode:'Bill',pictureData:'p2',_uploadedPictureUrl:'https://drive.google.com/file/d/photo2/view'});
+const afterPaidPhoto=run('getLedger',{customer:'FIFO Party'}).rows.find(r=>r.entryId===photoBill.billId);
+assert.equal(afterPaidPhoto.pictureUrl,'https://drive.google.com/file/d/photo2/view');
+assert.equal(run('listBills').find(b=>b.billId===photoBill.billId).paidAmount,400);
+assert.throws(()=>run('updateLedgerEntry',{entryId:photoBill.billId,customer:'FIFO Party',kind:'gave',amount:900,date:'2026-11-22',paymentMode:'Bill'}),/Sales Bills/);
 console.log('PASS FIFO multi-bill auto-adjustment from oldest bill forward & safe multi-bill delete');

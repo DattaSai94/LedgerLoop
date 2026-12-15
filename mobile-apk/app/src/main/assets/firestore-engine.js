@@ -987,9 +987,7 @@ function deleteLedgerEntry(entryId, bookFilters, overviewFilters) {
 function updateLedgerEntry(form, overviewFilters) {
   const entryId = String(form.entryId || '').trim();
   if (!entryId) throw new Error('Entry ID is required.');
-  if(billPaidAmount_(entryId,'')>0)throw new Error('Edit this bill from Sales Bills to keep its allocated payments synchronized.');
   const customer = String(form.customer || '').trim();
-  const description = form.kind === 'got' ? 'You got' : 'You gave';
   const amount = Math.round((Number(form.amount) || 0) * 100) / 100;
   const party = listLedgerCustomers().find(p => p.name.toLowerCase() === customer.toLowerCase());
   if (!customer || !party) throw new Error('Select a saved ledger party.');
@@ -999,6 +997,23 @@ function updateLedgerEntry(form, overviewFilters) {
   const ids = sheet.getLastRow() < 2 ? [] : sheet.getRange(2, 1, sheet.getLastRow() - 1, 1).getDisplayValues().flat();
   const index = ids.findIndex(id => id === entryId);
   if (index < 0) throw new Error('Ledger entry not found.');
+  const existingRow = sheet.getRange(index + 2, 1, 1, 10).getValues()[0];
+  const existingDesc = String(existingRow[3] || '');
+  const existingMode = String(existingRow[8] || '').trim();
+  const existingKind = Number(existingRow[4]) > 0 ? 'gave' : 'got';
+  const existingAmt = Math.round((Number(existingRow[4]) || Number(existingRow[5]) || 0) * 100) / 100;
+  const billsSheet = ensureBillsSheet_();
+  const billRows = billsSheet.getLastRow() < 2 ? [] : billsSheet.getRange(2, 1, billsSheet.getLastRow() - 1, 14).getValues();
+  const linkedBillRow = billRows.find(b => String(b[0] || '').trim() === entryId || String(b[13] || '').trim() === entryId);
+  const isBillEntry = !!linkedBillRow || /^BILL-/.test(entryId) || existingMode.toLowerCase() === 'bill';
+  const paidOnEntry = billPaidAmount_(entryId, '');
+  const financialsUnchanged = customer.toLowerCase() === String(existingRow[2] || '').trim().toLowerCase() && form.kind === existingKind && Math.round(amount * 100) === Math.round(existingAmt * 100);
+  if (paidOnEntry > 0 && !financialsUnchanged) throw new Error('Edit this bill from Sales Bills to keep its allocated payments synchronized.');
+  if (isBillEntry && !financialsUnchanged) throw new Error('Edit this bill from Sales Bills to change its customer or amount.');
+  const customDesc = String(form.description || '').trim();
+  const description = isBillEntry
+    ? (existingDesc && !/^You (gave|got)$/i.test(existingDesc) ? existingDesc : (customDesc || (form.kind === 'got' ? 'You got' : 'You gave')))
+    : (form.kind === 'got' ? 'You got' : 'You gave');
   let allocCol = ledgerAllocationCol_(sheet, false);
   const allocatedBill = allocCol ? String(sheet.getRange(index + 2, allocCol).getValue() || '') : '';
   const rawNextBillId = form.billId !== undefined ? String(form.billId || '').trim() : (allocatedBill.startsWith('[') ? 'auto' : allocatedBill);
@@ -1016,10 +1031,11 @@ function updateLedgerEntry(form, overviewFilters) {
   }
   const date = form.date ? new Date(form.date + 'T00:00:00+05:30') : new Date();
   const debit = form.kind === 'gave' ? amount : 0, credit = form.kind === 'got' ? amount : 0;
-  const pictureUrl = form.pictureData ? saveLedgerPicture_(form) : String(sheet.getRange(index + 2, 10).getValue() || '');
+  const pictureUrl = form.pictureData ? saveLedgerPicture_(form) : String(existingRow[9] || '');
   const autoRef = fifoAlloc && fifoAlloc.allocs.length ? fifoAlloc.allocs.map(a => a.billNumber).filter(Boolean).join(', ') : (linkedBill && form.billId !== undefined ? String(linkedBill[1] || '') : '');
   const refText = String(form.reference || '').trim() || autoRef;
-  sheet.getRange(index + 2, 1, 1, 10).setValues([[entryId, date, customer, description, debit, credit, refText, new Date(), String(form.paymentMode || 'Cash'), pictureUrl]]);
+  const nextPaymentMode = isBillEntry && existingMode.toLowerCase() === 'bill' ? 'Bill' : String(form.paymentMode || 'Cash');
+  sheet.getRange(index + 2, 1, 1, 10).setValues([[entryId, date, customer, description, debit, credit, refText, new Date(), nextPaymentMode, pictureUrl]]);
   if (form.billId !== undefined || form.kind === 'gave' || isFifo) {
     if (!allocCol && nextBillCell) allocCol = ledgerAllocationCol_(sheet, true);
     if (allocCol) sheet.getRange(index + 2, allocCol).setValue(nextBillCell);

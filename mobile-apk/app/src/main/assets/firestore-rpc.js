@@ -137,7 +137,7 @@
    const billSyncToLedger=method==='saveBill'?(args?.[0]?.syncToLedger!==undefined?(args[0].syncToLedger===true||String(args[0].syncToLedger).trim().toLowerCase()==='true'):!standalone):false;
    const billHasLedgerLink=method==='saveBill'&&!billSyncToLedger&&!!args?.[0]?.billId&&(state?.Bills||[]).some(r=>String(r?.[0]||'')===String(args[0].billId)&&String(r?.[13]||'').trim());
    const guarded=ledgerSave||billSyncToLedger;
-   if(method!=='saveBill'||billSyncToLedger||billHasLedgerLink)await load(guarded||isMerge||['getCustomerReconciliation','getCustomerAgeing'].includes(method),method==='getSalesReportSummary'?['Ledger','Ledger Parties']:ledgerSave?(args?.[0]?.billId!==undefined&&!standalone?['Ledger','Ledger Parties','Bills']:['Ledger','Ledger Parties']):isMerge?(standalone?['Ledger','Ledger Parties','Bills','Settings']:names):names);
+   if(method!=='saveBill'||billSyncToLedger||billHasLedgerLink)await load(guarded||isMerge||['getCustomerReconciliation','getCustomerAgeing'].includes(method),method==='getSalesReportSummary'?['Ledger','Ledger Parties']:ledgerSave?((args?.[0]?.billId!==undefined&&!standalone)||/^BILL-/.test(String(args?.[0]?.entryId||''))?['Ledger','Ledger Parties','Bills']:['Ledger','Ledger Parties']):isMerge?(standalone?['Ledger','Ledger Parties','Bills','Settings']:names):names);
    args=structuredClone(args||[]);if(guarded)warnDuplicate(method,args);
    if((['saveLedgerEntry','updateLedgerEntry','saveCashbookEntry'].includes(method)||billSyncToLedger)&&args[0]?.pictureData){args[0]._uploadedPictureUrl=localFirst?(await native('stagePicture',args[0])).url:await remote('storeFirestorePicture',[args[0]]);}
    let computed=LedgerFirestoreEngine.run(method,args,state);
