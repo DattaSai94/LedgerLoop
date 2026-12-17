@@ -96,4 +96,17 @@ public class LocalRecordJournalTest {
   JSONArray ledgerAfter=new JSONArray(ledgerBefore.toString()).put(new JSONArray().put("PAY-FIFO").put("2026-11-15").put("FIFO Cust").put("You got").put(0).put(5000).put("1, 2").put("").put("Cash").put("").put("").put(allocJson));
   LocalRecordJournal.validateTransition(new JSONObject().put("Ledger",ledgerBefore).put("Bills",bills),new JSONObject().put("Ledger",ledgerAfter).put("Bills",bills));
  }
+ @Test public void recycledInvoiceAllowsReuseWhileActiveDuplicateIsBlocked()throws Exception{
+  JSONArray header=new JSONArray().put("InvoiceNumber").put("Date").put("Client");
+  while(header.length()<21)header.put("");
+  header.put(16,"Document Type");header.put(19,"Recycle Bin");header.put(20,"Deleted At");
+  JSONArray recycled=new JSONArray();for(int i=0;i<21;i++)recycled.put("");
+  recycled.put(0,"BOS-0014");recycled.put(1,"2026-12-15");recycled.put(2,"Customer");recycled.put(16,"Bill of Supply");recycled.put(19,true);recycled.put(20,"2026-12-17");
+  JSONArray active=new JSONArray(recycled.toString());active.put(19,false);active.put(20,"");
+  JSONArray before=new JSONArray().put(header).put(recycled);
+  JSONArray reused=new JSONArray().put(header).put(recycled).put(active);
+  LocalRecordJournal.patch("InvoiceData",before,reused);
+  JSONArray dupActive=new JSONArray().put(header).put(active).put(new JSONArray(active.toString()));
+  try{LocalRecordJournal.patch("InvoiceData",new JSONArray().put(header).put(active),dupActive);fail("Duplicate active invoice allowed");}catch(IllegalStateException expected){assertTrue(expected.getMessage().contains("already exists"));}
+ }
 }

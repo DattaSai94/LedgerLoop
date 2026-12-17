@@ -20,9 +20,11 @@ const MASTER_TEMPLATE_ID="local-firestore", INVOICE_DATA_SHEET_NAME="InvoiceData
   const settings = getSettings();
   const start = !settings.invoiceSeriesYear || settings.invoiceSeriesYear === financialYear ? Math.max(1, Math.floor(Number(settings.invoiceStartNumber) || 1)) : 1;
   const sheet = SpreadsheetApp.openById(tenantSpreadsheetId_()).getSheetByName(INVOICE_DATA_SHEET_NAME);
-  const rows = sheet.getLastRow() > 1 ? sheet.getRange(2, 1, sheet.getLastRow() - 1, C.documentType).getDisplayValues() : [];
+  const readCols = typeof sheet.getLastColumn === 'function' ? Math.max(C.documentType, Math.min(20, sheet.getLastColumn())) : 20;
+  const rows = sheet.getLastRow() > 1 ? sheet.getRange(2, 1, sheet.getLastRow() - 1, readCols).getDisplayValues() : [];
   let next = start;
   rows.forEach(row => {
+    if (row[19] === true || String(row[19] || '').toLowerCase() === 'true') return;
     if (row[C.documentType - 1] && row[C.documentType - 1] !== 'Tax Invoice') return;
     const number = String(row[C.invoiceNumber - 1]).trim();
     if (number.indexOf(financialYear + '/') !== 0) return;
@@ -34,8 +36,9 @@ const MASTER_TEMPLATE_ID="local-firestore", INVOICE_DATA_SHEET_NAME="InvoiceData
 
 function getNextBillOfSupplyNumber() {
   const sheet = SpreadsheetApp.openById(tenantSpreadsheetId_()).getSheetByName(INVOICE_DATA_SHEET_NAME);
-  const rows = sheet.getLastRow() > 1 ? sheet.getRange(2, 1, sheet.getLastRow() - 1, C.documentType).getDisplayValues() : [];
-  const nums = rows.filter(r => r[C.documentType - 1] === 'Bill of Supply')
+  const readCols = typeof sheet.getLastColumn === 'function' ? Math.max(C.documentType, Math.min(20, sheet.getLastColumn())) : 20;
+  const rows = sheet.getLastRow() > 1 ? sheet.getRange(2, 1, sheet.getLastRow() - 1, readCols).getDisplayValues() : [];
+  const nums = rows.filter(r => r[C.documentType - 1] === 'Bill of Supply' && !(r[19] === true || String(r[19] || '').toLowerCase() === 'true'))
     .map(r => { const match = String(r[C.invoiceNumber - 1] || '').match(/(?:BOS-)?(\d+)/i); return match ? Number(match[1]) : NaN; })
     .filter(Number.isFinite);
   const next = nums.length ? Math.max.apply(null, nums) + 1 : 1;
@@ -169,11 +172,12 @@ function restoreInvoice(invoiceNumber, documentType) {
   const index = rows.findIndex(row => String(row[0]).trim() === String(invoiceNumber).trim()
     && (!documentType || String(row[16] || 'Tax Invoice') === String(documentType))
     && (row[19] === true || String(row[19]).toLowerCase() === 'true'));
+  const active = rows.find(row => String(row[0]).trim() === String(invoiceNumber).trim() && (!documentType || String(row[16] || 'Tax Invoice') === String(documentType)) && !(row[19] === true || String(row[19]).toLowerCase() === 'true'));
   if (index < 0) {
-    const active = rows.find(row => String(row[0]).trim() === String(invoiceNumber).trim() && (!documentType || String(row[16] || 'Tax Invoice') === String(documentType)) && !(row[19] === true || String(row[19]).toLowerCase() === 'true'));
     if (active) return { restored: true, alreadyRestored: true, invoiceNumber, documentType: active[16] || 'Tax Invoice' };
     throw new Error('Invoice not found in the Recycle Bin.');
   }
+  if (active) throw new Error('Invoice number ' + invoiceNumber + ' is already used by an active invoice.');
   sheet.getRange(index + 2, 20, 1, 2).setValues([[false, '']]);
   return { restored: true, invoiceNumber, documentType: rows[index][16] || 'Tax Invoice' };
 }
@@ -1349,11 +1353,40 @@ function saveInvoice(form) {
     // happens to use the same number.
     row[17] = String(form._mobileRequestId || '');
     const editNumber = String(form.editingInvoiceNumber || '').trim();
+    const isRecycledInv = r => r[19] === true || String(r[19] || '').toLowerCase() === 'true';
+    const existingRows = dataSheet.getLastRow() > 1 ? dataSheet.getRange(2, 1, dataSheet.getLastRow() - 1, 21).getValues() : [];
+    const normNum = String(n).trim().toLowerCase();
     let targetRow = 0;
     if (editNumber) {
-      const existing = dataSheet.getRange(2, 1, Math.max(dataSheet.getLastRow() - 1, 1), C.documentType).getValues();
-      const index = existing.findIndex(r => String(r[C.invoiceNumber - 1]).trim() === editNumber && String(r[C.documentType - 1] || 'Tax Invoice') === documentType);
+      const index = existingRows.findIndex(r => String(r[C.invoiceNumber - 1]).trim() === editNumber && String(r[C.documentType - 1] || 'Tax Invoice') === documentType);
+      if (normNum !== editNumber.toLowerCase()) {
+        const conflictActive = existingRows.some((r, idx) => idx !== index && String(r[C.invoiceNumber - 1]).trim().toLowerCase() === normNum && String(r[C.documentType - 1] || 'Tax Invoice') === documentType && !isRecycledInv(r));
+        if (conflictActive) throw new Error('That invoice number already exists. Choose a new number; existing invoices were kept.');
+      }
       if (index >= 0) { targetRow = index + 2; row[17] = String(form._mobileRequestId || dataSheet.getRange(targetRow, 18).getValue() || ''); dataSheet.getRange(targetRow, 1, 1, 19).setValues([row.slice(0, 19)]); dataSheet.getRange(targetRow, C.itemName, 1, 2).setValues([[row[C.itemName - 1], row[C.hsnSac - 1]]]); dataSheet.getRange(targetRow, C.itemsJson).setValue(row[C.itemsJson - 1]); }
+    } else {
+      const matches = [];
+      for (let i = 0; i < existingRows.length; i++) {
+        const r = existingRows[i];
+        if (String(r[C.invoiceNumber - 1]).trim().toLowerCase() === normNum && String(r[C.documentType - 1] || 'Tax Invoice') === documentType) matches.push(i);
+      }
+      if (matches.some(i => !isRecycledInv(existingRows[i]))) {
+        throw new Error('That invoice number already exists. Choose a new number; existing invoices were kept.');
+      }
+      if (matches.length) {
+        for (let k = matches.length - 1; k >= 1; k--) {
+          if (typeof dataSheet.deleteRow === 'function') dataSheet.deleteRow(matches[k] + 2);
+        }
+        const firstIdx = matches[0];
+        const oldUrl = String(existingRows[firstIdx][15] || '');
+        const oldFileId = (oldUrl.match(/(?:\/d\/|[?&]id=)([-\w]+)/) || [])[1];
+        if (oldFileId && typeof DriveApp !== 'undefined') { try { DriveApp.getFileById(oldFileId).setTrashed(true); } catch (trashErr) {} }
+        targetRow = firstIdx + 2;
+        const cleanRow = row.slice(0, 25);
+        while (cleanRow.length < 25) cleanRow.push('');
+        cleanRow[14] = ''; cleanRow[15] = ''; cleanRow[19] = false; cleanRow[20] = '';
+        dataSheet.getRange(targetRow, 1, 1, 25).setValues([cleanRow]);
+      }
     }
     if (!targetRow) { dataSheet.appendRow(row); targetRow = dataSheet.getLastRow(); }
     const file = createInvoiceFile({ invoiceNumber: n, invoiceDate: date, clientName: form.clientName,

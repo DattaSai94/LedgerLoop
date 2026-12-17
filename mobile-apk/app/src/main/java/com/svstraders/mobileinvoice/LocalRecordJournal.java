@@ -30,10 +30,18 @@ final class LocalRecordJournal {
             }else if(result.put(key,row)!=null)throw new IllegalStateException("Duplicate record identity in "+table+". Review before syncing.");
         }return result;
     }
+    private static boolean isRecycledInvoiceRow(JSONArray row){
+        return row!=null&&(row.optBoolean(19,false)||"true".equalsIgnoreCase(row.optString(19,"").trim()));
+    }
+    private static int activeInvoiceCount(JSONArray group){
+        if(group==null)return 0;int count=0;
+        for(int i=0;i<group.length();i++)if(!isRecycledInvoiceRow(group.optJSONArray(i)))count++;
+        return count;
+    }
     static JSONObject patch(String table,JSONArray before,JSONArray after)throws Exception{return patch(table,before,after,false);}
     private static JSONObject patch(String table,JSONArray before,JSONArray after,boolean restoring)throws Exception{
         Map<String,JSONArray> a=index(table,before),b=index(table,after);Set<String> keys=new LinkedHashSet<>(a.keySet());keys.addAll(b.keySet());JSONArray edits=new JSONArray();
-        if("InvoiceData".equals(table)&&!restoring)for(String key:b.keySet())if(b.get(key).length()>1 && b.get(key).length()>(a.containsKey(key)?a.get(key).length():0))throw new IllegalStateException("That invoice number already exists. Choose a new number; existing invoices were kept.");
+        if("InvoiceData".equals(table)&&!restoring)for(String key:b.keySet())if(activeInvoiceCount(b.get(key))>1 && activeInvoiceCount(b.get(key))>(a.containsKey(key)?activeInvoiceCount(a.get(key)):0))throw new IllegalStateException("That invoice number already exists. Choose a new number; existing invoices were kept.");
         for(String key:keys)if(!canonical(a.get(key)).equals(canonical(b.get(key))))edits.put(new JSONObject().put("key",key).put("before",a.containsKey(key)?a.get(key):JSONObject.NULL).put("after",b.containsKey(key)?b.get(key):JSONObject.NULL));
         return new JSONObject().put("table",table).put("invoiceGroups","InvoiceData".equals(table)).put("beforeHeader",before.length()>0&&!"Settings".equals(table)?before.get(0):JSONObject.NULL).put("afterHeader",after.length()>0&&!"Settings".equals(table)?after.get(0):JSONObject.NULL).put("edits",edits);
     }

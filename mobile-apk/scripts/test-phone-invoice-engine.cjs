@@ -14,3 +14,18 @@ const edited=run({invoiceNumber:'2026-27/76',editingInvoiceNumber:'2026-27/74',i
 assert.equal(state.InvoiceData[1][15],'https://drive.google.com/file/d/SYNTHETIC_ORIGINAL/view');assert.equal(edited.invoice.fileUrl,state.InvoiceData[1][15]);
 const fresh=run({invoiceNumber:'2026-27/77',invoiceDate:'2026-10-30',clientName:'Synthetic Customer',documentType:'Tax Invoice',quantity:1,rate:10});assert.equal(fresh.invoice.fileUrl,'','Previous edit cannot leak its archive URL into a new invoice');
 console.log('PASS: offline invoice edits retain original archive identity; new invoices cannot inherit it');
+// Deleting an invoice into Recycle Bin releases its number for immediate reuse while blocking active duplicates.
+const bos75=run({invoiceNumber:'BOS-0075',invoiceDate:'2026-12-16',clientName:'Synthetic Customer',documentType:'Bill of Supply',items:[{itemName:'Slate',quantity:2,rate:100}]});
+assert.equal(bos75.invoiceNumber,'BOS-0075');
+assert.throws(()=>run({invoiceNumber:'BOS-0075',invoiceDate:'2026-12-17',clientName:'Synthetic Customer',documentType:'Bill of Supply',items:[{itemName:'Slate',quantity:1,rate:50}]}),/already exists/);
+assert.equal(ctx.LedgerFirestoreEngine.run('getNextBillOfSupplyNumber',[],state).result,'BOS-0076');
+const recycledRow=state.InvoiceData.find(r=>r[0]==='BOS-0075'&&r[16]==='Bill of Supply');
+recycledRow[15]='https://drive.google.com/file/d/OLD_BOS75/view';
+const delOut=ctx.LedgerFirestoreEngine.run('deleteInvoice',['BOS-0075','Bill of Supply'],state);for(const c of delOut.changes)state[c.table]=c.rows;
+assert.equal(ctx.LedgerFirestoreEngine.run('getNextBillOfSupplyNumber',[],state).result,'BOS-0075','Deleted BOS-0075 becomes next available Bill of Supply number');
+const reusedBos75=run({invoiceNumber:'BOS-0075',invoiceDate:'2026-12-17',clientName:'Synthetic Customer',documentType:'Bill of Supply',items:[{itemName:'Slate',quantity:5,rate:120}]});
+assert.equal(reusedBos75.invoiceNumber,'BOS-0075');
+assert.equal(reusedBos75.invoice.fileUrl,'','Reused invoice clears recycled Drive archive link');
+assert.equal(state.InvoiceData.filter(r=>r[0]==='BOS-0075'&&r[16]==='Bill of Supply').length,1,'Reused invoice replaces the recycled slot cleanly');
+assert.equal(ctx.LedgerFirestoreEngine.run('listInvoices',[{documentType:'Bill of Supply'}],state).result.filter(r=>r.invoiceNumber==='BOS-0075').length,1);
+console.log('PASS: deleted invoices release their numbers for immediate reuse while active duplicates stay blocked');
