@@ -489,7 +489,7 @@ public final class MainActivity extends Activity {
     }
     private volatile long lastPassiveSyncScheduleAt = 0;
     private void schedulePhoneSync(String uid,boolean appended){
-        if(networkExecutor==null||networkExecutor.isShutdown())return;
+        if(networkExecutor==null||networkExecutor.isShutdown()||uid==null||uid.isEmpty())return;
         try{networkExecutor.execute(()->{
             if(firebaseAuth==null||firebaseAuth.getCurrentUser()==null||!uid.equals(firebaseAuth.getCurrentUser().getUid()))return;
             try{LocalSyncWorker.schedule(getApplicationContext(),uid,appended);}
@@ -500,7 +500,12 @@ public final class MainActivity extends Activity {
             // An open app should not wait for Android/Samsung's job scheduler.
             // WorkManager remains the durable fallback when this Activity closes.
             try{if(new MobileBridge().isNetworkAvailable())LocalSyncWorker.synchronize(getApplicationContext(),uid,!appended,()->isDestroyed()||Thread.currentThread().isInterrupted());}
-            catch(Exception|LinkageError error){try{boolean hasPending=phoneRecords.head(uid)!=null;String msg=error.getMessage()==null?error.getClass().getSimpleName():error.getMessage();boolean conflict=msg.toLowerCase(java.util.Locale.ROOT).contains("review");if(hasPending||conflict)phoneRecords.error(uid,(hasPending&&!conflict?"Saved on phone · background sync will retry. ":"Sync needs review: ")+msg);publishPhoneSync();}catch(Exception ignored){}}
+            catch(Exception|LinkageError error){
+                boolean hasPending=false;
+                try{hasPending=phoneRecords.head(uid)!=null;}catch(Exception ignored){}
+                LocalSyncWorker.recordBackgroundError(getApplicationContext(),uid,hasPending,error);
+                publishPhoneSync();
+            }
         });}catch(java.util.concurrent.RejectedExecutionException closing){/* Activity is closing. Durable pending records remain. */}
     }
     private void publishPhoneSync(){

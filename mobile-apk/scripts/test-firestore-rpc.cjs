@@ -402,3 +402,10 @@ test('updateLedgerEntry stages and returns photos for normal entries and paid/un
  assert.notEqual(billRow.pictureUrl,bill.ledgerEntryId&&h.state.Ledger.find(r=>r[0]===bill.billId)?.[9]+'_old');
  assert.ok(billRow.description.startsWith('Bill PH-BILL-1 · '));
 });
+test('Offline cloud read/backup listing does not poison phone-first ledgerSyncState with error banner',async()=>{
+ const h=harness({},new Map(),{localFirst:true,offline:true,lastSync:12345000});
+ await h.call('listInvoices',{});
+ assert.equal(h.c.ledgerSyncState.status,'offline');
+ await assert.rejects(()=>h.call('listSpreadsheetBackups'),/Internet connection required/);
+ assert.equal(h.c.ledgerSyncState.status,'offline','Optional remote call while offline keeps calm offline status instead of locking into error');
+});

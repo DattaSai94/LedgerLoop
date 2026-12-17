@@ -181,7 +181,9 @@
  }
  function failureStatus(method,error){
    if(error.name==='DuplicateCancelled'){if(localFirst){successStatus('cancelled');return;}if(lastFailure)syncStatus('error',lastFailure);else syncStatus('connected');return;}
-   if(localFirst&&/^(?:Enter |Choose |Select |Duplicate|Invalid bill|That Sales Bill|This bill|Bill ledger entry|Allocated|An allocated|Payment exceeds|Cannot |Linked bill|Ledger entry not found|Transaction not found|Sync is already running)/i.test(String(error?.message||''))){if(!activeAction)successStatus(method);return;}
+   const msg=String(error?.message||'');
+   if(localFirst&&/^(?:Internet connection required for this cloud action|The server is taking too long)/i.test(msg)&&!/^(?:deleteInvoice|restoreInvoice|permanentlyDeleteInvoice|emptyRecycleBin|retrySyncConnection|syncLedgerOnly|previewSpreadsheetBackup|restoreSpreadsheetBackup)$/.test(method)){if(!activeAction)successStatus(method);return;}
+   if(localFirst&&/^(?:Enter |Choose |Select |Duplicate|Invalid bill|That Sales Bill|This bill|Bill ledger entry|Allocated|An allocated|Payment exceeds|Cannot |Linked bill|Ledger entry not found|Transaction not found|Sync is already running)/i.test(msg)){if(!activeAction)successStatus(method);return;}
    lastFailure={operation:method,message:error.message};if(!activeAction)syncStatus('error',lastFailure);
  }
  function runner(success,failure,userObject){return new Proxy({}, {get(_,property){

@@ -85,8 +85,31 @@ public final class LocalSyncWorker extends Worker {
     phone.acceptLedgerCloud(uid,new JSONObject().put("tables",confirmed),head.getString("id"));phone.notifyChanged();
     if(phone.nextLedgerHead(uid)==null)return Result.success();
    }
-   return phone.nextLedgerHead(uid)==null?Result.success():Result.retry();
-  }catch(Exception error){try(LocalRecordStore phone=new LocalRecordStore(context)){if(uid!=null){phone.error(uid,"Saved on phone · background sync will retry. "+(error.getMessage()==null?"Connection unavailable.":error.getMessage()));phone.notifyChanged();}}catch(Exception ignored){}return Result.retry();}
+ return phone.nextLedgerHead(uid)==null?Result.success():Result.retry();
+  }catch(Exception error){recordBackgroundError(context,uid,hasPendingLedger(context,uid),error);return Result.retry();}
+ }
+ static boolean requiresUserAttention(Throwable error){
+  String raw=error==null||error.getMessage()==null?"":error.getMessage().trim();
+  if(raw.isEmpty())return false;
+  String lower=raw.toLowerCase(Locale.ROOT);
+  return lower.contains("review")||lower.contains("permission_denied")||lower.contains("unauthenticated")||lower.contains("sign in")||lower.contains("verified account")||lower.contains("blocked")||lower.contains("outdated")||lower.contains("safe transfer limit")||lower.contains("saved phone photo is missing")||lower.contains("could not verify");
+ }
+ static String formatBackgroundError(boolean hasPending,Throwable error){
+  String raw=error==null||error.getMessage()==null?"":error.getMessage().trim();
+  if(requiresUserAttention(error))return raw.toLowerCase(Locale.ROOT).contains("review")&&!raw.toLowerCase(Locale.ROOT).startsWith("sync needs")?"Sync needs review: "+raw:raw;
+  if(!hasPending)return "";
+  return "Saved on phone · background sync will retry."+(raw.isEmpty()?"":" "+raw);
+ }
+ private static boolean hasPendingLedger(Context context,String uid){
+  if(uid==null)return false;
+  try(LocalRecordStore phone=new LocalRecordStore(context)){return phone.nextLedgerHead(uid)!=null;}catch(Exception ignored){return true;}
+ }
+ static void recordBackgroundError(Context context,String uid,boolean hasPending,Throwable error){
+  if(uid==null)return;
+  try(LocalRecordStore phone=new LocalRecordStore(context)){
+   phone.error(uid,formatBackgroundError(hasPending,error));
+   phone.notifyChanged();
+  }catch(Exception ignored){}
  }
  private static Result synchronizeLocked(Context context,String uid,boolean refresh,java.util.function.BooleanSupplier stopped){
   FirebaseAuth auth=FirebaseAuth.getInstance();if(auth.getCurrentUser()==null)return Result.retry();if(!same(auth,uid))return Result.success();
@@ -124,6 +147,11 @@ public final class LocalSyncWorker extends Worker {
     phone.acceptCloud(uid,new JSONObject().put("tables",confirmed),head.getString("id"));phone.notifyChanged();
    }
    return phone.head(uid)==null?Result.success():Result.retry();
-  }catch(Exception error){try(LocalRecordStore phone=new LocalRecordStore(context)){if(uid!=null){boolean hasPending=phone.head(uid)!=null;String msg=error.getMessage()==null?"Connection unavailable.":error.getMessage();boolean conflict=msg.toLowerCase(Locale.ROOT).contains("review");if(hasPending||conflict)phone.error(uid,(hasPending&&!conflict?"Saved on phone · background sync will retry. ":"Sync needs review: ")+msg);phone.notifyChanged();}}catch(Exception ignored){}return Result.retry();}
+  }catch(Exception error){
+   boolean hasPending=false;
+   try(LocalRecordStore phone=new LocalRecordStore(context)){hasPending=uid!=null&&phone.head(uid)!=null;}catch(Exception ignored){}
+   recordBackgroundError(context,uid,hasPending,error);
+   return Result.retry();
+  }
  }
 }

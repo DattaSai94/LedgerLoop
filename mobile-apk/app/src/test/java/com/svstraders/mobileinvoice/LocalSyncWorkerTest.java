@@ -132,4 +132,12 @@ public class LocalSyncWorkerTest {
   }
  }
 
+ @Test public void transientNetworkErrorsClearWhenQueueEmptyAndSurfaceOnlyWhenActionNeeded()throws Exception{
+  assertEquals("",LocalSyncWorker.formatBackgroundError(false,new java.io.IOException("Unable to resolve host")));
+  assertEquals("Saved on phone · background sync will retry. Timeout",LocalSyncWorker.formatBackgroundError(true,new java.io.IOException("Timeout")));
+  assertEquals("Sync needs review: Review payment before syncing",LocalSyncWorker.formatBackgroundError(true,new IllegalStateException("Review payment before syncing")));
+  assertEquals("Sync needs review: Review record",LocalSyncWorker.formatBackgroundError(false,new IllegalStateException("Review record")));
+  assertEquals("PERMISSION_DENIED: Missing permissions",LocalSyncWorker.formatBackgroundError(false,new IllegalStateException("PERMISSION_DENIED: Missing permissions")));
+ }
+
 }
