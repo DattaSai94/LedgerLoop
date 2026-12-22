@@ -88,12 +88,18 @@
      await load(true);LedgerFirestoreEngine.run(method,structuredClone(args||[]),state);
      const find=()=>state.InvoiceData.find((r,i)=>i>0&&String(r[0])===String(args[0])&&String(r[16]||'Tax Invoice')===String(args[1]||'Tax Invoice'));
      const original=find(),identity=original&&JSON.stringify([original[15]||'',original[17]||'']);
-     // Firestore is authoritative: recycle locally and retain legacy Drive archives until explicit cleanup.
-     if(localFirst&&original){const computed=LedgerFirestoreEngine.run(method,structuredClone(args||[]),state);await commit(computed.changes);return computed.result;}
+     const dropPdfCache=()=>{const prefix=String(args[1]||'Tax Invoice')+'|'+String(args[0])+'|';for(const key of pdfCache.keys())if(key.startsWith(prefix))pdfCache.delete(key);};
+     if(localFirst&&original){const computed=LedgerFirestoreEngine.run(method,structuredClone(args||[]),state);await commit(computed.changes);if(method==='deleteInvoice')dropPdfCache();return computed.result;}
      await remote(method,args);
      // The archive may take time; do not overwrite newer unrelated records.
      await load(true);const current=find();
-     if(!current||JSON.stringify([current[15]||'',current[17]||''])!==identity)throw Error('Invoice changed while updating the archive. Refresh and review before retrying.');
+     if(method==='deleteInvoice'){
+       if(current&&JSON.stringify([current[15]||'',current[17]||''])!==identity)throw Error('Invoice changed while updating the archive. Refresh and review before retrying.');
+       dropPdfCache();
+       if(!current)return {deleted:true,permanent:true,recycled:false,invoiceNumber:args[0],documentType:args[1]||'Tax Invoice'};
+     }else{
+       if(!current||JSON.stringify([current[15]||'',current[17]||''])!==identity)throw Error('Invoice changed while updating the archive. Refresh and review before retrying.');
+     }
      const computed=LedgerFirestoreEngine.run(method,structuredClone(args||[]),state);
      await commit(computed.changes);return computed.result;
    }

@@ -437,23 +437,29 @@ test('saving a Bill of Supply keeps multiple item rows, omits HSN and keeps zero
   assert.equal(pdfInput.items.length, 2);
 });
 
-test('invoice delete is type-specific and idempotently reports already-recycled records', () => {
+test('invoice delete is type-specific and permanently removes the matching row', () => {
   const rows = [
     ['Invoice Number', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', 'Document Type'],
     ['1', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', 'Bill of Supply'],
     ['1', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', 'Tax Invoice']
   ];
-  const sheet = { getDataRange: () => ({ getValues: () => rows }), getRange(row) { return { setValues(values) { rows[row - 1][19] = values[0][0]; rows[row - 1][20] = values[0][1]; } }; } };
+  const sheet = {
+    getDataRange: () => ({ getValues: () => rows }),
+    deleteRow(row) { rows.splice(row - 1, 1); },
+    getRange(row) { return { setValues(values) { rows[row - 1][19] = values[0][0]; rows[row - 1][20] = values[0][1]; } }; }
+  };
   const context = { LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) }, SpreadsheetApp: { flush() {} } };
   vm.createContext(context);
   vm.runInContext(source, context, { filename: 'mobile-api/Code.gs' });
   context.ensureInvoiceRecycleColumns_ = () => sheet;
-  context.deleteInvoice('1', 'Tax Invoice');
-  assert.equal(rows[1][19], undefined);
-  assert.equal(rows[2][19], true);
-  assert.equal(context.deleteInvoice('1', 'Tax Invoice').alreadyRecycled, true);
+  const first = context.deleteInvoice('1', 'Tax Invoice');
+  assert.equal(first.deleted, true);
+  assert.equal(first.permanent, true);
+  assert.equal(rows.length, 2);
+  assert.equal(rows[1][16], 'Bill of Supply');
+  assert.equal(context.deleteInvoice('1', 'Tax Invoice').alreadyDeleted, true);
   context.deleteInvoice('1', 'Bill of Supply');
-  assert.equal(rows[1][19], true);
+  assert.equal(rows.length, 1);
 });
 
 test('permanent invoice deletion removes the recycle row and trashes its saved PDF', () => {
