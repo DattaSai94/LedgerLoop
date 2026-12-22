@@ -814,47 +814,18 @@ if(!document.querySelector('#goLedger')){const button=document.createElement('bu
   let statementLoadRequest=0;
   function loadBook(){const request=++statementLoadRequest,requestedFilters=filters();if(!selectedParty)return;document.querySelector('#ledgerStatus').textContent='';if(demoLedger){const all=entries.filter(e=>e.customer.toLowerCase()===selectedParty.toLowerCase()).sort((a,b)=>a.date.localeCompare(b.date)||(a.createdAtMs||0)-(b.createdAtMs||0));let bal=0,opening=0,gave=0,got=0;const from=document.querySelector('#ledgerFrom').value,to=document.querySelector('#ledgerTo').value;const rows=[];all.forEach(e=>{bal+=e.kind==='gave'?e.amount:-e.amount;if(from&&e.date<from)opening+=e.kind==='gave'?e.amount:-e.amount;if((!from||e.date>=from)&&(!to||e.date<=to)){if(e.kind==='gave')gave+=e.amount;else got+=e.amount;rows.push({entryId:e.entryId,createdAtMs:e.createdAtMs||0,date:e.date,description:e.description,reference:e.reference,paymentMode:e.paymentMode||'Cash',pictureUrl:e.pictureUrl||'',debit:e.kind==='gave'?e.amount:0,credit:e.kind==='got'?e.amount:0,balance:bal});}});showBook({summary:{openingBalance:opening,gave,got,closingBalance:opening+gave-got},rows});document.querySelector('#ledgerStatus').textContent='';return;}google.script.run.withSuccessHandler(function(r){if(request!==statementLoadRequest||JSON.stringify(requestedFilters)!==JSON.stringify(filters()))return;if(!requestedFilters.fromDate&&!requestedFilters.toDate)writeBookCache(selectedParty,r);showBook(r);document.querySelector('#ledgerStatus').textContent='';}).withFailureHandler(function(err){if(request===statementLoadRequest)document.querySelector('#ledgerStatus').textContent='Could not load account: '+err.message;}).getLedger(requestedFilters);}
   function showEntryPhoto(url,entryId){const isLocalPending=/^local-photo:\/\/[a-fA-F0-9-]{36}$/.test(String(url||''));const source=url&&typeof transactionPhotoSource==='function'?transactionPhotoSource(url):url;picturePreview.src=source||'';picturePreview.style.display=(source||isLocalPending)?'block':'none';if(isLocalPending&&entryId&&window.google&&google.script&&google.script.run){google.script.run.withSuccessHandler(data=>{if(entryForm.entryId.value===entryId&&data){picturePreview.src=data;picturePreview.style.display='block';}}).withFailureHandler(()=>{if(entryForm.entryId.value===entryId&&!picturePreview.getAttribute('src'))picturePreview.style.display='none';}).getLedgerPictureData(entryId,0);}const note=pictureInput.closest('.ledger-photo-field,label')?.querySelector('.ledger-photo-edit-note');if(note)note.textContent=url?'Current photo shown. Choose a file to replace it, or leave empty to keep it.':'Choose a photo or take one with Camera (up to 12 MB). Originals up to 2 MB are kept; larger photos are optimized for readable text.';}
-  const billAllocLabel=document.createElement('label');billAllocLabel.id='ledgerBillAllocLabel';billAllocLabel.hidden=true;billAllocLabel.innerHTML='Link to Sales Bill<select id="ledgerBillAllocSelect" name="billId"><option value="">Don\'t link to a specific bill</option><option value="auto">Auto-adjust from oldest bill (FIFO)</option></select><small id="ledgerBillAllocPreview" class="ledger-bill-alloc-preview"></small>';
+  const billAllocLabel=document.createElement('label');billAllocLabel.id='ledgerBillAllocLabel';billAllocLabel.hidden=true;billAllocLabel.innerHTML='Link to Sales Bill<select id="ledgerBillAllocSelect" name="billId"><option value="auto">Auto-adjust from oldest bill (FIFO)</option></select><small id="ledgerBillAllocPreview" class="ledger-bill-alloc-preview"></small>';
   const billAllocSelect=billAllocLabel.querySelector('#ledgerBillAllocSelect');
   const billAllocPreview=billAllocLabel.querySelector('#ledgerBillAllocPreview');
   let billAllocReq=0,openBillCandidates=[],userPickedBill=false;
   function updateBillAllocPreview(){
     if(!billAllocPreview)return;
-    if(entryForm.kind.value!=='got'||!openBillCandidates.length){billAllocPreview.textContent='';return;}
-    const choice=billAllocSelect.value;
-    const amtCents=Math.round((Number(entryForm.amount.value)||0)*100);
-    const fmtInr=n=>'₹'+Number(n||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
-    if(choice==='auto'){
-      const totalCents=openBillCandidates.reduce((s,b)=>s+Math.max(0,Math.round(Number(b.remainingAmount??b.netAmount??b.amount)*100)),0);
-      if(amtCents<=0){billAllocPreview.textContent='Applies automatically to oldest unpaid bill first ('+openBillCandidates.length+' open · '+fmtInr(totalCents/100)+').';return;}
-      let left=amtCents;const parts=[];
-      for(const b of openBillCandidates){
-        if(left<=0)break;
-        const rem=Math.max(0,Math.round(Number(b.remainingAmount??b.netAmount??b.amount)*100));
-        if(!rem)continue;
-        const take=Math.min(rem,left);
-        parts.push('Bill '+b.billNumber+' ('+fmtInr(take/100)+(take<rem?' of '+fmtInr(rem/100):' Paid')+')');
-        left-=take;
-      }
-      billAllocPreview.textContent=(parts.length?'Auto-adjusts: '+parts.join(' + '):'No open unpaid bills.')+(left>0?' · '+fmtInr(left/100)+' stays unlinked credit':'');
-      return;
-    }
-    if(!choice){billAllocPreview.textContent='Saved in Customer Ledger without linking a Sales Bill.';return;}
-    const pickedBill=openBillCandidates.find(b=>String(b.billId)===String(choice));
-    const rem=pickedBill?Math.round(Number(pickedBill.remainingAmount??pickedBill.netAmount??pickedBill.amount)*100):0;
-    if(pickedBill&&amtCents>rem){billAllocPreview.textContent='Exceeds Bill '+pickedBill.billNumber+' due ('+fmtInr(rem/100)+'). Choose Auto-adjust to split from oldest bill.';}
-    else{billAllocPreview.textContent=pickedBill?'Links directly to Bill '+pickedBill.billNumber+'.':'';}
+    billAllocPreview.textContent='';
   }
   function autoSelectMatchingBill(currentBillId){
-    if(entryForm.kind.value!=='got'||!openBillCandidates.length)return;
-    if(currentBillId==='auto'){billAllocSelect.value='auto';updateBillAllocPreview();return;}
-    if(currentBillId&&openBillCandidates.some(b=>String(b.billId)===String(currentBillId))){billAllocSelect.value=String(currentBillId);updateBillAllocPreview();return;}
-    if(userPickedBill){updateBillAllocPreview();return;}
-    const amt=Math.round((Number(entryForm.amount.value)||0)*100),ref=String(entryForm.reference.value||'').trim().toLowerCase();
-    const fit=b=>{const rem=Math.round(Number(b.remainingAmount??b.netAmount??b.amount)*100);return amt<=0||amt<=rem;};
-    let picked='';
-    if(ref){const byRef=openBillCandidates.find(b=>String(b.billNumber||'').trim().toLowerCase()===ref&&fit(b));if(byRef)picked=String(byRef.billId);}
-    billAllocSelect.value=picked;
+    const standalone=!!(typeof window.isLedgerStandaloneSync==='function'&&window.isLedgerStandaloneSync());
+    if(entryForm.kind.value!=='got'||standalone){billAllocSelect.value='';return;}
+    billAllocSelect.value=(currentBillId&&currentBillId!=='auto'&&openBillCandidates.some(b=>String(b.billId)===String(currentBillId)))?String(currentBillId):'auto';
     updateBillAllocPreview();
   }
   function refreshLedgerBillOptions(partyName,entryKind,currentBillId){
@@ -862,26 +833,29 @@ if(!document.querySelector('#goLedger')){const button=document.createElement('bu
     const standalone=!!(typeof window.isLedgerStandaloneSync==='function'&&window.isLedgerStandaloneSync());
     const targetName=String(partyName||'').trim().toLowerCase();
     const isGot=!standalone&&entryKind==='got'&&!!targetName;
-    if(!isGot){openBillCandidates=[];billAllocLabel.hidden=true;billAllocSelect.innerHTML='<option value="">Don\'t link to a specific bill</option>';billAllocSelect.value='';updateBillAllocPreview();return;}
+    billAllocLabel.hidden=true;
+    if(!isGot){openBillCandidates=[];billAllocSelect.innerHTML='<option value="">Auto</option>';billAllocSelect.value='';updateBillAllocPreview();return;}
+    billAllocSelect.innerHTML='<option value="auto">Auto-adjust from oldest bill (FIFO)</option>';
+    billAllocSelect.value='auto';
     const renderBills=rows=>{
       if(req!==billAllocReq)return;
       openBillCandidates=(Array.isArray(rows)?rows:[])
         .filter(b=>String(b.party||'').trim().toLowerCase()===targetName&&(Number(b.remainingAmount??b.netAmount??b.amount)>0.005||String(b.billId)===String(currentBillId||'')))
         .sort((a,b)=>String(a.date||'').localeCompare(String(b.date||''))||String(a.billId||'').localeCompare(String(b.billId||'')));
-      billAllocLabel.hidden=!openBillCandidates.length;
-      billAllocSelect.innerHTML='<option value="">Don\'t link to a specific bill</option>'+openBillCandidates.map(b=>'<option value="'+esc(b.billId)+'" data-billno="'+esc(b.billNumber)+'">Bill '+esc(b.billNumber)+' · Due ₹'+Number(b.remainingAmount??b.netAmount??b.amount).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})+'</option>').join('')+'<option value="auto">Auto-adjust from oldest bill (FIFO)</option>';
+      billAllocLabel.hidden=true;
+      billAllocSelect.innerHTML='<option value="auto">Auto-adjust from oldest bill (FIFO)</option>'+openBillCandidates.map(b=>'<option value="'+esc(b.billId)+'" data-billno="'+esc(b.billNumber)+'">Bill '+esc(b.billNumber)+'</option>').join('');
       autoSelectMatchingBill(currentBillId);
     };
     if(demoLedger){try{renderBills(JSON.parse(localStorage.getItem('mobileInvoiceBills')||'[]'));}catch(_){renderBills([]);}return;}
     google.script.run.withSuccessHandler(renderBills).withFailureHandler(()=>renderBills([])).listBills();
   }
-  billAllocSelect.addEventListener('change',()=>{userPickedBill=true;const opt=billAllocSelect.selectedOptions?.[0];if(opt?.dataset?.billno&&!entryForm.reference.value.trim())entryForm.reference.value=opt.dataset.billno;updateBillAllocPreview();});
+  billAllocSelect.addEventListener('change',()=>{userPickedBill=true;updateBillAllocPreview();});
   entryForm.amount.addEventListener('input',()=>autoSelectMatchingBill(''));
   entryForm.reference.addEventListener('input',()=>autoSelectMatchingBill(''));
   select.addEventListener('change',()=>{userPickedBill=false;entryForm.customer.value=select.value;if(entrySheet.open)document.querySelector('#ledgerEntryParty').textContent=select.value||'Choose a ledger party';refreshLedgerBillOptions(entryForm.customer.value,entryForm.kind.value,'');});
-  window.addEventListener('ledger-standalone-changed',()=>{if(entryForm.customer.value)refreshLedgerBillOptions(entryForm.customer.value,entryForm.kind.value,billAllocSelect.value);else billAllocLabel.hidden=true;});
+  window.addEventListener('ledger-standalone-changed',()=>{billAllocLabel.hidden=true;if(entryForm.customer.value)refreshLedgerBillOptions(entryForm.customer.value,entryForm.kind.value,billAllocSelect.value);});
   let editLoadToken=0;
-  function editEntry(id){const req=++editLoadToken;userPickedBill=false;select.closest('label').style.display='none';pictureInput.value='';if(pictureCamera)pictureCamera.value='';selectedPictureData='';selectedPictureFile=null;preparingPicturePromise=null;showEntryPhoto('');document.querySelector('#ledgerEntryMsg').textContent='';const formSection=document.querySelector('#ledgerEntryForm'),heading=formSection.querySelector('h3'),submit=entryForm.querySelector('button[type="submit"]');submit.disabled=false;entryForm.entryId.value=id;submit.textContent='Update transaction';if(demoLedger){const e=entries.find(x=>x.entryId===id);if(!e)return;entryForm.customer.value=e.customer;entryForm.kind.value=e.kind;entryForm.amount.value=e.amount;entryForm.date.value=e.date;entryForm.description.value=e.description;entryForm.reference.value=e.reference||'';entryForm.paymentMode.value=e.paymentMode||'Cash';chooseKind(e.kind,true);heading.textContent='Edit · '+(entryForm.kind.value==='got'?'You got':'You gave');showEntryPhoto(e.pictureUrl||'',e.entryId);refreshLedgerBillOptions(e.customer,e.kind,Array.isArray(e.allocatedBills)&&e.allocatedBills.length>1?'auto':(e.allocatedBillId||''));openEntrySheet(!!e.pictureUrl);return;}document.querySelector('#ledgerEntryMsg').textContent='Loading transaction details…';google.script.run.withSuccessHandler(r=>{if(req!==editLoadToken)return;const x=r.rows.find(y=>y.entryId===id);if(!x){document.querySelector('#ledgerEntryMsg').textContent='Transaction not found.';return;}entryForm.customer.value=x.customer;entryForm.kind.value=Number(x.debit)>0?'gave':'got';entryForm.amount.value=Number(x.debit)||Number(x.credit);entryForm.date.value=x.dateInput||'';entryForm.description.value=x.description;entryForm.reference.value=x.reference||'';entryForm.paymentMode.value=x.paymentMode||'Cash';const k=Number(x.debit)>0?'gave':'got';chooseKind(k,true);heading.textContent='Edit · '+(k==='got'?'You got':'You gave');showEntryPhoto(x.pictureUrl||'',x.entryId);const initBillId=Array.isArray(x.allocatedBills)&&x.allocatedBills.length>1?'auto':(x.allocatedBillId||'');refreshLedgerBillOptions(x.customer,k,initBillId);openEntrySheet(!!x.allocatedBillId||!!x.pictureUrl);document.querySelector('#ledgerEntryMsg').textContent='Update the amount, date, linked bill, reference, or photo, then save.';}).withFailureHandler(error=>{if(req!==editLoadToken)return;document.querySelector('#ledgerEntryMsg').textContent='Could not load transaction details: '+error.message;}).getLedger({customer:selectedParty});}
+  function editEntry(id){const req=++editLoadToken;userPickedBill=false;select.closest('label').style.display='none';pictureInput.value='';if(pictureCamera)pictureCamera.value='';selectedPictureData='';selectedPictureFile=null;preparingPicturePromise=null;showEntryPhoto('');document.querySelector('#ledgerEntryMsg').textContent='';const formSection=document.querySelector('#ledgerEntryForm'),heading=formSection.querySelector('h3'),submit=entryForm.querySelector('button[type="submit"]');submit.disabled=false;entryForm.entryId.value=id;submit.textContent='Update transaction';if(demoLedger){const e=entries.find(x=>x.entryId===id);if(!e)return;entryForm.customer.value=e.customer;entryForm.kind.value=e.kind;entryForm.amount.value=e.amount;entryForm.date.value=e.date;entryForm.description.value=e.description;entryForm.reference.value=e.reference||'';entryForm.paymentMode.value=e.paymentMode||'Cash';chooseKind(e.kind,true);heading.textContent='Edit · '+(entryForm.kind.value==='got'?'You got':'You gave');showEntryPhoto(e.pictureUrl||'',e.entryId);refreshLedgerBillOptions(e.customer,e.kind,e.kind==='got'?'auto':'');openEntrySheet(!!e.pictureUrl);return;}document.querySelector('#ledgerEntryMsg').textContent='Loading transaction details…';google.script.run.withSuccessHandler(r=>{if(req!==editLoadToken)return;const x=r.rows.find(y=>y.entryId===id);if(!x){document.querySelector('#ledgerEntryMsg').textContent='Transaction not found.';return;}entryForm.customer.value=x.customer;entryForm.kind.value=Number(x.debit)>0?'gave':'got';entryForm.amount.value=Number(x.debit)||Number(x.credit);entryForm.date.value=x.dateInput||'';entryForm.description.value=x.description;entryForm.reference.value=x.reference||'';entryForm.paymentMode.value=x.paymentMode||'Cash';const k=Number(x.debit)>0?'gave':'got';chooseKind(k,true);heading.textContent='Edit · '+(k==='got'?'You got':'You gave');showEntryPhoto(x.pictureUrl||'',x.entryId);refreshLedgerBillOptions(x.customer,k,k==='got'?'auto':'');openEntrySheet(!!x.pictureUrl);document.querySelector('#ledgerEntryMsg').textContent='Update the amount, date, reference, or photo, then save.';}).withFailureHandler(error=>{if(req!==editLoadToken)return;document.querySelector('#ledgerEntryMsg').textContent='Could not load transaction details: '+error.message;}).getLedger({customer:selectedParty});}
   let ledgerDeletePending=false;
   function removeEntry(id){if(ledgerDeletePending||!confirm('Delete this ledger transaction?'))return;if(demoLedger){entries=entries.filter(e=>e.entryId!==id);saveLocalEntries();loadBook();drawPartyList();window.dispatchEvent(new CustomEvent('sales-bill-synced',{}));window.dispatchEvent(new CustomEvent('phone-records-updated'));window.refreshAppData?.('bill-payment');return;}ledgerDeletePending=true;document.querySelectorAll('[data-statement-delete]').forEach(button=>button.disabled=true);document.querySelector('#ledgerStatus').textContent='Deleting transaction…';google.script.run.withSuccessHandler(result=>{ledgerDeletePending=false;if(result.ledgerSync)cacheLedgerSnapshot(result.ledgerSync);if(result.ledger)showBook(result.ledger);else loadBook();drawPartyList(result.ledgerSync&&result.ledgerSync.overview);window.dispatchEvent(new CustomEvent('sales-bill-synced',{detail:{...(result.ledgerSync||{}),skipLoadBook:true}}));window.dispatchEvent(new CustomEvent('phone-records-updated'));window.refreshAppData?.('bill-payment');document.querySelector('#ledgerStatus').textContent='Transaction deleted; balances updated.';}).withFailureHandler(error=>{ledgerDeletePending=false;document.querySelectorAll('[data-statement-delete]').forEach(button=>button.disabled=false);const msg=String(error&&error.message||'');document.querySelector('#ledgerStatus').textContent=/allocated payments/i.test(msg)?msg:'Delete not confirmed. Tap Refresh to check the transaction. '+msg;}).deleteLedgerEntry(id,filters(),overviewDates);}
   go.onclick=function(){page.classList.remove('ledger-detail-open');document.querySelector('#ledgerBook').hidden=true;home.hidden=true;['customerPage','generatePage','historyPage','dashboardPage','settingsPage','accountPage'].forEach(id=>{const x=document.querySelector('#'+id);if(x)x.hidden=true;});page.hidden=false;refresh();};
@@ -928,7 +902,7 @@ if(!document.querySelector('#goLedger')){const button=document.createElement('bu
   pictureInput.onchange=()=>handleLedgerPictureSelect(pictureInput);
   pictureCamera.onchange=()=>handleLedgerPictureSelect(pictureCamera);
   entryForm.addEventListener('reset',()=>{pictureSelectToken++;selectedPictureData='';selectedPictureFile=null;preparingPicturePromise=null;if(pictureInput)pictureInput.value='';if(pictureCamera)pictureCamera.value='';picturePreview.removeAttribute('src');picturePreview.style.display='none';document.querySelector('#ledgerEntryMsg').textContent='';});
-  entryForm.onsubmit=async function(e){e.preventDefault();const submitButton=entryForm.querySelector('button[type="submit"]');if(submitButton.disabled)return;submitButton.disabled=true;const activeFile=selectedPictureFile||pictureInput.files?.[0]||pictureCamera?.files?.[0];document.querySelector('#ledgerEntryMsg').textContent=activeFile?'Preparing picture…':'Saving entry…';const data=Object.fromEntries(new FormData(entryForm));try{if(!selectedPictureData&&preparingPicturePromise)selectedPictureData=await preparingPicturePromise;data.pictureData=selectedPictureData||(activeFile?await readPicture(activeFile):'');}catch(err){document.querySelector('#ledgerEntryMsg').textContent=err.message;submitButton.disabled=false;return;}
+  entryForm.onsubmit=async function(e){e.preventDefault();const submitButton=entryForm.querySelector('button[type="submit"]');if(submitButton.disabled)return;submitButton.disabled=true;const activeFile=selectedPictureFile||pictureInput.files?.[0]||pictureCamera?.files?.[0];document.querySelector('#ledgerEntryMsg').textContent=activeFile?'Preparing picture…':'Saving entry…';const data=Object.fromEntries(new FormData(entryForm));if(data.kind==='got'&&!(typeof window.isLedgerStandaloneSync==='function'&&window.isLedgerStandaloneSync())&&!data.billId)data.billId='auto';try{if(!selectedPictureData&&preparingPicturePromise)selectedPictureData=await preparingPicturePromise;data.pictureData=selectedPictureData||(activeFile?await readPicture(activeFile):'');}catch(err){document.querySelector('#ledgerEntryMsg').textContent=err.message;submitButton.disabled=false;return;}
 if(demoLedger){const idx=entries.findIndex(x=>x.entryId===data.entryId);const obj={entryId:data.entryId||'LED-'+Date.now(),customer:data.customer,createdAtMs:idx>=0?entries[idx].createdAtMs||0:Date.now(),kind:data.kind,amount:Number(data.amount),date:data.date,description:data.kind==='got'?'You got':'You gave',reference:data.reference,paymentMode:data.paymentMode,pictureUrl:data.pictureData||(idx>=0?entries[idx].pictureUrl:''),allocatedBillId:data.kind==='got'?(data.billId||''):''};if(idx>=0)entries[idx]=obj;else entries.push(obj);try{saveLocalEntries();}catch(err){entries=JSON.parse(localStorage.getItem('mobileInvoiceLedgerEntries')||'[]');document.querySelector('#ledgerEntryMsg').textContent='Storage is full. Use a smaller picture or deploy the app to save pictures in Drive.';submitButton.disabled=false;return;}selectedPictureData='';selectedPictureFile=null;preparingPicturePromise=null;if(pictureInput)pictureInput.value='';if(pictureCamera)pictureCamera.value='';submitButton.disabled=false;document.querySelector('#ledgerEntryForm').hidden=true;selectedParty=data.customer;openBook(selectedParty);drawPartyList();window.dispatchEvent(new CustomEvent('sales-bill-synced',{}));window.refreshAppData?.('bill-payment');prepareTransactionNotice(data);return;}const method=data.entryId?'updateLedgerEntry':'saveLedgerEntry';document.querySelector('#ledgerEntryMsg').textContent='Saving and syncing ledger…';google.script.run.withSuccessHandler(function(result){selectedPictureData='';selectedPictureFile=null;preparingPicturePromise=null;if(pictureInput)pictureInput.value='';if(pictureCamera)pictureCamera.value='';submitButton.disabled=false;document.querySelector('#ledgerEntryMsg').textContent='';document.querySelector('#ledgerEntryForm').hidden=true;selectedParty=data.customer;if(result&&result.ledgerSync)cacheLedgerSnapshot(result.ledgerSync);else if(result&&Array.isArray(result.overview))cacheLedgerSnapshot({parties,overview:result.overview,filters:{...overviewDates}});fillPartySelect();if(result&&result.ledger){showBook(result.ledger);document.querySelector('#ledgerStatus').textContent='';}else loadBook();const savedParty=parties.find(p=>p.name.toLowerCase()===String(data.customer).toLowerCase());if(savedParty)savedParty.hidden=false;drawPartyList(result&&result.overview);window.dispatchEvent(new CustomEvent('sales-bill-synced',{detail:{...(result&&result.ledgerSync||{}),skipLoadBook:true}}));window.refreshAppData?.('bill-payment');prepareTransactionNotice(data);}).withFailureHandler(function(err){submitButton.disabled=false;document.querySelector('#ledgerEntryMsg').textContent=err.message;})[method](data,overviewDates,filters());};
   document.querySelector('#loadLedger').onclick=loadBook;document.querySelector('#ledgerFrom').onchange=loadBook;document.querySelector('#ledgerTo').onchange=loadBook;
   document.querySelector('#exportLedger').onclick=function(){if(demoLedger){document.querySelector('#ledgerStatus').textContent='Deploy the Web App to export an Excel statement.';return;}google.script.run.withSuccessHandler(r=>{if(r.base64&&typeof window.AndroidBridge?.saveExcelBase64==='function'){AndroidBridge.saveExcelBase64(r.base64,r.name);document.querySelector('#ledgerStatus').textContent='Excel prepared from phone records ('+r.count+' entries).';return;}document.querySelector('#ledgerStatus').innerHTML='<a href="'+r.downloadUrl+'" target="_blank">Download statement ('+r.count+' entries)</a>';}).withFailureHandler(err=>document.querySelector('#ledgerStatus').textContent=err.message).exportLedger(filters());};
@@ -1258,7 +1232,7 @@ if(demoLedger){const idx=entries.findIndex(x=>x.entryId===data.entryId);const ob
   document.querySelector('#overviewPeriodApply').onclick=()=>{const from=document.querySelector('#overviewFrom').value,to=document.querySelector('#overviewTo').value;if(from&&to&&from>to){document.querySelector('#overviewPeriodStatus').textContent='From date must be before or equal to To date.';return;}overviewDates={fromDate:from,toDate:to};ledgerPartiesRequest++;document.querySelector('#overviewPeriodStatus').textContent='';updateOverviewPeriodBadge(from,to);drawPartyList();};
   document.querySelector('#overviewPeriodClear').onclick=()=>{overviewDates={fromDate:'',toDate:''};ledgerPartiesRequest++;document.querySelector('#overviewFrom').value='';document.querySelector('#overviewTo').value='';updateOverviewPeriodBadge('','');document.querySelector('#overviewPeriodStatus').textContent='';drawPartyList();};
   const overviewStyle=document.createElement('style');overviewStyle.textContent='#ledgerPage.ledger-detail-open>.ledger-overview-period,#ledgerPage.ledger-detail-open>.ledger-icon-toolbar{display:none!important}';document.head.appendChild(overviewStyle);
-  const periodPanel=document.createElement('details');periodPanel.className='statement-period';periodPanel.style='padding:12px 16px;background:white;border-top:1px solid #eee';periodPanel.innerHTML='<summary style="color:#0d53a7;font-weight:600;cursor:pointer">Filter by period <span id="statementPeriodLabel" style="font-size:12px;font-weight:400">All dates</span></summary><div class="grid" id="statementPeriodFields"></div><div class="statement-period-actions"><button type="button" id="statementPeriodApply">Apply dates</button><button type="button" id="statementPeriodClear">Show all dates</button></div><label class="statement-photo-option"><input id="statementIncludePhotos" type="checkbox" checked> Include photo links in PDF</label><small>Anyone with a shared photo link can view its copy. Originals stay private.</small><p id="statementPeriodStatus" role="status"></p>';
+  const periodPanel=document.createElement('details');periodPanel.className='statement-period';periodPanel.style='padding:12px 16px;background:white;border-top:1px solid #eee';periodPanel.innerHTML='<summary style="color:#0d53a7;font-weight:600;cursor:pointer">Filter by period <span id="statementPeriodLabel" style="font-size:12px;font-weight:400">All dates</span></summary><div class="grid" id="statementPeriodFields"></div><div class="statement-period-actions"><button type="button" id="statementPeriodApply">Apply dates</button><button type="button" id="statementPeriodClear">Show all dates</button></div><label class="statement-photo-option"><input id="statementIncludePhotos" type="checkbox"> Include photo links in PDF</label><small>Optional. When turned on, anyone with a shared photo link can view its copy; originals stay private.</small><p id="statementPeriodStatus" role="status"></p>';
   document.querySelector('#ledgerStatementView .statement-tools').after(periodPanel);
   ['statementFrom','statementTo'].forEach(id=>document.querySelector('#statementPeriodFields').appendChild(document.querySelector('#'+id).closest('label')));
   function updatePeriodLabel(){const from=document.querySelector('#ledgerFrom').value,to=document.querySelector('#ledgerTo').value;document.querySelector('#statementPeriodLabel').textContent=from||to?(from||'Start')+' → '+(to||'Today'):'All dates';}
@@ -1405,13 +1379,15 @@ if(demoLedger){const idx=entries.findIndex(x=>x.entryId===data.entryId);const ob
     let status=document.querySelector('#statementShareStatus');if(!status){status=document.createElement('p');status.id='statementShareStatus';status.setAttribute('role','status');document.querySelector('.statement-tools').after(status);}
     const legacyStatus=document.querySelector('#ledgerStatus');const say=text=>{if(exportingFromReport&&!selectionCurrent())return;status.textContent=text;legacyStatus.textContent=text;const reportStatus=document.querySelector('#ledgerReportStatus');if(document.querySelector('#ledgerReportDialog')?.open&&reportStatus)reportStatus.textContent=text;};
     if(!customer)return;if(from&&to&&from>to){say('From date must be before or equal to To date.');return;}
-    const includePhotos=document.querySelector('#statementIncludePhotos')?.checked!==false;
+    const includePhotos=document.querySelector('#statementIncludePhotos')?.checked===true;
     if(action!=='prepare'&&action!=='sms'&&reportPrepared&&reportPrepared.customer===customer&&reportPrepared.from===from&&reportPrepared.to===to&&reportPrepared.includePhotos===includePhotos&&typeof window.AndroidBridge?.openPreparedPhonePdf==='function'){window.AndroidBridge.openPreparedPhonePdf(reportPrepared.key,reportPrepared.name,action);say(action==='save'?'Opening your saved PDF…':action==='open'?'Opening PDF…':'Opening share options…');return;}
 
     const buttons=['statementReport','statementShareWhatsApp','statementShare','statementSms','ledgerReportDownload','ledgerReportShare'].map(id=>document.querySelector('#'+id)).filter(Boolean);
     if(action!=='prepare'&&buttons.some(button=>button.getAttribute('aria-busy')==='true'))return;
     if(action!=='prepare')buttons.forEach(button=>{button.disabled=true;button.setAttribute('aria-busy','true');});say('Preparing selected-period statement…');
     try{
+      const needsSettings=action!=='sms'&&window.AndroidBridge&&typeof window.AndroidBridge.shareLedgerHistoryPdf==='function';
+      const settingsPromise=needsSettings?new Promise((resolve,reject)=>google.script.run.withSuccessHandler(resolve).withFailureHandler(reject).getSettings()):Promise.resolve(null);
       let result;if(exportingFromReport&&reportResult)result=reportResult;else if(demoLedger){loadBook();result=currentLedgerResult;if(!result)throw Error('Load the statement first.');}
       else result=await new Promise((resolve,reject)=>google.script.run.withSuccessHandler(resolve).withFailureHandler(reject).getLedger({customer,fromDate:from,toDate:to}));
       if(!selectionCurrent()){say('Selection changed. Tap the action again for the current period.');return;}
@@ -1424,15 +1400,21 @@ if(demoLedger){const idx=entries.findIndex(x=>x.entryId===data.entryId);const ob
         if(window.AndroidBridge&&typeof window.AndroidBridge.composeSms==='function')window.AndroidBridge.composeSms(statementPhone(),text);
         else window.location.href='sms:+'+statementPhone()+'?body='+encodeURIComponent(text);
         say('Opening SMS with the selected-period summary. Review it and tap Send in your SMS app.');
-      }else if(window.AndroidBridge&&typeof window.AndroidBridge.shareLedgerHistoryPdf==='function'){
-        const settings=await new Promise((resolve,reject)=>google.script.run.withSuccessHandler(resolve).withFailureHandler(reject).getSettings());
+      }else if(needsSettings){
+        const settings=await settingsPromise;
         payload.companyName=String(settings?.businessName||'').trim();
-        if(document.querySelector('#statementIncludePhotos')?.checked!==false){
-          for(let index=0;index<result.rows.length;index++){
-            const row=result.rows[index];if(!row.pictureUrl&&!row.pictureUrls?.length)continue;
-            say('Preparing viewable photo links for transaction '+(index+1)+'…');
-            try{const shared=await new Promise((resolve,reject)=>google.script.run.withSuccessHandler(resolve).withFailureHandler(reject).prepareLedgerPhotoLinks(row.entryId));if(!shared?.urls?.length)throw Error('Photo link not returned.');payload.rows[index].photoLinks=shared.urls;}
-            catch(error){throw Error('Could not prepare photo links. Retry, or turn off Include photo links in PDF. '+(error.message||error));}
+        if(includePhotos){
+          const photoIndices=[];for(let i=0;i<result.rows.length;i++){const row=result.rows[i];if(row.pictureUrl||row.pictureUrls?.length)photoIndices.push(i);}
+          let completed=0;const batchSize=4;
+          for(let start=0;start<photoIndices.length;start+=batchSize){
+            const batch=photoIndices.slice(start,start+batchSize);
+            say('Preparing photo links ('+(completed+1)+'–'+(completed+batch.length)+' of '+photoIndices.length+')…');
+            await Promise.all(batch.map(async index=>{
+              const row=result.rows[index];
+              try{const shared=await new Promise((resolve,reject)=>google.script.run.withSuccessHandler(resolve).withFailureHandler(reject).prepareLedgerPhotoLinks(row.entryId));if(!shared?.urls?.length)throw Error('Photo link not returned.');payload.rows[index].photoLinks=shared.urls;}
+              catch(error){throw Error('Could not prepare photo links. Retry, or turn off Include photo links in PDF. '+(error.message||error));}
+            }));
+            completed+=batch.length;
           }
         }
         if(!selectionCurrent()){say('Selection changed. Tap the action again for the current period.');return;}
@@ -1478,7 +1460,7 @@ if(demoLedger){const idx=entries.findIndex(x=>x.entryId===data.entryId);const ob
     if(!window.AndroidBridge||typeof window.AndroidBridge.shareLedgerHistoryPdf!=='function')return false;
     if(!reportDialog){
       reportDialog=document.createElement('dialog');reportDialog.id='ledgerReportDialog';reportDialog.setAttribute('aria-labelledby','ledgerReportTitle');
-      reportDialog.innerHTML='<header><button type="button" id="ledgerReportBack" aria-label="Close report">←</button><h2 id="ledgerReportTitle">Customer report</h2></header><div class="report-filter"><div class="grid"><label>From<input id="ledgerReportFrom" type="date"></label><label>To<input id="ledgerReportTo" type="date"></label></div><div class="report-date-actions"><button type="button" id="ledgerReportApply">Apply dates</button><button type="button" id="ledgerReportAll">All dates</button></div><div class="grid"><input id="ledgerReportSearch" aria-label="Search report entries" placeholder="Search entries or invoice number"><select id="ledgerReportType" aria-label="Entry type"><option value="all">All entries</option><option value="gave">You gave</option><option value="got">You got</option></select></div><label class="report-photo-choice"><input id="ledgerReportPhotos" type="checkbox" checked> Include photo links</label></div><section class="report-summary"><strong id="ledgerReportNet"></strong><p id="ledgerReportTotals"></p></section><p id="ledgerReportStatus" role="status"></p><div class="report-head"><span>Date / Details</span><span>You gave</span><span>You got</span></div><section id="ledgerReportEntries"></section><footer><button type="button" id="ledgerReportDownload">Download PDF</button><button type="button" id="ledgerReportShare">Share PDF</button></footer>';
+      reportDialog.innerHTML='<header><button type="button" id="ledgerReportBack" aria-label="Close report">←</button><h2 id="ledgerReportTitle">Customer report</h2></header><div class="report-filter"><div class="grid"><label>From<input id="ledgerReportFrom" type="date"></label><label>To<input id="ledgerReportTo" type="date"></label></div><div class="report-date-actions"><button type="button" id="ledgerReportApply">Apply dates</button><button type="button" id="ledgerReportAll">All dates</button></div><div class="grid"><input id="ledgerReportSearch" aria-label="Search report entries" placeholder="Search entries or invoice number"><select id="ledgerReportType" aria-label="Entry type"><option value="all">All entries</option><option value="gave">You gave</option><option value="got">You got</option></select></div><label class="report-photo-choice"><input id="ledgerReportPhotos" type="checkbox"> Include photo links</label></div><section class="report-summary"><strong id="ledgerReportNet"></strong><p id="ledgerReportTotals"></p></section><p id="ledgerReportStatus" role="status"></p><div class="report-head"><span>Date / Details</span><span>You gave</span><span>You got</span></div><section id="ledgerReportEntries"></section><footer><button type="button" id="ledgerReportDownload">Download PDF</button><button type="button" id="ledgerReportShare">Share PDF</button></footer>';
       document.body.append(reportDialog);document.querySelector('#ledgerReportBack').onclick=()=>reportDialog.close();reportDialog.addEventListener('close',()=>{++reportRequest;});
       document.querySelector('#ledgerReportApply').onclick=loadStatementReport;
       document.querySelector('#ledgerReportPhotos').onchange=()=>{document.querySelector('#statementIncludePhotos').checked=document.querySelector('#ledgerReportPhotos').checked;loadStatementReport();};
@@ -1634,16 +1616,15 @@ if(demoLedger){const idx=entries.findIndex(x=>x.entryId===data.entryId);const ob
     }).catch(()=>{});
     return autoSyncQueue;
   }
-  function render(rows,target=list){salesRows=rows||[];updateUnsyncedBanners(salesRows);const query=page.querySelector('#salesBillsSearch').value.trim().toLowerCase();const matched=salesRows.filter(row=>!pendingBillDeletes.has(String(row.billId))).filter(row=>[row.party,row.billNumber].join(' ').toLowerCase().includes(query));const counts={all:matched.length,unpaid:0,partial:0,paid:0};matched.forEach(r=>{const st=window.billPaymentState?window.billPaymentState(r):'unpaid';if(counts[st]!=null)counts[st]++;});salesPills.querySelectorAll('[data-bill-filter]').forEach(btn=>{const k=btn.dataset.billFilter;btn.textContent=(k==='all'?'All':k==='unpaid'?'Unpaid':k==='partial'?'Partial':'Paid')+' ('+(counts[k]||0)+')';});const shown=matched.filter(row=>salesPayFilter==='all'||(window.billPaymentState?window.billPaymentState(row):'unpaid')===salesPayFilter).slice().sort((a,b)=>String(b.date).localeCompare(String(a.date)));const sumMoney=n=>'₹'+n.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});const billed=shown.reduce((s,r)=>s+(Number(r.netAmount??r.amount)||0),0),paid=shown.reduce((s,r)=>s+(Number(r.paidAmount)||0),0),due=shown.reduce((s,r)=>s+Math.max(0,Number(r.remainingAmount??Math.max(0,(Number(r.netAmount??r.amount)||0)-(Number(r.paidAmount)||0)))||0),0);page.querySelector('#salesBillsCount').textContent=shown.length+' '+(shown.length===1?'bill':'bills');page.querySelector('#salesBillsTotal').textContent=sumMoney(billed);page.querySelector('#salesBillsPaid').textContent=sumMoney(paid);page.querySelector('#salesBillsDue').textContent=sumMoney(due);target.innerHTML=shown.length?'<table><thead><tr><th>PARTY NAME</th><th>AMOUNT</th><th>BILL NO.</th></tr></thead><tbody>'+shown.map(row=>'<tr><td><strong>'+escape(row.party)+'</strong><small>'+escape(formatSalesBillDate(row.date))+'</small>'+(!row.ledgerEntryId&&Number(row.netAmount??row.amount)>0?'<span class="bill-unsynced-pill">Not in Ledger</span>':'')+'</td><td>₹'+Number(row.netAmount??row.amount).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})+window.billPaymentSummaryHtml(row)+'</td><td><div class="sales-table-number"><span>'+escape(row.billNumber)+'</span><div class="sales-bill-row-actions"><button type="button" class="invoice-row-more" data-invoice-row-more aria-label="Sales bill actions" aria-haspopup="menu" aria-expanded="false">⋮</button><div class="invoice-row-hidden-actions" hidden><button type="button" data-bill-edit="'+escape(row.billId)+'">Edit</button><button type="button" data-bill-preview="'+escape(row.billId)+'">Preview JPG</button><button type="button" data-bill-share="'+escape(row.billId)+'">Share JPG</button><button type="button" data-bill-jpg="'+escape(row.billId)+'">Download JPG</button><button type="button" data-bill-delete="'+escape(row.billId)+'">Delete</button></div></div></div></td></tr>').join('')+'</tbody></table>':'<p style="padding:18px;text-align:center">'+(query||salesPayFilter!=='all'?'<span style="display:block;font-size:24px;margin-bottom:6px">🔍</span>No bills match this filter. Clear search or switch status filter above.':'<span style="display:block;font-size:24px;margin-bottom:6px">🧾</span>No bills yet. Tap Add Bill to create one.')+'</p>';bindBillActions(target,shown);}
+  function render(rows,target=list){salesRows=rows||[];updateUnsyncedBanners(salesRows);const query=page.querySelector('#salesBillsSearch').value.trim().toLowerCase();const matched=salesRows.filter(row=>!pendingBillDeletes.has(String(row.billId))).filter(row=>[row.party,row.billNumber].join(' ').toLowerCase().includes(query));const counts={all:matched.length,unpaid:0,partial:0,paid:0};matched.forEach(r=>{const st=window.billPaymentState?window.billPaymentState(r):'unpaid';if(counts[st]!=null)counts[st]++;});salesPills.querySelectorAll('[data-bill-filter]').forEach(btn=>{const k=btn.dataset.billFilter;btn.textContent=(k==='all'?'All':k==='unpaid'?'Unpaid':k==='partial'?'Partial':'Paid')+' ('+(counts[k]||0)+')';});const shown=matched.filter(row=>salesPayFilter==='all'||(window.billPaymentState?window.billPaymentState(row):'unpaid')===salesPayFilter).slice().sort((a,b)=>String(b.date).localeCompare(String(a.date)));const sumMoney=n=>'₹'+Number(n||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});const billed=shown.reduce((s,r)=>s+(Number(r.netAmount??r.amount)||0),0),paid=shown.reduce((s,r)=>s+(Number(r.paidAmount)||0),0),due=shown.reduce((s,r)=>s+Math.max(0,Number(r.remainingAmount??Math.max(0,(Number(r.netAmount??r.amount)||0)-(Number(r.paidAmount)||0)))||0),0);page.querySelector('#salesBillsCount').textContent=shown.length+' '+(shown.length===1?'bill':'bills');page.querySelector('#salesBillsTotal').textContent=sumMoney(billed);page.querySelector('#salesBillsPaid').textContent=sumMoney(paid);page.querySelector('#salesBillsDue').textContent=sumMoney(due);target.innerHTML=shown.length?'<div class="sbh-card-list">'+shown.map(row=>{const total=Number(row.netAmount??row.amount)||0,paidAmt=Math.max(0,Number(row.paidAmount)||0),dueAmt=Math.max(0,Number(row.remainingAmount??Math.max(0,total-paidAmt))||0);const st=window.billPaymentState?window.billPaymentState(row):(dueAmt<=0.005?'paid':paidAmt>0.005?'partial':'unpaid');const stLabel=st==='paid'?'Paid':st==='partial'?'Partial':'Unpaid';const parsedDate=Date.parse(String(row.date||''));const daysOverdue=(st!=='paid'&&Number.isFinite(parsedDate))?Math.floor((Date.now()-parsedDate)/864e5):0;const initials=(row.party||'?').trim().split(/\s+/).slice(0,2).map(w=>w[0]||'').join('').toUpperCase()||'?';const notSynced=!row.ledgerEntryId&&total>0;return '<article class="sbh-card is-'+st+'"><div class="sbh-card-top"><span class="sbh-avatar" aria-hidden="true">'+escape(initials)+'</span><div class="sbh-info"><strong class="sbh-party">'+escape(row.party||'Customer')+'</strong><small class="sbh-meta">'+escape(row.billNumber||'')+' · '+escape(formatSalesBillDate(row.date))+(notSynced?' · <span class="bill-unsynced-pill">Not in Ledger</span>':'')+'</small></div><div class="sbh-amount-col"><strong class="sbh-amount">'+sumMoney(total)+'</strong><span class="bill-status-pill is-'+st+'">'+stLabel+'</span></div><div class="sales-bill-row-actions sbh-menu"><button type="button" class="invoice-row-more" data-invoice-row-more aria-label="Sales bill actions" aria-haspopup="menu" aria-expanded="false">⋮</button><div class="invoice-row-hidden-actions" hidden><button type="button" data-bill-edit="'+escape(row.billId)+'">Edit</button><button type="button" data-bill-preview="'+escape(row.billId)+'">Preview JPG</button><button type="button" data-bill-share="'+escape(row.billId)+'">Share JPG</button><button type="button" data-bill-jpg="'+escape(row.billId)+'">Download JPG</button><button type="button" data-bill-delete="'+escape(row.billId)+'">Delete</button></div></div></div><div class="sbh-card-bottom"><div class="sbh-pay-stats"><span class="sbh-paid">Paid <b>'+sumMoney(paidAmt)+'</b></span><span class="sbh-due'+(dueAmt<=0.005?' is-zero':'')+'">Due <b>'+sumMoney(dueAmt)+'</b></span></div>'+(daysOverdue>0?'<span class="bill-overdue-badge">'+daysOverdue+'d overdue</span>':'')+'</div></article>';}).join('')+'</div>':'<div class="ll-empty-state"><span aria-hidden="true">'+(query||salesPayFilter!=='all'?'🔍':'🧾')+'</span><strong>'+(query||salesPayFilter!=='all'?'No bills match this filter':'No bills yet')+'</strong><small>'+(query||salesPayFilter!=='all'?'Clear search or switch status filter above.':'Tap Add Bill to create one.')+'</small></div>';bindBillActions(target,shown);}
   window.openSalesBillById=billId=>{Array.from(main.children).forEach(child=>{if(child.tagName!=='SCRIPT')child.hidden=true;});page.hidden=false;const openMatch=rows=>{const row=(rows||[]).find(r=>String(r.billId)===String(billId));if(row)editBill(row);};if(demo){const rows=read();render(rows);openMatch(rows);return;}load();if(billId)google.script.run.withSuccessHandler(rows=>{render(rows);openMatch(rows);}).withFailureHandler(()=>{}).listBills();};
-  let syncingBills=false;
-  function load(silent=false){if(demo){const rows=read();render(rows);autoSyncPreviousUnsyncedBills(rows,status);return;}if(!silent)status.textContent='Loading bills…';google.script.run.withSuccessHandler(rows=>{const listRows=Array.isArray(rows)?rows:[];render(listRows);if(!silent)status.textContent='';autoSyncPreviousUnsyncedBills(listRows,status);}).withFailureHandler(err=>status.textContent=(silent?'Bill saved, but the bill list could not refresh: ':'Could not load saved bills: ')+(err&&err.message||'Check your connection.')).listBills();}
+  let syncingBills=false,paymentSyncInFlight=false;
+  function autoSyncPaymentsFromLedger(onUpdated,targetStatus){if(demo||paymentSyncInFlight||window.isLedgerStandaloneSync?.())return;paymentSyncInFlight=true;google.script.run.withSuccessHandler(res=>{paymentSyncInFlight=false;if(res&&res.linkedCount>0&&Array.isArray(res.bills)){if(typeof onUpdated==='function')onUpdated(res.bills);if(res.ledgerSync)window.dispatchEvent(new CustomEvent('sales-bill-synced',{detail:{...res.ledgerSync,fromBillLoad:true,fromBillHistoryLoad:true}}));if(targetStatus)targetStatus.textContent='Auto-synced '+res.linkedCount+' payment(s) from Ledger.';}}).withFailureHandler(()=>{paymentSyncInFlight=false;}).syncLedgerBillPayments({settledOnly:false});}
+  function load(silent=false){if(demo){const rows=read();render(rows);autoSyncPreviousUnsyncedBills(rows,status);return;}if(!silent)status.textContent='Loading bills…';google.script.run.withSuccessHandler(rows=>{const listRows=Array.isArray(rows)?rows:[];render(listRows);if(!silent)status.textContent='';autoSyncPreviousUnsyncedBills(listRows,status);if(!silent)autoSyncPaymentsFromLedger(nextRows=>render(nextRows),status);}).withFailureHandler(err=>status.textContent=(silent?'Bill saved, but the bill list could not refresh: ':'Could not load saved bills: ')+(err&&err.message||'Check your connection.')).listBills();}
   window.addEventListener('sales-bill-synced',e=>{if(!page.hidden&&form.hidden&&!e?.detail?.fromBillLoad){if(!demo)google.script.run.withSuccessHandler(rows=>render(rows)).withFailureHandler(()=>{}).listBills();else render(read());}});
-  const billSyncBtn=document.createElement('button');billSyncBtn.type='button';billSyncBtn.id='billLedgerSyncBtn';billSyncBtn.className='ll-bill-ledger-sync';billSyncBtn.textContent='↻ Sync Payments from Ledger';const syncBillLedgerBtn=()=>{billSyncBtn.hidden=demo||!!window.isLedgerStandaloneSync?.();};syncBillLedgerBtn();window.addEventListener('ledger-standalone-changed',syncBillLedgerBtn);list.before(billSyncBtn);
   const billsUnsyncedBanner=document.createElement('div');billsUnsyncedBanner.id='billsUnsyncedBanner';billsUnsyncedBanner.className='ll-bill-unsynced-banner';billsUnsyncedBanner.hidden=true;billsUnsyncedBanner.innerHTML='<div class="ll-bill-unsynced-meta"><strong id="billsUnsyncedText">Previous Sales Bills not synced to Ledger</strong><small>Tap Sync to add them and their bill JPGs into Party Ledger.</small></div><button type="button" id="billsPushToLedgerBtn" class="ll-bill-push-btn">Sync to Ledger</button>';list.before(billsUnsyncedBanner);
   billsUnsyncedBanner.querySelector('#billsPushToLedgerBtn').onclick=()=>pushUnsyncedBillsToLedger(salesRows,billsUnsyncedBanner.querySelector('#billsPushToLedgerBtn'),status);
   const syncBillFormLedgerToggle=()=>{};
-  billSyncBtn.onclick=()=>{if(syncingBills||demo)return;syncingBills=true;billSyncBtn.disabled=true;status.textContent='Syncing Ledger receipts to open Sales Bills…';google.script.run.withSuccessHandler(res=>{syncingBills=false;billSyncBtn.disabled=false;render(res&&res.bills||[]);if(res&&res.ledgerSync)window.dispatchEvent(new CustomEvent('sales-bill-synced',{detail:{...res.ledgerSync,fromBillLoad:true}}));status.textContent=res&&res.linkedCount?'Linked '+res.linkedCount+' payment(s) from Ledger.':'All matching Ledger receipts are already synced.';}).withFailureHandler(err=>{syncingBills=false;billSyncBtn.disabled=false;status.textContent=err.message||'Could not sync with Ledger.';}).syncLedgerBillPayments({settledOnly:false});};
   button.onclick=()=>{Array.from(main.children).forEach(child=>{if(child.tagName!=='SCRIPT')child.hidden=true;});page.hidden=false;load();};
   page.querySelector('#billsHome').onclick=()=>{page.hidden=true;home.hidden=false;};
   function fillBillCustomers(rows){const select=form.elements.party;select.innerHTML='<option value="">Select customer</option>'+(rows||[]).map(customer=>'<option value="'+escape(customer.name)+'">'+escape(customer.name)+'</option>').join('');}
@@ -1737,13 +1718,85 @@ const now=new Date();form.elements.date.value=[now.getFullYear(),String(now.getM
   const historyButton=document.createElement('button');historyButton.id='goBillHistory';historyButton.type='button';historyButton.textContent='Sales History';home.appendChild(historyButton);
   const history=document.createElement('section');history.id='billHistoryPage';history.className='card';history.hidden=true;history.innerHTML='<button type="button" id="billHistoryHome">← Back</button><h2>Sales Bill History</h2><label>Search sales bills<input id="billHistorySearch" type="search" placeholder="Customer, bill number or item"></label><div class="grid"><label>From<input id="billHistoryFrom" type="date"></label><label>To<input id="billHistoryTo" type="date"></label></div><div id="billHistoryFilterPills" class="bill-filter-pills" role="tablist" aria-label="Filter sales history by payment status"><button type="button" class="is-active" data-history-filter="all">All</button><button type="button" data-history-filter="unpaid">Unpaid</button><button type="button" data-history-filter="partial">Partial</button><button type="button" data-history-filter="paid">Paid</button></div><div id="billHistorySummaryBar" class="bill-kpi-strip"><div>Total Billed<strong id="bhSummaryBilled">₹0.00</strong></div><div>Collected<strong id="bhSummaryPaid">₹0.00</strong></div><div>Pending Due<strong id="bhSummaryDue">₹0.00</strong></div></div><button type="button" id="billHistoryRefresh">Refresh</button><p id="billHistoryStatus" role="status"></p><div id="billHistoryList"></div>';main.appendChild(history);let historyRows=[],historyPayFilter='all';
   history.querySelector('#billHistoryFilterPills').addEventListener('click',e=>{const btn=e.target.closest('[data-history-filter]');if(!btn)return;historyPayFilter=btn.dataset.historyFilter||'all';history.querySelectorAll('[data-history-filter]').forEach(el=>el.classList.toggle('is-active',el===btn));filterBillHistory();});
-  function formatSalesBillDate(value){const match=String(value||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);return match?match[3]+'-'+match[2]+'-'+match[1]:(value||'Date unavailable');}function renderBillHistoryList(rows){updateUnsyncedBanners(historyRows);const target=history.querySelector('#billHistoryList'),sorted=rows.filter(row=>!pendingBillDeletes.has(String(row.billId))).slice().sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));target.innerHTML=sorted.length?'<div class="history-table sales-bill-history-list"><table><thead><tr><th>Party Name</th><th>Amount</th><th>Bill No.</th></tr></thead><tbody>'+sorted.map(row=>'<tr><td>'+escape(row.party||'')+(!row.ledgerEntryId&&Number(row.netAmount??row.amount)>0?'<br><span class="bill-unsynced-pill">Not in Ledger</span>':'')+'</td><td>₹ '+Number(row.netAmount??row.amount).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})+window.billPaymentSummaryHtml(row)+'</td><td><div class="sales-bill-history-number"><strong>'+escape(row.billNumber||'')+'</strong><small> Date: '+escape(formatSalesBillDate(row.date))+'</small><div class="sales-bill-row-actions"><button type="button" class="invoice-row-more" data-invoice-row-more aria-label="Sales bill actions" aria-haspopup="menu" aria-expanded="false">⋮</button><div class="invoice-row-hidden-actions" hidden><button type="button" data-bill-edit="'+escape(row.billId)+'">Edit</button><button type="button" data-bill-preview="'+escape(row.billId)+'">Preview JPG</button><button type="button" data-bill-share="'+escape(row.billId)+'">Share JPG</button><button type="button" data-bill-jpg="'+escape(row.billId)+'">Download JPG</button><button type="button" data-bill-delete="'+escape(row.billId)+'">Delete</button></div></div></div></td></tr>').join('')+'</tbody></table></div>':'<div class="ll-empty-state"><span aria-hidden="true">🧾</span><strong>No matching sales bills</strong><small>Try clearing the search query, date range, or payment filter.</small></div>';const styleId='sales-bill-history-list-style';if(!document.getElementById(styleId)){const style=document.createElement('style');style.id=styleId;style.textContent='#billHistoryList .sales-bill-history-list{margin-top:12px}#billHistoryList .sales-bill-history-list table{min-width:0!important;width:100%!important}#billHistoryList .sales-bill-history-list th,#billHistoryList .sales-bill-history-list td{white-space:normal!important}#billHistoryList .sales-bill-history-number{display:grid;grid-template-columns:minmax(72px,1fr) auto;align-items:center;gap:2px 5px}#billHistoryList .sales-bill-history-number small{grid-column:1;color:#718079;font-size:11px}#billHistoryList .sales-bill-history-number .sales-bill-row-actions{grid-column:2;grid-row:1/3}#billHistoryList .sales-bill-history-number .invoice-row-more{width:32px;min-height:32px;margin:0;padding:0;background:transparent;color:#355a50;font-size:21px;box-shadow:none}';document.head.appendChild(style);}bindBillActions(target,sorted);}function filterBillHistory(){const query=history.querySelector('#billHistorySearch').value.trim().toLowerCase(),from=history.querySelector('#billHistoryFrom').value,to=history.querySelector('#billHistoryTo').value;const message=history.querySelector('#billHistoryStatus');if(from&&to&&from>to){message.textContent='From date must be before or equal to To date.';return;}const matched=historyRows.filter(row=>(!from||row.date>=from)&&(!to||row.date<=to)&&(!query||[row.party,row.billNumber,row.itemName,...(row.items||[]).map(item=>item.itemName)].join(' ').toLowerCase().includes(query)));const counts={all:matched.length,unpaid:0,partial:0,paid:0};matched.forEach(r=>{const st=window.billPaymentState?window.billPaymentState(r):'unpaid';if(counts[st]!=null)counts[st]++;});history.querySelectorAll('[data-history-filter]').forEach(btn=>{const k=btn.dataset.historyFilter;btn.textContent=(k==='all'?'All':k==='unpaid'?'Unpaid':k==='partial'?'Partial':'Paid')+' ('+(counts[k]||0)+')';});const filtered=matched.filter(row=>historyPayFilter==='all'||(window.billPaymentState?window.billPaymentState(row):'unpaid')===historyPayFilter);const sumMoney=n=>'₹'+n.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});const billed=filtered.reduce((s,r)=>s+(Number(r.netAmount??r.amount)||0),0),paid=filtered.reduce((s,r)=>s+(Number(r.paidAmount)||0),0),due=filtered.reduce((s,r)=>s+Math.max(0,Number(r.remainingAmount??Math.max(0,(Number(r.netAmount??r.amount)||0)-(Number(r.paidAmount)||0)))||0),0);history.querySelector('#bhSummaryBilled').textContent=sumMoney(billed);history.querySelector('#bhSummaryPaid').textContent=sumMoney(paid);history.querySelector('#bhSummaryDue').textContent=sumMoney(due);renderBillHistoryList(filtered);message.textContent=filtered.length+' sales bills · Total ₹ '+billed.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});}
-  function loadBillHistory(fromSyncEvent=false){if(demo){historyRows=read();filterBillHistory();autoSyncPreviousUnsyncedBills(historyRows,history.querySelector('#billHistoryStatus'));return;}history.querySelector('#billHistoryStatus').textContent='Loading saved bills…';google.script.run.withSuccessHandler(rows=>{historyRows=Array.isArray(rows)?rows:[];filterBillHistory();if(!fromSyncEvent)autoSyncPreviousUnsyncedBills(historyRows,history.querySelector('#billHistoryStatus'));}).withFailureHandler(err=>history.querySelector('#billHistoryStatus').textContent=err.message).listBills();}
+  function formatSalesBillDate(value){const match=String(value||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);return match?match[3]+'-'+match[2]+'-'+match[1]:(value||'Date unavailable');}
+  function renderBillHistoryList(rows){
+    updateUnsyncedBanners(historyRows);
+    const target=history.querySelector('#billHistoryList');
+    const sorted=rows.filter(row=>!pendingBillDeletes.has(String(row.billId))).slice().sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
+    const fmtMoney=n=>'₹'+Number(n||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
+    target.innerHTML=sorted.length?'<div class="sbh-card-list">'+sorted.map(row=>{
+      const total=Number(row.netAmount??row.amount)||0,paid=Math.max(0,Number(row.paidAmount)||0),due=Math.max(0,Number(row.remainingAmount??Math.max(0,total-paid))||0);
+      const st=window.billPaymentState?window.billPaymentState(row):(due<=0.005?'paid':paid>0.005?'partial':'unpaid');
+      const stLabel=st==='paid'?'Paid':st==='partial'?'Partial':'Unpaid';
+      const parsedDate=Date.parse(String(row.date||''));
+      const daysOverdue=(st!=='paid'&&Number.isFinite(parsedDate))?Math.floor((Date.now()-parsedDate)/864e5):0;
+      const initials=(row.party||'?').trim().split(/\s+/).slice(0,2).map(w=>w[0]||'').join('').toUpperCase()||'?';
+      const notSynced=!row.ledgerEntryId&&total>0;
+      return '<article class="sbh-card is-'+st+'">'+
+        '<div class="sbh-card-top">'+
+          '<span class="sbh-avatar" aria-hidden="true">'+escape(initials)+'</span>'+
+          '<div class="sbh-info">'+
+            '<strong class="sbh-party">'+escape(row.party||'Customer')+'</strong>'+
+            '<small class="sbh-meta">'+escape(row.billNumber||'')+' · '+escape(formatSalesBillDate(row.date))+(notSynced?' · <span class="bill-unsynced-pill">Not in Ledger</span>':'')+'</small>'+
+          '</div>'+
+          '<div class="sbh-amount-col">'+
+            '<strong class="sbh-amount">'+fmtMoney(total)+'</strong>'+
+            '<span class="bill-status-pill is-'+st+'">'+stLabel+'</span>'+
+          '</div>'+
+          '<div class="sales-bill-row-actions sbh-menu">'+
+            '<button type="button" class="invoice-row-more" data-invoice-row-more aria-label="Sales bill actions" aria-haspopup="menu" aria-expanded="false">⋮</button>'+
+            '<div class="invoice-row-hidden-actions" hidden>'+
+              '<button type="button" data-bill-edit="'+escape(row.billId)+'">Edit</button>'+
+              '<button type="button" data-bill-preview="'+escape(row.billId)+'">Preview JPG</button>'+
+              '<button type="button" data-bill-share="'+escape(row.billId)+'">Share JPG</button>'+
+              '<button type="button" data-bill-jpg="'+escape(row.billId)+'">Download JPG</button>'+
+              '<button type="button" data-bill-delete="'+escape(row.billId)+'">Delete</button>'+
+            '</div>'+
+          '</div>'+
+        '</div>'+
+        '<div class="sbh-card-bottom">'+
+          '<div class="sbh-pay-stats">'+
+            '<span class="sbh-paid">Paid <b>'+fmtMoney(paid)+'</b></span>'+
+            '<span class="sbh-due'+(due<=0.005?' is-zero':'')+'">Due <b>'+fmtMoney(due)+'</b></span>'+
+          '</div>'+
+          (daysOverdue>0?'<span class="bill-overdue-badge">'+daysOverdue+'d overdue</span>':'')+
+        '</div>'+
+      '</article>';
+    }).join('')+'</div>':'<div class="ll-empty-state"><span aria-hidden="true">🧾</span><strong>No matching sales bills</strong><small>Try clearing the search query, date range, or payment filter.</small></div>';
+    const styleId='sales-bill-history-list-style';
+    if(!document.getElementById(styleId)){
+      const style=document.createElement('style');style.id=styleId;
+      style.textContent='.sbh-card-list{display:flex;flex-direction:column;gap:10px;margin-top:12px}'+
+        '.sbh-card{background:#fff;border:1px solid #e3ece7;border-radius:14px;padding:12px;box-shadow:0 2px 8px rgba(15,43,36,.04)}'+
+        '.sbh-card.is-paid{border-left:3.5px solid #0e8a62}'+
+        '.sbh-card.is-partial{border-left:3.5px solid #d97706}'+
+        '.sbh-card.is-unpaid{border-left:3.5px solid #d63653}'+
+        '.sbh-card-top{display:grid;grid-template-columns:36px minmax(0,1fr) auto 28px;align-items:center;gap:10px}'+
+        '.sbh-avatar{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:#e6f4ee;color:#0e6f52;font-size:12px;font-weight:800;flex-shrink:0}'+
+        '.sbh-info{min-width:0;display:flex;flex-direction:column;gap:2px}'+
+        '.sbh-party{font-size:14px;font-weight:700;color:#12332c;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'+
+        '.sbh-meta{font-size:11.5px;color:#62756e;line-height:1.2}'+
+        '.sbh-amount-col{display:flex;flex-direction:column;align-items:flex-end;gap:4px}'+
+        '.sbh-amount{font-size:14.5px;font-weight:800;color:#102c26;font-variant-numeric:tabular-nums;white-space:nowrap}'+
+        '.sbh-menu .invoice-row-more{width:28px;min-height:32px;margin:0;padding:0;background:transparent;color:#4a635b;font-size:20px;box-shadow:none;border:0}'+
+        '.sbh-card-bottom{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:9px;padding-top:8px;border-top:1px solid #eef3f0;font-size:11.5px}'+
+        '.sbh-pay-stats{display:flex;flex-wrap:wrap;align-items:center;gap:12px;font-variant-numeric:tabular-nums}'+
+        '.sbh-paid{color:#526962}.sbh-paid b{color:#0e7a56;font-weight:700}'+
+        '.sbh-due{color:#526962}.sbh-due b{color:#be1f3c;font-weight:700}.sbh-due.is-zero b{color:#0e7a56}'+
+        'html[data-ui-theme=dark] .sbh-card{background:#192320;border-color:#2b3d37}'+
+        'html[data-ui-theme=dark] .sbh-party,html[data-ui-theme=dark] .sbh-amount{color:#e9f4ef}'+
+        'html[data-ui-theme=dark] .sbh-meta,html[data-ui-theme=dark] .sbh-paid,html[data-ui-theme=dark] .sbh-due{color:#a8beb6}'+
+        'html[data-ui-theme=dark] .sbh-avatar{background:#1f3b32;color:#7fe0ba}'+
+        'html[data-ui-theme=dark] .sbh-card-bottom{border-top-color:#293a34}';
+      document.head.appendChild(style);
+    }
+    bindBillActions(target,sorted);
+  }
+  function filterBillHistory(){const query=history.querySelector('#billHistorySearch').value.trim().toLowerCase(),from=history.querySelector('#billHistoryFrom').value,to=history.querySelector('#billHistoryTo').value;const message=history.querySelector('#billHistoryStatus');if(from&&to&&from>to){message.textContent='From date must be before or equal to To date.';return;}const matched=historyRows.filter(row=>(!from||row.date>=from)&&(!to||row.date<=to)&&(!query||[row.party,row.billNumber,row.itemName,...(row.items||[]).map(item=>item.itemName)].join(' ').toLowerCase().includes(query)));const counts={all:matched.length,unpaid:0,partial:0,paid:0};matched.forEach(r=>{const st=window.billPaymentState?window.billPaymentState(r):'unpaid';if(counts[st]!=null)counts[st]++;});history.querySelectorAll('[data-history-filter]').forEach(btn=>{const k=btn.dataset.historyFilter;btn.textContent=(k==='all'?'All':k==='unpaid'?'Unpaid':k==='partial'?'Partial':'Paid')+' ('+(counts[k]||0)+')';});const filtered=matched.filter(row=>historyPayFilter==='all'||(window.billPaymentState?window.billPaymentState(row):'unpaid')===historyPayFilter);const sumMoney=n=>'₹'+n.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});const billed=filtered.reduce((s,r)=>s+(Number(r.netAmount??r.amount)||0),0),paid=filtered.reduce((s,r)=>s+(Number(r.paidAmount)||0),0),due=filtered.reduce((s,r)=>s+Math.max(0,Number(r.remainingAmount??Math.max(0,(Number(r.netAmount??r.amount)||0)-(Number(r.paidAmount)||0)))||0),0);history.querySelector('#bhSummaryBilled').textContent=sumMoney(billed);history.querySelector('#bhSummaryPaid').textContent=sumMoney(paid);history.querySelector('#bhSummaryDue').textContent=sumMoney(due);renderBillHistoryList(filtered);message.textContent=filtered.length+' sales bills · Total ₹ '+billed.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});}
+  function loadBillHistory(fromSyncEvent=false){if(demo){historyRows=read();filterBillHistory();autoSyncPreviousUnsyncedBills(historyRows,history.querySelector('#billHistoryStatus'));return;}history.querySelector('#billHistoryStatus').textContent='Loading saved bills…';google.script.run.withSuccessHandler(rows=>{historyRows=Array.isArray(rows)?rows:[];filterBillHistory();if(!fromSyncEvent){autoSyncPreviousUnsyncedBills(historyRows,history.querySelector('#billHistoryStatus'));autoSyncPaymentsFromLedger(nextRows=>{historyRows=nextRows;filterBillHistory();},history.querySelector('#billHistoryStatus'));}}).withFailureHandler(err=>history.querySelector('#billHistoryStatus').textContent=err.message).listBills();}
   window.addEventListener('sales-bill-synced',e=>{if(!history.hidden&&!e?.detail?.fromBillHistoryLoad)loadBillHistory(true);});
-  const bhSyncBtn=document.createElement('button');bhSyncBtn.type='button';bhSyncBtn.id='bhLedgerSyncBtn';bhSyncBtn.className='ll-bill-ledger-sync';bhSyncBtn.textContent='↻ Sync Payments from Ledger';const syncBhLedgerBtn=()=>{bhSyncBtn.hidden=demo||!!window.isLedgerStandaloneSync?.();};syncBhLedgerBtn();window.addEventListener('ledger-standalone-changed',syncBhLedgerBtn);history.querySelector('#billHistoryRefresh').after(bhSyncBtn);
-  const bhUnsyncedBanner=document.createElement('div');bhUnsyncedBanner.id='bhUnsyncedBanner';bhUnsyncedBanner.className='ll-bill-unsynced-banner';bhUnsyncedBanner.hidden=true;bhUnsyncedBanner.innerHTML='<div class="ll-bill-unsynced-meta"><strong id="bhUnsyncedText">Previous Sales Bills not synced to Ledger</strong><small>Tap Sync to add them and their bill JPGs into Party Ledger.</small></div><button type="button" id="bhPushToLedgerBtn" class="ll-bill-push-btn">Sync to Ledger</button>';bhSyncBtn.after(bhUnsyncedBanner);
+  const bhUnsyncedBanner=document.createElement('div');bhUnsyncedBanner.id='bhUnsyncedBanner';bhUnsyncedBanner.className='ll-bill-unsynced-banner';bhUnsyncedBanner.hidden=true;bhUnsyncedBanner.innerHTML='<div class="ll-bill-unsynced-meta"><strong id="bhUnsyncedText">Previous Sales Bills not synced to Ledger</strong><small>Tap Sync to add them and their bill JPGs into Party Ledger.</small></div><button type="button" id="bhPushToLedgerBtn" class="ll-bill-push-btn">Sync to Ledger</button>';history.querySelector('#billHistoryRefresh').after(bhUnsyncedBanner);
   bhUnsyncedBanner.querySelector('#bhPushToLedgerBtn').onclick=()=>pushUnsyncedBillsToLedger(historyRows,bhUnsyncedBanner.querySelector('#bhPushToLedgerBtn'),history.querySelector('#billHistoryStatus'));
-  bhSyncBtn.onclick=()=>{if(demo)return;bhSyncBtn.disabled=true;history.querySelector('#billHistoryStatus').textContent='Syncing Ledger receipts to open Sales Bills…';google.script.run.withSuccessHandler(res=>{bhSyncBtn.disabled=false;historyRows=(res&&res.bills)||[];filterBillHistory();if(res&&res.ledgerSync)window.dispatchEvent(new CustomEvent('sales-bill-synced',{detail:{...res.ledgerSync,fromBillHistoryLoad:true}}));history.querySelector('#billHistoryStatus').textContent=res&&res.linkedCount?'Linked '+res.linkedCount+' payment(s) from Ledger.':'All matching Ledger receipts are already synced.';}).withFailureHandler(err=>{bhSyncBtn.disabled=false;history.querySelector('#billHistoryStatus').textContent=err.message||'Could not sync with Ledger.';}).syncLedgerBillPayments({settledOnly:false});};
   historyButton.onclick=()=>{Array.from(main.children).forEach(child=>{if(child.tagName!=='SCRIPT')child.hidden=true;});history.hidden=false;loadBillHistory();};
   history.querySelector('#billHistoryHome').onclick=()=>{history.hidden=true;home.hidden=false;};history.querySelector('#billHistoryRefresh').onclick=loadBillHistory;
   ['billHistorySearch','billHistoryFrom','billHistoryTo'].forEach(id=>history.querySelector('#'+id).addEventListener('input',filterBillHistory));
@@ -4914,12 +4967,12 @@ html body :is(#appShellBack,.app-shell-back,.homeButton,.settings-back,button[id
   const type=button.dataset.documentType||(button.closest('#billSupplyReportPage')?'Bill of Supply':'Tax Invoice'),key=type+'|'+number;
   if(action==='edit'){await window.editInvoiceRecord(number,type,null,button);return;}
   if(busy.has(key))return;
-  if(!confirm('Move '+type+' #'+number+' to the Recycle Bin?'))return;
+  if(!confirm('Delete '+type+' #'+number+' completely? This removes it permanently so the number can be reused.'))return;
   const status=button.closest('#billSupplyReportPage,#gstInvoiceHistory,.ll-all-documents,#historyPage')?.querySelector('[role="status"],#historyStatus')||document.querySelector('#gstInvoiceStatus');
-  busy.add(key);button.disabled=true;if(status)status.textContent='Moving invoice to Recycle Bin…';
+  busy.add(key);button.disabled=true;if(status)status.textContent='Deleting '+type+' permanently…';
   try{
    await api('deleteInvoice',number,type);
-   if(status)status.textContent='Invoice moved to Recycle Bin.';
+   if(status)status.textContent=type+' #'+number+' deleted completely. You can reuse this number.';
    window.refreshFirestoreData?.();
    window.refreshAppData?.('invoice-deleted');
    document.querySelector('#loadDashboard')?.click();document.querySelector('#bsrRefresh')?.click();document.querySelector('#loadHistory')?.click();
@@ -5648,7 +5701,7 @@ const parsedDate=Date.parse(String(row.date||row.billDate||''));
 const daysOverdue=(st!=='paid'&&Number.isFinite(parsedDate))?Math.floor((Date.now()-parsedDate)/864e5):0;
 const overdueBadge=daysOverdue>0?'<span class="bill-overdue-badge">'+daysOverdue+'d overdue</span>':'';
 const partyInitials=(row.party||row.clientName||'?').trim().split(/\s+/).slice(0,2).map(w=>w[0]||'').join('').toUpperCase()||'?';
-return '<small class="bill-pay-meta"><span class="bill-party-avatar" aria-hidden="true">'+partyInitials+'</span><span class="bill-status-pill is-'+st+'">'+label+'</span>'+overdueBadge+' <span>Paid '+money(row.paidAmount)+' · Due '+money(row.remainingAmount??row.netAmount??row.amount)+'</span></small>';};
+return '<small class="bill-pay-meta"><span class="bill-status-pill is-'+st+'">'+label+'</span>'+overdueBadge+' <span>Paid '+money(row.paidAmount)+' · Due '+money(row.remainingAmount??row.netAmount??row.amount)+'</span></small>';};
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const payment=document.createElement('dialog');payment.id='billPaymentDialog';payment.className='ledger-tools-dialog';payment.innerHTML='<header><h2>Bill payment</h2><button type="button" data-close>Close</button></header><p id="billPaymentSummary"></p><form><label>Payment received<input name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" required></label><label>Date<input name="date" type="date" required></label><label>Mode<select name="mode"><option>Cash</option><option>UPI</option><option>Bank transfer</option><option>Cheque</option><option>Other</option></select></label><button type="submit">Record payment</button></form><p role="status"></p><h3>Link an existing receipt</h3><select id="existingBillReceipt" aria-label="Existing received payment"></select><button type="button" id="linkBillReceipt">Assign entire receipt to this bill</button><h3>Allocated payments</h3><div id="billAllocatedPayments"></div><small>Record newly received money here. Do not re-enter old receipts. Existing unallocated receipts are unchanged.</small>';document.body.append(payment);
 let selected=null,requestId='',busy=false;const form=payment.querySelector('form'),status=payment.querySelector('[role=status]');
@@ -7515,3 +7568,113 @@ html[data-ui-theme=dark] body #cashbookPage .cb-kind-tabs #cashbookTypeOut.activ
  window.addEventListener('mobile-account-info',()=>{resetForm();if(!page.hidden)refresh();});
 })();
 </script>
+<style id="ll-zero-lag-premium">
+  /* === LedgerLoop Premium Zero-Lag Design System === */
+  :root{
+    --llp-bg:#f4f7f5;
+    --llp-surface:#ffffff;
+    --llp-surface-soft:#eef4f1;
+    --llp-border:#e1eae5;
+    --llp-border-strong:#c9d9d1;
+    --llp-ink:#102b24;
+    --llp-muted:#5d726b;
+    --llp-brand:#0b6b4f;
+    --llp-brand-soft:#e6f4ee;
+    --llp-red:#be1f3c;
+    --llp-amber:#c96e08;
+    --llp-shadow:0 1px 3px rgba(16,43,36,.04),0 4px 14px rgba(16,43,36,.03);
+    --llp-radius:14px;
+    --llp-radius-sm:10px;
+  }
+  html[data-ui-theme=dark]{
+    --llp-bg:#0f1513;
+    --llp-surface:#17201d;
+    --llp-surface-soft:#1e2a26;
+    --llp-border:#273631;
+    --llp-border-strong:#354a43;
+    --llp-ink:#eaf4ef;
+    --llp-muted:#9eb5ad;
+    --llp-brand:#15946d;
+    --llp-brand-soft:#18332b;
+    --llp-red:#ff8fa1;
+    --llp-amber:#f7b955;
+    --llp-shadow:none;
+  }
+
+  /* 1. Zero-lag scrolling & instant touch response on Android WebView */
+  html,body{background:var(--llp-bg)!important;color:var(--llp-ink);overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch}
+  button,a,summary,[role="button"],input,select,textarea{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+  .app-shell-top,.app-shell-bottom,#ledgerStatementView .statement-bottom,dialog::backdrop,#appCreateSheet::backdrop,#mobileStartupSignIn .startup-card{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+  .sbh-card,.statement-entry,.ledger-party-row,.ll-activity-row,.report-row{content-visibility:auto;contain-intrinsic-size:auto 78px}
+
+  /* 2. Crisp tabular numbers across the entire app */
+  .sbh-amount,.sbh-pay-stats,.bill-kpi-strip strong,#statementBalance,#ledgerTotalGet,#ledgerTotalGive,#statementTotalGave,#statementTotalGot,#llStatReceivable,#llStatOverdue,.statement-entry-amount,.statement-entry-balance,.ledger-due,.ledger-credit{font-variant-numeric:tabular-nums}
+
+  /* 3. Clean App Shell (top bar & bottom navigation) */
+  .app-shell-top{background:var(--llp-surface)!important;border-bottom:1px solid var(--llp-border)!important;box-shadow:0 1px 0 rgba(16,43,36,.03)!important}
+  .app-shell-bottom{background:var(--llp-surface)!important;border-top:1px solid var(--llp-border)!important;box-shadow:0 -2px 12px rgba(16,43,36,.04)!important}
+  html[data-ui-theme=dark] .app-shell-bottom{box-shadow:none!important}
+  .app-shell-bottom button{border-radius:12px!important;transition:background-color .14s ease,color .14s ease}
+  .app-shell-bottom button[aria-current="page"]{background:var(--llp-brand-soft)!important;color:var(--llp-brand)!important;font-weight:700!important}
+
+  /* 4. Global cards, sections & surfaces */
+  main>section.card,.settings-section,.account-feature-group,.business-reports-hub,.bill-kpi-strip>div,.ll-home-stat,.ledger-overview-totals>div,.totals{border-radius:var(--llp-radius)!important;border-color:var(--llp-border)!important}
+  .settings-section,.account-feature-group,.business-reports-hub,.ll-home-stat,.bill-kpi-strip>div{background:var(--llp-surface)!important;box-shadow:var(--llp-shadow)!important}
+  .business-report-links button,.account-feature-group button{border-radius:12px!important;border-color:var(--llp-border)!important;transition:transform .12s ease,background-color .12s ease}
+  .business-report-links button:active,.account-feature-group button:active,.ll-home-stat:active,.classic-tile:active{transform:scale(.988)}
+
+  /* 5. Consistent form inputs & focus states */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="file"]),select,textarea{border-radius:var(--llp-radius-sm)!important;border-color:var(--llp-border-strong)!important;transition:border-color .14s ease,box-shadow .14s ease}
+  input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="file"]):focus,select:focus,textarea:focus{border-color:var(--llp-brand)!important;box-shadow:0 0 0 3px rgba(11,107,79,.13)!important;outline:none!important}
+  html[data-ui-theme=dark] input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="file"]):focus,html[data-ui-theme=dark] select:focus,html[data-ui-theme=dark] textarea:focus{box-shadow:0 0 0 3px rgba(21,148,109,.25)!important}
+
+  /* 6. Refined filter pills & statement action chips */
+  .bill-filter-pills{background:var(--llp-surface-soft)!important;border:1px solid var(--llp-border)!important;border-radius:12px!important;padding:3px!important;gap:3px!important}
+  .bill-filter-pills button{border-radius:9px!important;font-weight:650!important;transition:background-color .14s ease,color .14s ease}
+  .bill-filter-pills button.is-active{box-shadow:0 1px 4px rgba(16,43,36,.12)!important}
+  #ledgerStatementView .statement-tools button,#ledgerStatementView .statement-tools a{border-radius:12px!important;border:1px solid var(--llp-border)!important;background:var(--llp-surface)!important;box-shadow:var(--llp-shadow)!important;transition:transform .12s ease}
+  #ledgerStatementView .statement-tools button:active,#ledgerStatementView .statement-tools a:active{transform:scale(.97)}
+
+  /* 7. Clean Ledger party rows & transaction timeline */
+  .ledger-party-row,.statement-entry{border-radius:13px!important;border-color:var(--llp-border)!important;box-shadow:var(--llp-shadow)!important;transition:transform .12s ease}
+  .ledger-party-row:active,.statement-entry:active{transform:scale(.992)}
+  #ledgerPage .statement-bottom{border-top:1px solid var(--llp-border)!important;background:var(--llp-surface)!important}
+  #ledgerPage .statement-bottom button,#ledgerPage .ledger-bottom-actions button{border-radius:12px!important;font-weight:750!important;letter-spacing:.01em}
+
+  /* 8. Refined modals & bottom sheets */
+  dialog{border:1px solid var(--llp-border)!important;border-radius:20px!important;box-shadow:0 16px 48px rgba(8,22,18,.22)!important}
+  dialog::backdrop{background:rgba(8,22,18,.46)!important}
+  html[data-ui-theme=dark] dialog{background:var(--llp-surface)!important;box-shadow:0 16px 48px rgba(0,0,0,.55)!important}
+  #ledgerEntrySheet{border-radius:22px 22px 0 0!important}
+  .entry-sheet-footer button{border-radius:12px!important;font-weight:700!important}
+
+  /* 9. Shared Sales Bills & Sales Bill History mobile card layout */
+  .sbh-card-list{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+  .sbh-card{background:var(--llp-surface);border:1px solid var(--llp-border);border-radius:var(--llp-radius);padding:12px;box-shadow:var(--llp-shadow);transition:transform .12s ease}
+  .sbh-card:active{transform:scale(.992)}
+  .sbh-card.is-paid{border-left:3.5px solid #0e8a62}
+  .sbh-card.is-partial{border-left:3.5px solid #d97706}
+  .sbh-card.is-unpaid{border-left:3.5px solid #d63653}
+  .sbh-card-top{display:grid;grid-template-columns:36px minmax(0,1fr) auto 28px;align-items:center;gap:10px}
+  .sbh-avatar{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--llp-brand-soft);color:var(--llp-brand);font-size:12px;font-weight:800;flex-shrink:0}
+  .sbh-info{min-width:0;display:flex;flex-direction:column;gap:2px}
+  .sbh-party{font-size:14px;font-weight:700;color:var(--llp-ink);line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sbh-meta{font-size:11.5px;color:var(--llp-muted);line-height:1.2}
+  .sbh-amount-col{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+  .sbh-amount{font-size:14.5px;font-weight:800;color:var(--llp-ink);white-space:nowrap}
+  .sbh-menu .invoice-row-more{width:28px;min-height:32px;margin:0;padding:0;background:transparent;color:var(--llp-muted);font-size:20px;box-shadow:none;border:0}
+  .sbh-card-bottom{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:9px;padding-top:8px;border-top:1px solid var(--llp-border);font-size:11.5px}
+  .sbh-pay-stats{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+  .sbh-paid{color:var(--llp-muted)}.sbh-paid b{color:var(--llp-brand);font-weight:700}
+  .sbh-due{color:var(--llp-muted)}.sbh-due b{color:var(--llp-red);font-weight:700}.sbh-due.is-zero b{color:var(--llp-brand)}
+
+  /* 10. Clean empty states & subtle transitions */
+  .ll-empty-state{padding:28px 18px;text-align:center;border:1px dashed var(--llp-border-strong);border-radius:var(--llp-radius);background:var(--llp-surface)}
+  .ll-empty-state strong{display:block;margin-top:6px;color:var(--llp-ink);font-size:14px}
+  .ll-empty-state small{display:block;margin-top:4px;color:var(--llp-muted);font-size:12px}
+
+  @media(prefers-reduced-motion:reduce){
+    .sbh-card,.business-report-links button,.account-feature-group button,.ll-home-stat,.classic-tile,.ledger-party-row,.statement-entry,.app-shell-bottom button,.bill-filter-pills button,#ledgerStatementView .statement-tools button,#ledgerStatementView .statement-tools a,input,select,textarea{transition:none!important}
+    .sbh-card:active,.business-report-links button:active,.account-feature-group button:active,.ll-home-stat:active,.classic-tile:active,.ledger-party-row:active,.statement-entry:active,#ledgerStatementView .statement-tools button:active,#ledgerStatementView .statement-tools a:active{transform:none!important}
+  }
+</style>

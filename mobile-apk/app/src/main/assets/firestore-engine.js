@@ -1404,21 +1404,34 @@ function saveInvoice(form) {
 function deleteInvoice(invoiceNumber, documentType) {
   const sheet = ensureInvoiceRecycleColumns_();
   const type = documentType === 'Bill of Supply' ? 'Bill of Supply' : 'Tax Invoice';
+  const target = String(invoiceNumber).trim().toLowerCase();
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
     const values = sheet.getDataRange().getValues();
-    const idx = values.findIndex((r, i) => i > 0 && String(r[0]).trim() === String(invoiceNumber).trim()
-      && String(r[16] || 'Tax Invoice') === type
-      && !(r[19] === true || String(r[19]).toLowerCase() === 'true'));
-    if (idx < 0) {
-      const recycled = values.find((row, i) => i > 0 && String(row[0]).trim() === String(invoiceNumber).trim() && String(row[16] || 'Tax Invoice') === type && (row[19] === true || String(row[19]).toLowerCase() === 'true'));
-      if (recycled) return { deleted: true, recycled: true, alreadyRecycled: true, invoiceNumber, documentType: type };
-      throw new Error('Invoice not found. Refresh before retrying.');
+    const matchIndices = [];
+    for (let i = 1; i < values.length; i++) {
+      const r = values[i];
+      if (String(r[0]).trim().toLowerCase() === target && String(r[16] || 'Tax Invoice') === type) {
+        matchIndices.push(i);
+      }
     }
-    sheet.getRange(idx + 1, 20, 1, 2).setValues([[true, new Date()]]);
+    if (!matchIndices.length) {
+      return { deleted: true, permanent: true, alreadyDeleted: true, invoiceNumber: String(invoiceNumber).trim(), documentType: type };
+    }
+    const deletedNumber = values[matchIndices[0]][0];
+    let fileCleanupPending = false;
+    for (let k = matchIndices.length - 1; k >= 0; k--) {
+      const idx = matchIndices[k];
+      const fileUrl = String(values[idx][15] || '');
+      const fileId = (fileUrl.match(/(?:\/d\/|[?&]id=)([-\w]+)/) || [])[1];
+      if (fileId && typeof DriveApp !== 'undefined') {
+        try { DriveApp.getFileById(fileId).setTrashed(true); } catch (err) { fileCleanupPending = true; }
+      }
+      sheet.deleteRow(idx + 1);
+    }
     SpreadsheetApp.flush();
-    return { deleted:true, recycled:true, invoiceNumber:values[idx][0], documentType:type };
+    return { deleted: true, permanent: true, recycled: false, fileCleanupPending, invoiceNumber: deletedNumber, documentType: type };
   } finally {
     lock.releaseLock();
   }
@@ -1734,14 +1747,20 @@ function syncLedgerBillPayments(options) {
         if(used.has(rec.rowNum)||totalOpenCents<=0)return;
         if(settledOnly&&closingCents>1)return;
         if(!settledOnly&&closingCents>=totalOpenCents&&rec.date&&bills[0].date&&rec.date<bills[0].date){skippedCount++;return;}
-        const match=bills.find(b=>b.remainingCents>=rec.amountCents);
-        if(match){used.add(rec.rowNum);match.remainingCents-=rec.amountCents;totalOpenCents-=rec.amountCents;assignments.push({rowNum:rec.rowNum,billId:match.billId});}
+        let left=rec.amountCents;const allocs=[];
+        for(const b of bills){
+          if(left<=0)break;
+          if(b.remainingCents<=0)continue;
+          const take=Math.min(b.remainingCents,left);
+          if(take>0){allocs.push({billId:b.billId,amount:Math.round(take)/100});b.remainingCents-=take;totalOpenCents-=take;left-=take;}
+        }
+        if(allocs.length){used.add(rec.rowNum);assignments.push({rowNum:rec.rowNum,allocValue:formatBillAllocations_(allocs,rec.amountCents/100)});}
         else skippedCount++;
       });
     });
     if(assignments.length){
       const allocCol=ledgerAllocationCol_(ledgerSheet,true);
-      assignments.forEach(a=>ledgerSheet.getRange(a.rowNum,allocCol).setValue(a.billId));
+      assignments.forEach(a=>ledgerSheet.getRange(a.rowNum,allocCol).setValue(a.allocValue!==undefined?a.allocValue:a.billId));
     }
     return {linkedCount:assignments.length,skippedCount,bills:billRowsToObjects_(billRows),ledgerSync:getLedgerSnapshot({})};
   }finally{lock.releaseLock();}
