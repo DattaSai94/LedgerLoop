@@ -3494,14 +3494,20 @@ document.addEventListener('keydown',event=>{if(event.key==='Escape'&&popover){ev
     }
   }
 
+  function renderPreviewActions(number, type) {
+    if (!preview) return;
+    const safeType = type === 'Bill of Supply' ? 'Bill of Supply' : 'Tax Invoice';
+    preview.hidden = false;
+    preview.innerHTML = '<h3></h3><p class="invoice-pdf-status" data-invoice-pdf-status role="status" aria-live="polite"></p><div class="actions invoice-pdf-actions"><button type="button" data-invoice-pdf-action="preview">Preview PDF</button><button type="button" data-invoice-pdf-action="save">Save as PDF</button><button type="button" data-invoice-pdf-action="share">Share on WhatsApp</button><button type="button" data-invoice-pdf-action="print">Print</button><button type="button" data-invoice-edit-created>Edit PDF</button></div>';
+    preview.querySelector('h3').textContent = safeType + ' #' + number;
+  }
+
   window.showInvoice = function (result) {
     if (!preview || !result) return;
     const type = result.documentType || document.querySelector('#documentType')?.value || 'Tax Invoice';
     const number = String(result.invoiceNumber || '');
     activeInvoice = { number, type, invoice: result.invoice || null, pdf: null, pdfPromise: null };
-    preview.hidden = false;
-    preview.innerHTML = '<h3></h3><p class="invoice-pdf-status" data-invoice-pdf-status role="status" aria-live="polite"></p><div class="actions invoice-pdf-actions"><button type="button" data-invoice-pdf-action="preview">Preview PDF</button><button type="button" data-invoice-pdf-action="save">Save as PDF</button><button type="button" data-invoice-pdf-action="share">Share on WhatsApp</button><button type="button" data-invoice-pdf-action="print">Print</button><button type="button" data-invoice-edit-created>Edit Invoice</button></div>';
-    preview.querySelector('h3').textContent = type + ' #' + number;
+    renderPreviewActions(number, type);
     const createButton = document.querySelector('#b');
     if (createButton) {
       createButton.disabled = false;
@@ -3510,13 +3516,14 @@ document.addEventListener('keydown',event=>{if(event.key==='Escape'&&popover){ev
     if (message) message.textContent = type + ' ' + number + ' created successfully.';
     setStatus('Loading the saved PDF…');
     preview.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    getPdf(activeInvoice).then(() => setStatus('PDF ready. Choose Preview, Save, WhatsApp, Print, or Edit.'))
+    getPdf(activeInvoice).then(() => setStatus('PDF ready. Choose Preview, Save, WhatsApp, Print, or Edit PDF.'))
       .catch(error => setStatus(error && error.message || 'The invoice was created, but its PDF is not available yet.', true));
   };
 
   window.openSavedInvoicePdf = function (number, type, action) {
-    activeInvoice = { number: String(number || ''), type: type || 'Tax Invoice', pdf: null, pdfPromise: null };
-    if (preview) { preview.hidden = false; if (!preview.querySelector('[data-invoice-pdf-status]')) preview.innerHTML = '<h3>Invoice #' + escape(number) + '</h3><p class="invoice-pdf-status" data-invoice-pdf-status role="status"></p>'; }
+    const safeType = type === 'Bill of Supply' ? 'Bill of Supply' : 'Tax Invoice';
+    activeInvoice = { number: String(number || ''), type: safeType, invoice: null, pdf: null, pdfPromise: null };
+    renderPreviewActions(activeInvoice.number, safeType);
     runPdfAction(action || 'preview');
   };
   document.addEventListener('click', event => {
