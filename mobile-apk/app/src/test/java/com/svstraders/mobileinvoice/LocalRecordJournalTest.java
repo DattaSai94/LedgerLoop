@@ -109,4 +109,16 @@ public class LocalRecordJournalTest {
   JSONArray dupActive=new JSONArray().put(header).put(active).put(new JSONArray(active.toString()));
   try{LocalRecordJournal.patch("InvoiceData",new JSONArray().put(header).put(active),dupActive);fail("Duplicate active invoice allowed");}catch(IllegalStateException expected){assertTrue(expected.getMessage().contains("already exists"));}
  }
+ private JSONObject op(String id,Object... patches)throws Exception{JSONArray list=new JSONArray();for(Object patch:patches)list.put(patch);return new JSONObject().put("id",id).put("patches",list);}
+ private JSONArray bills(String... ids)throws Exception{JSONArray rows=new JSONArray().put(new JSONArray().put("Bill ID"));for(String id:ids)rows.put(new JSONArray().put(id));return rows;}
+ @Test public void ledgerOnlySyncWaitsForEarlierChangesItDependsOn()throws Exception{
+  JSONObject linkedBill=op("bill",LocalRecordJournal.patch("Bills",bills(),bills("BILL-1")),LocalRecordJournal.patch("Ledger",ledger(),ledger("BILL-1")));
+  JSONObject billOnly=op("standalone",LocalRecordJournal.patch("Bills",bills(),bills("BILL-9")));
+  JSONArray edited=ledger("BILL-1");edited.getJSONArray(1).put(3,"note");JSONObject sameEntry=op("same",LocalRecordJournal.patch("Ledger",ledger("BILL-1"),edited));
+  JSONArray paid=ledger("PAY");paid.getJSONArray(1).put("BILL-1");JSONObject payment=op("payment",LocalRecordJournal.patch("Ledger",ledger(),paid));
+  JSONObject independent=op("free",LocalRecordJournal.patch("Ledger",ledger(),ledger("OTHER")));
+  assertNull(LocalRecordJournal.nextLedgerOnlyOp(new JSONArray().put(linkedBill).put(sameEntry).put(payment)));
+  assertEquals("free",LocalRecordJournal.nextLedgerOnlyOp(new JSONArray().put(linkedBill).put(sameEntry).put(payment).put(independent)).getString("id"));
+  assertEquals("free",LocalRecordJournal.nextLedgerOnlyOp(new JSONArray().put(billOnly).put(independent)).getString("id"));
+ }
 }

@@ -139,5 +139,9 @@ public class LocalSyncWorkerTest {
   assertEquals("Sync needs review: Review record",LocalSyncWorker.formatBackgroundError(false,new IllegalStateException("Review record")));
   assertEquals("PERMISSION_DENIED: Missing permissions",LocalSyncWorker.formatBackgroundError(false,new IllegalStateException("PERMISSION_DENIED: Missing permissions")));
  }
-
+ @Test public void revisionRaceIsRecognisedThroughWrappedErrorsOnly()throws Exception{
+  assertTrue(LocalSyncWorker.isRevisionRace(new java.util.concurrent.ExecutionException(new IllegalStateException("Records changed on another device. Refresh before retrying."))));
+  assertFalse(LocalSyncWorker.isRevisionRace(new IllegalStateException("Sync needs review: Ledger record A changed on another device.")));
+  assertFalse(LocalSyncWorker.isRevisionRace(new java.io.IOException("Timeout")));
+ }
 }

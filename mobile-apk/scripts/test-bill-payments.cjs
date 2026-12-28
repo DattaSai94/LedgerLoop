@@ -157,3 +157,12 @@ assert.equal(afterPaidPhoto.pictureUrl,'https://drive.google.com/file/d/photo2/v
 assert.equal(run('listBills').find(b=>b.billId===photoBill.billId).paidAmount,400);
 assert.throws(()=>run('updateLedgerEntry',{entryId:photoBill.billId,customer:'FIFO Party',kind:'gave',amount:900,date:'2026-11-22',paymentMode:'Bill'}),/Sales Bills/);
 console.log('PASS FIFO multi-bill auto-adjustment from oldest bill forward & safe multi-bill delete');
+// Editing a note, date or photo must not move an already linked payment to another bill.
+run('saveCustomer',{clientName:'Link Party'});
+const mk=(billNumber,date,price)=>run('saveBill',{billNumber,party:'Link Party',date,items:[{itemName:'Slates',itemQuantity:1,itemPcs:1,itemPrice:price}],syncToLedger:true,pictureData:'data:image/jpeg;base64,AA==',_uploadedPictureUrl:'https://drive.google.com/file/d/link/view'}).billId;
+const older=mk('LK-1','2026-12-01',500),newer=mk('LK-2','2026-12-10',500),paidOn=id=>run('listBills').find(b=>b.billId===id).paidAmount;
+const linked=run('saveLedgerEntry',{customer:'Link Party',kind:'got',amount:300,date:'2026-12-11',billId:newer});
+const edit=(amount,date)=>run('updateLedgerEntry',{entryId:linked.entryId,customer:'Link Party',kind:'got',amount,date,billId:'auto',reference:'note'});
+assert.equal(paidOn(newer),300);edit(300,'2026-12-12');assert.equal(paidOn(newer),300,'Date edit keeps the chosen bill');assert.equal(paidOn(older),0);
+edit(400,'2026-12-12');assert.equal(paidOn(older),400,'A changed amount is allocated from the oldest bill');assert.equal(paidOn(newer),0);
+console.log('PASS payment edits keep their bill unless the amount changes');

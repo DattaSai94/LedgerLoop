@@ -29,3 +29,9 @@ assert.equal(reusedBos75.invoice.fileUrl,'','Reused invoice clears recycled Driv
 assert.equal(state.InvoiceData.filter(r=>r[0]==='BOS-0075'&&r[16]==='Bill of Supply').length,1,'Reused invoice replaces the recycled slot cleanly');
 assert.equal(ctx.LedgerFirestoreEngine.run('listInvoices',[{documentType:'Bill of Supply'}],state).result.filter(r=>r.invoiceNumber==='BOS-0075').length,1);
 console.log('PASS: deleted invoices release their numbers for immediate reuse while active duplicates stay blocked');
+// A reused number can be deleted again; restore returns the newest copy, never a second active one.
+{const E=(m,...a)=>{const o=ctx.LedgerFirestoreEngine.run(m,a,state);for(const c of o.changes)state[c.table]=c.rows;return o.result;};
+E('deleteInvoice','BOS-0075','Bill of Supply');assert.ok(E('listRecycleBin').some(r=>r.invoiceNumber==='BOS-0075'));
+E('restoreInvoice','BOS-0075','Bill of Supply');assert.equal(E('listInvoices',{documentType:'Bill of Supply'}).filter(r=>r.invoiceNumber==='BOS-0075').length,1);
+assert.equal(E('deleteInvoice','BOS-0075','Bill of Supply').recycled,true);assert.equal(E('deleteInvoice','BOS-0075','Bill of Supply').alreadyRecycled,true);
+console.log('PASS: recycled invoices restore and stay single');}

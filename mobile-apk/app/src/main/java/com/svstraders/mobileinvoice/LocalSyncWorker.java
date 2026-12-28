@@ -19,7 +19,7 @@ public final class LocalSyncWorker extends Worker {
  }
  static void schedule(Context context,String uid,boolean appended){
   if(uid==null||uid.isEmpty())return;
-  OneTimeWorkRequest request=new OneTimeWorkRequest.Builder(LocalSyncWorker.class).setInputData(new Data.Builder().putString("uid",uid).putBoolean("refresh",!appended).build()).setConstraints(new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).setBackoffCriteria(BackoffPolicy.EXPONENTIAL,10,TimeUnit.SECONDS).build();
+  OneTimeWorkRequest request=new OneTimeWorkRequest.Builder(LocalSyncWorker.class).setInputData(new Data.Builder().putString("uid",uid).putBoolean("refresh",!appended).build()).setConstraints(new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).setBackoffCriteria(BackoffPolicy.LINEAR,15,TimeUnit.SECONDS).build();
   manager(context).enqueueUniqueWork("ledgerloop-sync-"+uid,appended?ExistingWorkPolicy.APPEND_OR_REPLACE:ExistingWorkPolicy.KEEP,request);
  }
  static Set<String> localPhotoReferences(Object value)throws Exception{
@@ -52,6 +52,10 @@ public final class LocalSyncWorker extends Worker {
  }
  private static Result synchronizeLedgerOnlyLocked(Context context,String uid,java.util.function.BooleanSupplier stopped){
   FirebaseAuth auth=FirebaseAuth.getInstance();if(auth.getCurrentUser()==null)return Result.retry();if(!same(auth,uid))return Result.success();
+  try{return withRaceRetry(stopped,()->pushLedgerOnly(context,auth,uid,stopped));}
+  catch(Exception error){recordBackgroundError(context,uid,hasPendingLedger(context,uid),error);return Result.retry();}
+ }
+ private static Result pushLedgerOnly(Context context,FirebaseAuth auth,String uid,java.util.function.BooleanSupplier stopped)throws Exception{
   try(LocalRecordStore phone=new LocalRecordStore(context)){
    if(phone.journal(uid)==null)return Result.success();FirebaseRecordStore remote=null;boolean pulledOnce=false;
    for(int count=0;count<100&&!stopped.getAsBoolean();count++){
@@ -85,8 +89,17 @@ public final class LocalSyncWorker extends Worker {
     phone.acceptLedgerCloud(uid,new JSONObject().put("tables",confirmed),head.getString("id"));phone.notifyChanged();
     if(phone.nextLedgerHead(uid)==null)return Result.success();
    }
- return phone.nextLedgerHead(uid)==null?Result.success():Result.retry();
-  }catch(Exception error){recordBackgroundError(context,uid,hasPendingLedger(context,uid),error);return Result.retry();}
+   return phone.nextLedgerHead(uid)==null?Result.success():Result.retry();
+  }
+ }
+ // Another device saved between this read and this commit. Nothing was written, so
+ // re-reading and merging the row-level patches again is safe and avoids a visible error.
+ static boolean isRevisionRace(Throwable error){
+  for(Throwable cause=error;cause!=null;cause=cause.getCause()){String text=cause.getMessage();if(text!=null&&(text.contains("Records changed on another device. Refresh")||text.contains("Records changed while loading")))return true;if(cause.getCause()==cause)break;}
+  return false;
+ }
+ private static Result withRaceRetry(java.util.function.BooleanSupplier stopped,java.util.concurrent.Callable<Result> attempt)throws Exception{
+  for(int races=0;;races++)try{return attempt.call();}catch(Exception error){if(races>=3||stopped.getAsBoolean()||!isRevisionRace(error))throw error;Thread.sleep(250L*(races+1));}
  }
  static boolean requiresUserAttention(Throwable error){
   String raw=error==null||error.getMessage()==null?"":error.getMessage().trim();
@@ -113,6 +126,16 @@ public final class LocalSyncWorker extends Worker {
  }
  private static Result synchronizeLocked(Context context,String uid,boolean refresh,java.util.function.BooleanSupplier stopped){
   FirebaseAuth auth=FirebaseAuth.getInstance();if(auth.getCurrentUser()==null)return Result.retry();if(!same(auth,uid))return Result.success();
+  try{return withRaceRetry(stopped,()->pushAll(context,auth,uid,refresh,stopped));}
+  catch(Exception error){
+   boolean hasPending=false;
+   try(LocalRecordStore phone=new LocalRecordStore(context)){hasPending=uid!=null&&phone.head(uid)!=null;}catch(Exception ignored){}
+   recordBackgroundError(context,uid,hasPending,error);
+   return Result.retry();
+  }
+ }
+ private static Result pushAll(Context context,FirebaseAuth auth,String uid,boolean refreshRequested,java.util.function.BooleanSupplier stopped)throws Exception{
+  boolean refresh=refreshRequested;
   try(LocalRecordStore phone=new LocalRecordStore(context)){
    if(phone.journal(uid)==null)return Result.success();FirebaseRecordStore remote=null;
    for(int count=0;count<100&&!stopped.getAsBoolean();count++){
@@ -147,11 +170,6 @@ public final class LocalSyncWorker extends Worker {
     phone.acceptCloud(uid,new JSONObject().put("tables",confirmed),head.getString("id"));phone.notifyChanged();
    }
    return phone.head(uid)==null?Result.success():Result.retry();
-  }catch(Exception error){
-   boolean hasPending=false;
-   try(LocalRecordStore phone=new LocalRecordStore(context)){hasPending=uid!=null&&phone.head(uid)!=null;}catch(Exception ignored){}
-   recordBackgroundError(context,uid,hasPending,error);
-   return Result.retry();
   }
  }
 }

@@ -78,6 +78,26 @@ final class LocalRecordJournal {
         for(int i=0;i<patches.length();i++)if(!LEDGER_TABLES.contains(patches.getJSONObject(i).optString("table")))return false;
         return true;
     }
+    /** A ledger save may overtake unrelated pending work, but never an earlier change to the same record or a bill it pays. */
+    static JSONObject nextLedgerOnlyOp(JSONArray pending)throws Exception{
+        Set<String> waiting=new HashSet<>(),waitingBills=new HashSet<>();
+        for(int i=0;i<pending.length();i++){
+            JSONObject op=pending.getJSONObject(i);JSONArray patches=op.optJSONArray("patches");if(patches==null)continue;
+            boolean ready=isLedgerOnlyOp(op);
+            for(int n=0;ready&&n<patches.length();n++){
+                String table=patches.getJSONObject(n).optString("table");JSONArray edits=patches.getJSONObject(n).getJSONArray("edits");
+                for(int e=0;ready&&e<edits.length();e++){
+                    JSONObject edit=edits.getJSONObject(e);if(waiting.contains(table+"|"+edit.getString("key")))ready=false;
+                    String after=String.valueOf(edit.opt("after"));for(String bill:waitingBills)if(after.contains(bill)){ready=false;break;}
+                }
+            }
+            if(ready)return op;
+            for(int n=0;n<patches.length();n++){
+                String table=patches.getJSONObject(n).optString("table");JSONArray edits=patches.getJSONObject(n).getJSONArray("edits");
+                for(int e=0;e<edits.length();e++){String key=edits.getJSONObject(e).getString("key");waiting.add(table+"|"+key);if("Bills".equals(table)&&!key.isEmpty())waitingBills.add(key);}
+            }
+        }return null;
+    }
     static JSONObject mergeLedgerOnly(JSONObject journal,JSONObject freshLedgerRead,String acknowledged)throws Exception{
         JSONObject next=copy(journal),cloud=next.getJSONObject("cloud"),cloudRevisions=next.getJSONObject("cloudRevisions");
         JSONArray incoming=freshLedgerRead.getJSONArray("tables");Set<String> seen=new HashSet<>();

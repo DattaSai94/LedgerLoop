@@ -16,7 +16,7 @@ function harness(responses={},cacheStore=new Map(),options={}){
  vm.createContext(c);for(const file of ['firestore-engine.js','firestore-rpc.js'])vm.runInContext(fs.readFileSync(path.join(assets,file),'utf8'),c,{filename:file});
  return {c,calls,reload(){c.google.script.run=remote();vm.runInContext(fs.readFileSync(path.join(assets,'firestore-rpc.js'),'utf8'),c);},get state(){return state},call:(method,...args)=>new Promise((resolve,reject)=>c.google.script.run.withSuccessHandler(resolve).withFailureHandler(e=>reject(Error(e.message)))[method](...args)),externalUpdate(table,change){change(state[table]);revisions[table]++;},snapshot(){backup=structuredClone(state);},failCommit(value){failCommit=value},failUpload(value){failUpload=value},failCache(value){failCache=value},holdRead(){let release;readGate=new Promise(resolve=>release=resolve);return ()=>{readGate=null;release();};},holdCommit(){let release;commitGate=new Promise(resolve=>release=resolve);return ()=>{commitGate=null;release();};}};
 }
-test('PDF cache separates Tax and Supply and clears deleted records',async()=>{const h=harness();await h.call('getInvoicePdfBase64','SYNTH-1','Tax Invoice');await h.call('getInvoicePdfBase64','SYNTH-1','Tax Invoice');assert.equal(h.calls.filter(c=>c.method==='prepareFirestoreInvoicePdf').length,1);await h.call('getInvoicePdfBase64','SYNTH-1','Bill of Supply');assert.equal(h.calls.filter(c=>c.method==='prepareFirestoreInvoicePdf').length,2);await h.call('deleteInvoice','SYNTH-1','Bill of Supply');await assert.rejects(h.call('getInvoicePdfBase64','SYNTH-1','Bill of Supply'),/not found/);assert.equal((await h.call('listInvoices',{documentType:'Tax Invoice'})).length,1);assert.equal((await h.call('listRecycleBin')).length,0);});
+test('PDF cache separates Tax and Supply and rejects recycled records',async()=>{const h=harness();await h.call('getInvoicePdfBase64','SYNTH-1','Tax Invoice');await h.call('getInvoicePdfBase64','SYNTH-1','Tax Invoice');assert.equal(h.calls.filter(c=>c.method==='prepareFirestoreInvoicePdf').length,1);await h.call('getInvoicePdfBase64','SYNTH-1','Bill of Supply');assert.equal(h.calls.filter(c=>c.method==='prepareFirestoreInvoicePdf').length,2);await h.call('deleteInvoice','SYNTH-1','Bill of Supply');await assert.rejects(h.call('getInvoicePdfBase64','SYNTH-1','Bill of Supply'),/not found/);assert.equal((await h.call('listInvoices',{documentType:'Tax Invoice'})).length,1);await h.call('restoreInvoice','SYNTH-1','Bill of Supply');await h.call('getInvoicePdfBase64','SYNTH-1','Bill of Supply');assert.equal(h.calls.filter(c=>c.method==='prepareFirestoreInvoicePdf').length,3);});
 test('Image upload precedes atomic linked bill and ledger commit',async()=>{const h=harness();await h.call('saveSettings',{ledgerStandalone:'false'});await h.call('saveLedgerCustomer',{name:'Synthetic Customer',partyType:'Customer'});const saved=await h.call('saveBill',{billNumber:'SYNTH-BILL',party:'Synthetic Customer',date:'2026-10-14',items:[{itemName:'Item',itemQuantity:2,itemPcs:1,itemPrice:5}],pictureData:'synthetic'});const upload=h.calls.findIndex(c=>c.method==='storeFirestorePicture');const commit=h.calls.findIndex((c,i)=>i>upload&&c.method==='commit');assert.ok(commit>upload);assert.deepEqual(h.calls[commit].args.changes.map(c=>c.table).sort(),['Bills','Ledger']);assert.equal((await h.call('getLedger',{customer:'Synthetic Customer'})).summary.closingBalance,10);await h.call('deleteBill',saved.billId);assert.equal((await h.call('getLedger',{customer:'Synthetic Customer'})).summary.closingBalance,0);});
 test('Failed image upload does not write a bill or ledger record',async()=>{const h=harness();await h.call('saveSettings',{ledgerStandalone:'false'});await h.call('saveLedgerCustomer',{name:'Synthetic Customer',partyType:'Customer'});const before=h.calls.filter(c=>c.method==='commit').length;h.failUpload(true);await assert.rejects(h.call('saveBill',{billNumber:'FAIL-UPLOAD',party:'Synthetic Customer',date:'2026-10-19',items:[{itemName:'Book',itemQuantity:1,itemPcs:1,itemPrice:10}],pictureData:'synthetic'}),/Upload failed/);assert.equal(h.calls.filter(c=>c.method==='commit').length,before);});
 test('Backup and export use refreshed Firebase records; restore preview is read-only',async()=>{const h=harness();h.snapshot();await h.call('backupSpreadsheet');await h.call('exportInvoices',{documentType:'Bill of Supply'});assert.ok(h.calls.find(c=>c.method==='backupFirestoreTables').args[0].InvoiceData.length===3);assert.equal(h.calls.find(c=>c.method==='exportFirestoreRows').args[0],'exportInvoices');const commits=h.calls.filter(c=>c.method==='commit').length;await h.call('previewSpreadsheetBackup','synthetic-backup');assert.equal(h.calls.filter(c=>c.method==='commit').length,commits);h.externalUpdate('InvoiceData',rows=>{rows[2][19]=true;rows[2][20]=new Date().toISOString();});await h.call('restoreSpreadsheetBackup','synthetic-backup');assert.equal((await h.call('listRecycleBin')).length,1,'Merge preserves newer recycled status');});
@@ -32,8 +32,8 @@ test('Slow PDF preparation does not block fresh database reads and sync',async()
  assert.equal((await pdf).name,'Invoice_SYNTH-1.pdf');
 });
 test('Delete reloads after archive wait and retains other-device invoice changes',async()=>{
- let h;h=harness({deleteInvoice:()=>{h.externalUpdate('InvoiceData',rows=>{rows[2][2]='Updated on another device';});return {deleted:true,permanent:true};}});
- await h.call('deleteInvoice','SYNTH-1','Tax Invoice');assert.equal(h.state.InvoiceData.some(r=>r[0]==='SYNTH-1'&&r[16]==='Tax Invoice'),false);assert.equal(h.state.InvoiceData.find(r=>r[0]==='SYNTH-1'&&r[16]==='Bill of Supply')[2],'Updated on another device');
+ let h;h=harness({deleteInvoice:()=>{h.externalUpdate('InvoiceData',rows=>{rows[2][2]='Updated on another device';});return {deleted:true};}});
+ await h.call('deleteInvoice','SYNTH-1','Tax Invoice');assert.equal(h.state.InvoiceData[1][19],true);assert.equal(h.state.InvoiceData[2][2],'Updated on another device');
 });
 test('Delete refuses replacement invoice identity after archive wait',async()=>{
  let h;h=harness({deleteInvoice:()=>{h.externalUpdate('InvoiceData',rows=>{rows[1][15]='https://drive.google.com/file/d/replacement/view';});return {deleted:true};}});
@@ -217,12 +217,13 @@ test('Shared photo links are cached on phone across client reloads',async()=>{
  await h.call('prepareLedgerPhotoLinks',saved.entryId);h.reload();await h.call('prepareLedgerPhotoLinks',saved.entryId);assert.equal(h.calls.filter(call=>call.method==='prepareStatementPhotoLinks').length,1);
 });
 
-test('Phone-created invoice can be deleted permanently without an archive request',async()=>{
+test('Phone-created invoice can be recycled and restored without an archive request',async()=>{
  const h=harness({deleteInvoice:()=>({__error:'Offline archive'}),restoreInvoice:()=>({__error:'Offline archive'})},new Map(),{localFirst:true});
  await h.call('saveInvoice',{invoiceNumber:'2026-27/75',invoiceDate:'2026-10-30',clientName:'Synthetic Customer',documentType:'Tax Invoice',quantity:1,rate:10});
- await h.call('deleteInvoice','2026-27/75','Tax Invoice');assert.equal((await h.call('listRecycleBin')).length,0);
+ await h.call('deleteInvoice','2026-27/75','Tax Invoice');assert.equal((await h.call('listRecycleBin')).length,1);
  await assert.rejects(h.call('getInvoicePdfBase64','2026-27/75','Tax Invoice'),/not found/);
- assert.equal((await h.call('listInvoices',{documentType:'Tax Invoice'})).some(r=>r.invoiceNumber==='2026-27/75'),false);
+ await h.call('restoreInvoice','2026-27/75','Tax Invoice');assert.equal((await h.call('listRecycleBin')).length,0);
+ assert.equal((await h.call('getInvoice','2026-27/75','','Tax Invoice')).totalValue,11.8);
  assert.equal(h.calls.filter(call=>call.kind==='remote'&&['deleteInvoice','restoreInvoice'].includes(call.method)).length,0);
 });
 test('Phone-first reads cannot hide a failed administration operation',async()=>{
@@ -408,4 +409,15 @@ test('Offline cloud read/backup listing does not poison phone-first ledgerSyncSt
  assert.equal(h.c.ledgerSyncState.status,'offline');
  await assert.rejects(()=>h.call('listSpreadsheetBackups'),/Internet connection required/);
  assert.equal(h.c.ledgerSyncState.status,'offline','Optional remote call while offline keeps calm offline status instead of locking into error');
+});
+test('Background sync from another device refreshes the open screen once',async()=>{
+ const h=harness({},new Map(),{localFirst:true});let refreshes=0;h.c.refreshAppData=()=>refreshes++;await h.call('listInvoices',{});
+ h.externalUpdate('Ledger',()=>{});const info={localFirst:true,pendingCount:0,error:'',lastSync:Date.now(),recordRevisions:{Ledger:2}};
+ h.c.__localSyncChanged(info);h.c.__localSyncChanged(info);await new Promise(resolve=>setTimeout(resolve,450));assert.equal(refreshes,1);
+});
+test('A manual sync that cannot reach the cloud says so and recovers',async()=>{
+ let syncFailed=true;const h=harness({},new Map(),{localFirst:true,native:{syncNow:()=>({localFirst:true,pendingCount:0,error:'',syncFailed}),syncLedgerOnly:()=>({localFirst:true,pendingCount:0,error:'',busy:false,syncFailed})}});
+ await assert.rejects(h.call('retrySyncConnection'),/Could not reach the cloud/);assert.equal(h.c.ledgerSyncState.status,'error');
+ await assert.rejects(h.call('syncLedgerOnly',{}),/Could not reach the cloud/);
+ syncFailed=false;assert.equal((await h.call('retrySyncConnection')).refreshed,true);assert.notEqual(h.c.ledgerSyncState.status,'error');
 });

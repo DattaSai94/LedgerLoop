@@ -169,9 +169,12 @@ function listRecycleBin() {
 function restoreInvoice(invoiceNumber, documentType) {
   const sheet = ensureInvoiceRecycleColumns_();
   const rows = sheet.getRange(2, 1, Math.max(sheet.getLastRow() - 1, 1), 21).getValues();
-  const index = rows.findIndex(row => String(row[0]).trim() === String(invoiceNumber).trim()
-    && (!documentType || String(row[16] || 'Tax Invoice') === String(documentType))
-    && (row[19] === true || String(row[19]).toLowerCase() === 'true'));
+  // If the same number was deleted more than once, bring back the newest copy.
+  const index = rows.reduce((best, row, i) => {
+    if (String(row[0]).trim() !== String(invoiceNumber).trim() || (documentType && String(row[16] || 'Tax Invoice') !== String(documentType))
+      || !(row[19] === true || String(row[19]).toLowerCase() === 'true')) return best;
+    return best < 0 || (new Date(row[20]).getTime() || 0) >= (new Date(rows[best][20]).getTime() || 0) ? i : best;
+  }, -1);
   const active = rows.find(row => String(row[0]).trim() === String(invoiceNumber).trim() && (!documentType || String(row[16] || 'Tax Invoice') === String(documentType)) && !(row[19] === true || String(row[19]).toLowerCase() === 'true'));
   if (index < 0) {
     if (active) return { restored: true, alreadyRestored: true, invoiceNumber, documentType: active[16] || 'Tax Invoice' };
@@ -1022,8 +1025,15 @@ function updateLedgerEntry(form, overviewFilters) {
   const allocatedBill = allocCol ? String(sheet.getRange(index + 2, allocCol).getValue() || '') : '';
   const rawNextBillId = form.billId !== undefined ? String(form.billId || '').trim() : (allocatedBill.startsWith('[') ? 'auto' : allocatedBill);
   const isFifo = rawNextBillId === 'auto' || (form.autoAllocateBills === true && !rawNextBillId);
+  // Correcting a date, note or photo must not move money between bills. Only a changed
+  // customer, amount or direction is allocated again from the oldest open bill.
+  const keepAllocation = isFifo && form.kind === 'got' && financialsUnchanged && !!allocatedBill;
   let linkedBill = null, fifoAlloc = null, nextBillCell = '';
-  if (form.kind === 'gave') {
+  if (keepAllocation) {
+    const bills = new Map(billRows.map(b => [String(b[0] || '').trim(), String(b[1] || '')]));
+    fifoAlloc = { allocs: parseBillAllocations_(allocatedBill, amount).map(a => ({ billId: a.billId, billNumber: bills.get(a.billId) || '', amount: a.amount })), allocValue: allocatedBill };
+    nextBillCell = allocatedBill;
+  } else if (form.kind === 'gave') {
     if (rawNextBillId && form.billId !== '') throw new Error('An allocated bill payment must remain You Got.');
     nextBillCell = '';
   } else if (isFifo) {
@@ -1358,7 +1368,9 @@ function saveInvoice(form) {
     const normNum = String(n).trim().toLowerCase();
     let targetRow = 0;
     if (editNumber) {
-      const index = existingRows.findIndex(r => String(r[C.invoiceNumber - 1]).trim() === editNumber && String(r[C.documentType - 1] || 'Tax Invoice') === documentType);
+      const isEdited = r => String(r[C.invoiceNumber - 1]).trim() === editNumber && String(r[C.documentType - 1] || 'Tax Invoice') === documentType;
+      const activeIndex = existingRows.findIndex(r => isEdited(r) && !isRecycledInv(r));
+      const index = activeIndex >= 0 ? activeIndex : existingRows.findIndex(isEdited);
       if (normNum !== editNumber.toLowerCase()) {
         const conflictActive = existingRows.some((r, idx) => idx !== index && String(r[C.invoiceNumber - 1]).trim().toLowerCase() === normNum && String(r[C.documentType - 1] || 'Tax Invoice') === documentType && !isRecycledInv(r));
         if (conflictActive) throw new Error('That invoice number already exists. Choose a new number; existing invoices were kept.');
@@ -1409,29 +1421,22 @@ function deleteInvoice(invoiceNumber, documentType) {
   lock.waitLock(30000);
   try {
     const values = sheet.getDataRange().getValues();
-    const matchIndices = [];
+    const recycled = r => r[19] === true || String(r[19] || '').toLowerCase() === 'true';
+    const matches = [];
     for (let i = 1; i < values.length; i++) {
-      const r = values[i];
-      if (String(r[0]).trim().toLowerCase() === target && String(r[16] || 'Tax Invoice') === type) {
-        matchIndices.push(i);
-      }
+      if (String(values[i][0]).trim().toLowerCase() === target && String(values[i][16] || 'Tax Invoice') === type) matches.push(i);
     }
-    if (!matchIndices.length) {
-      return { deleted: true, permanent: true, alreadyDeleted: true, invoiceNumber: String(invoiceNumber).trim(), documentType: type };
+    const active = matches.filter(i => !recycled(values[i]));
+    if (!active.length) {
+      const alreadyRecycled = matches.length > 0;
+      return { deleted: true, recycled: alreadyRecycled, alreadyRecycled, alreadyDeleted: !alreadyRecycled, invoiceNumber: String(invoiceNumber).trim(), documentType: type };
     }
-    const deletedNumber = values[matchIndices[0]][0];
-    let fileCleanupPending = false;
-    for (let k = matchIndices.length - 1; k >= 0; k--) {
-      const idx = matchIndices[k];
-      const fileUrl = String(values[idx][15] || '');
-      const fileId = (fileUrl.match(/(?:\/d\/|[?&]id=)([-\w]+)/) || [])[1];
-      if (fileId && typeof DriveApp !== 'undefined') {
-        try { DriveApp.getFileById(fileId).setTrashed(true); } catch (err) { fileCleanupPending = true; }
-      }
-      sheet.deleteRow(idx + 1);
-    }
+    // Keep the row and its PDF so the invoice can be restored. saveInvoice and the
+    // next-number functions already ignore recycled rows, so the number is free to reuse.
+    const deletedAt = new Date();
+    active.forEach(i => sheet.getRange(i + 1, 20, 1, 2).setValues([[true, deletedAt]]));
     SpreadsheetApp.flush();
-    return { deleted: true, permanent: true, recycled: false, fileCleanupPending, invoiceNumber: deletedNumber, documentType: type };
+    return { deleted: true, recycled: true, invoiceNumber: values[active[0]][0], documentType: type };
   } finally {
     lock.releaseLock();
   }

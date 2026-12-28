@@ -3,6 +3,7 @@
  const remoteRunner=google.script.run, pending=new Map(),names=['InvoiceData','Customers','Ledger','Ledger Parties','Bills','Settings'];let activated=localStorage.getItem('firestoreWorkspaceActive')==='1';const pdfCache=new Map();let counter=0,state=null,revisions={},loadedAt=0,forceRead=false,queue=Promise.resolve(),activeAction=null,lastFailure=null;
  const localFirst=typeof AndroidBridge.isLocalFirstEnabled==='function'&&AndroidBridge.isLocalFirstEnabled()===true;let phoneSync={pendingCount:0,error:''};window.__localFirst=localFirst;
  function phoneInfo(info){if(!localFirst)return;phoneSync={...phoneSync,...info};window.__firestorePendingCount=phoneSync.pendingCount||0;}
+ const SYNC_FAILED='Could not reach the cloud. Your records are safe on this phone and will sync when the connection returns.';
  const changedRevisions=new Map();let invalidationVersion=0;
  function hasChangedTables(){return [...changedRevisions].some(([table,revision])=>revision>(revisions[table]||0));}
  // Only immutable, prepared I/O may leave the workspace queue. Mutations stay serialized.
@@ -52,12 +53,13 @@
    if(['getBackupHealth','checkSavedBackup','checkPhoneBackup'].includes(method)){if(!localFirst)throw Error('Phone backup verification requires the Android app.');return native(method==='getBackupHealth'?'backupHealth':method,{backup:args[0]});}
    if(method==='savePhoneBackup'){await load();return native('phoneBackupSave',{});}
    if(['previewPhoneBackup','restorePhoneBackup'].includes(method)){await load(true);const backup=await native('phoneBackupRead',{backup:args[0]}),computed=LedgerFirestoreEngine.run(method==='restorePhoneBackup'?'restoreFirebaseBackup':'previewFirebaseBackup',[backup.tables],state);if(method==='restorePhoneBackup'){await native('phoneBackupMedia',{key:backup.key});await commit(computed.changes);}return {...computed.result,createdAt:backup.createdAt,pictureCount:backup.pictureCount};}
-   if(method==='retrySyncConnection'){if(localFirst){const st=await native('syncNow',{});phoneInfo(st);if(st?.error)throw Error(st.error);return {refreshed:true,savedOnPhone:true};}state=null;loadedAt=0;await load(true);return {refreshed:true};}
+   if(method==='retrySyncConnection'){if(localFirst){const st=await native('syncNow',{});phoneInfo(st);if(st?.error)throw Error(st.error);if(st?.syncFailed)throw Error(SYNC_FAILED);return {refreshed:true,savedOnPhone:true};}state=null;loadedAt=0;await load(true);return {refreshed:true};}
    if(method==='syncLedgerOnly'){
      if(localFirst){
        const st=await native('syncLedgerOnly',{});phoneInfo(st);
        if(st?.busy)throw Error('Sync is already running; wait a moment and try again.');
        if(st?.error)throw Error(st.error);
+       if(st?.syncFailed)throw Error(SYNC_FAILED);
        await load(true,['Ledger','Ledger Parties'],true);
        const filters=args?.[0]&&typeof args[0]==='object'?args[0]:{},snap=LedgerFirestoreEngine.run('getLedgerSnapshot',[filters],state).result;
        return {refreshed:true,syncedLedgerOnly:true,savedOnPhone:true,parties:snap.parties,overview:snap.overview,filters:snap.filters,ledgerSync:snap};
@@ -213,7 +215,7 @@
    };
  }});}
  google.script.run=runner();
- let phoneRefreshTimer;window.__localSyncChanged=info=>{const changed=JSON.stringify(phoneSync.recordRevisions)!==JSON.stringify(info.recordRevisions);phoneInfo(info);if(!activeAction)successStatus('background');if(changed){const newer=[];for(const [table,rev] of Object.entries(info.recordRevisions||{})){const n=Number(rev);if(names.includes(table)&&Number.isSafeInteger(n)&&n>(revisions[table]||0)){changedRevisions.set(table,n);newer.push([table,n]);}}if(!Object.keys(info.recordRevisions||{}).length){loadedAt=0;forceRead=true;}invalidationVersion++;clearTimeout(phoneRefreshTimer);phoneRefreshTimer=setTimeout(()=>{if(window.dispatchEvent&&window.CustomEvent)window.dispatchEvent(new CustomEvent('phone-records-updated'));if(newer.length)newer.forEach(([t,r])=>window.__firestoreChanged(t,r));else if(!Object.keys(info.recordRevisions||{}).length)window.__firestoreChanged();},150);}};
+ let phoneRefreshTimer;window.__localSyncChanged=info=>{const changed=JSON.stringify(phoneSync.recordRevisions)!==JSON.stringify(info.recordRevisions);phoneInfo(info);if(!activeAction)successStatus('background');if(changed){const newer=[];for(const [table,rev] of Object.entries(info.recordRevisions||{})){const n=Number(rev);if(names.includes(table)&&Number.isSafeInteger(n)&&n>(revisions[table]||0)){changedRevisions.set(table,n);newer.push([table,n]);}}if(!Object.keys(info.recordRevisions||{}).length){loadedAt=0;forceRead=true;}invalidationVersion++;clearTimeout(phoneRefreshTimer);phoneRefreshTimer=setTimeout(()=>{if(window.dispatchEvent&&window.CustomEvent)window.dispatchEvent(new CustomEvent('phone-records-updated'));if(newer.length)scheduleUiRefresh();else if(!Object.keys(info.recordRevisions||{}).length)window.__firestoreChanged();},150);}};
  window.refreshFirestoreData=()=>{loadedAt=0;forceRead=true;invalidationVersion++;};
  let updateTimer,updateVersion=0;
  window.__firestoreChanged=(table,revision)=>{
@@ -221,6 +223,10 @@
      if(revision<=Math.max(revisions[table]||0,changedRevisions.get(table)||0))return;
      changedRevisions.set(table,revision);
    }else{loadedAt=0;forceRead=true;invalidationVersion++;}
+   scheduleUiRefresh();
+ };
+ // Phone sync has already recorded its new revisions, so it refreshes the open screen directly.
+ function scheduleUiRefresh(){
    const version=++updateVersion;clearTimeout(updateTimer);
    updateTimer=setTimeout(async()=>{
      // An own-write listener can arrive before its acknowledgement. Compare after it settles.
@@ -230,5 +236,5 @@
      window.refreshAppData?.('firestore');
      if(!document.querySelector('#ledgerPage')?.hidden&&!document.querySelector('#ledgerEntryForm:not([hidden])'))(window.refreshLedgerView||(()=>document.querySelector('#ledgerRefresh')?.click()))();
    },120);
- };
+ }
 })();

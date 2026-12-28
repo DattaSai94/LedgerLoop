@@ -186,9 +186,9 @@ public final class MainActivity extends Activity {
     private void createApp() {
         com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(getApplicationContext());
         WindowCompat.setDecorFitsSystemWindows(getWindow(), true);
-        getWindow().setStatusBarColor(0xFFF4F7FB);
-        getWindow().setNavigationBarColor(0xFFF4F7FB);
-        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+        getWindow().setStatusBarColor(0xFF1E2358);
+        getWindow().setNavigationBarColor(0xFFFFFFFF);
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
 
         // Several screens load independent lists/totals on entry. A small pool
         // prevents one slow Apps Script call from holding every other screen open.
@@ -205,14 +205,14 @@ public final class MainActivity extends Activity {
                 .build();
 
         FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(0xFFF4F7FB);
+        root.setBackgroundColor(0xFFFFFFFF);
         ViewCompat.setOnApplyWindowInsetsListener(root, (view, windowInsets) -> {
             Insets bars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars());
             view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
             return windowInsets;
         });
         webView = new WebView(this);
-        webView.setBackgroundColor(0xFFF4F7FB);
+        webView.setBackgroundColor(0xFFFFFFFF);
         progressBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progressBar.setIndeterminate(false);
         progressBar.setMax(100);
@@ -462,16 +462,17 @@ public final class MainActivity extends Activity {
         if(operation.equals("phoneBackupSave")){requestPhoneBackupSave(uid);return new JSONObject().put("saveRequested",true);}
         if(operation.equals("phoneBackupRead")){selectedPhoneBackup=PhoneBackup.validate(uid,request.getJSONObject("backup"));selectedPhoneBackupUid=uid;selectedPhoneBackupGeneration=accountGeneration;selectedPhoneBackupKey=java.util.UUID.randomUUID().toString();return new JSONObject().put("tables",selectedPhoneBackup.getJSONObject("tables")).put("createdAt",selectedPhoneBackup.getLong("createdAt")).put("pictureCount",selectedPhoneBackup.getJSONArray("pictures").length()).put("key",selectedPhoneBackupKey);}
         if(operation.equals("phoneBackupMedia")){if(selectedPhoneBackup==null||!uid.equals(selectedPhoneBackupUid)||selectedPhoneBackupGeneration!=accountGeneration||!request.getString("key").equals(selectedPhoneBackupKey))throw new IllegalStateException("Choose this account's phone backup again.");phoneRecords.restoreBackupPictures(uid,selectedPhoneBackup);selectedPhoneBackup=null;return new JSONObject().put("restored",true);}
-        if(operation.equals("syncNow")){androidx.work.ListenableWorker.Result syncResult=LocalSyncWorker.synchronize(getApplicationContext(),uid,true,()->isDestroyed()||Thread.currentThread().isInterrupted());if(syncResult instanceof androidx.work.ListenableWorker.Result.Retry||phoneRecords.status(uid).optInt("pendingCount")>0){try{LocalSyncWorker.schedule(getApplicationContext(),uid,false);}catch(Exception|LinkageError ignored){}}return phoneRecords.status(uid);}
+        if(operation.equals("syncNow")){boolean alreadyRunning=LocalSyncWorker.isRunning(uid);androidx.work.ListenableWorker.Result syncResult=LocalSyncWorker.synchronize(getApplicationContext(),uid,true,()->isDestroyed()||Thread.currentThread().isInterrupted());if(syncResult instanceof androidx.work.ListenableWorker.Result.Retry||phoneRecords.status(uid).optInt("pendingCount")>0){try{LocalSyncWorker.schedule(getApplicationContext(),uid,false);}catch(Exception|LinkageError ignored){}}return phoneRecords.status(uid).put("syncFailed",!alreadyRunning&&syncResult instanceof androidx.work.ListenableWorker.Result.Retry);}
         if(operation.equals("syncLedgerOnly")){
             if(phoneRecords.journal(uid)==null){
                 JSONObject bootstrap=new JSONObject().put("tables",new JSONArray(LocalRecordJournal.TABLES)).put("expectedUid",uid).put("cacheOnly",true);JSONObject read;
                 try{read=new FirebaseRecordStore(firebaseAuth).execute("read",bootstrap.toString());}catch(Exception unavailable){bootstrap.remove("cacheOnly");read=new FirebaseRecordStore(firebaseAuth).execute("read",bootstrap.toString());}
                 if(firebaseAuth.getCurrentUser()==null||!uid.equals(firebaseAuth.getCurrentUser().getUid()))throw new IllegalStateException("Account changed; phone data was kept.");phoneRecords.initialize(uid,read);
             }
+            boolean alreadyRunning=LocalSyncWorker.isRunning(uid);
             androidx.work.ListenableWorker.Result syncResult=LocalSyncWorker.synchronizeLedgerOnly(getApplicationContext(),uid,()->isDestroyed()||Thread.currentThread().isInterrupted());
-            boolean busy=syncResult instanceof androidx.work.ListenableWorker.Result.Retry;JSONObject status=phoneRecords.status(uid);
-            return status.put("syncedLedgerOnly",!busy&&status.optString("error").isEmpty()).put("busy",busy);
+            boolean retry=syncResult instanceof androidx.work.ListenableWorker.Result.Retry,busy=retry&&alreadyRunning;JSONObject status=phoneRecords.status(uid);
+            return status.put("syncedLedgerOnly",!retry&&status.optString("error").isEmpty()).put("busy",busy).put("syncFailed",retry&&!busy);
         }
         if(operation.equals("stagePicture"))return new JSONObject().put("url",phoneRecords.stagePicture(uid,request));
         if(operation.equals("localPictureGet")){JSONObject value=phoneRecords.picture(uid,request.getString("url"));return value==null?new JSONObject():new JSONObject().put("data",value.getJSONObject("form").getString("pictureData"));}
@@ -546,10 +547,10 @@ public final class MainActivity extends Activity {
         @JavascriptInterface
         public void setAppThemeMode(boolean dark) {
             runOnUiThread(()->{
-                int color=dark?0xff000000:0xfff4f7fb;
-                getWindow().setStatusBarColor(color);getWindow().setNavigationBarColor(color);
+                int color=dark?0xff000000:0xffffffff;
+                getWindow().setStatusBarColor(dark?color:0xff1e2358);getWindow().setNavigationBarColor(color);
                 View decor=getWindow().getDecorView();int flags=decor.getSystemUiVisibility();
-                int lightFlags=View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                int lightFlags=View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;flags&=~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
                 decor.setSystemUiVisibility(dark?(flags&~lightFlags):(flags|lightFlags));
                 if(webView!=null){webView.setBackgroundColor(color);if(webView.getParent() instanceof View)((View)webView.getParent()).setBackgroundColor(color);}
             });
