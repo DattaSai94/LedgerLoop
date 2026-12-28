@@ -1790,6 +1790,15 @@ public final class MainActivity extends Activity {
         }
         if (requestCode == FILE_CHOOSER_REQUEST && fileChooserCallback != null) {
             Uri[] results = WebChromeClient.FileChooserParams.parseResult(resultCode, data);
+            if ((results == null || results.length == 0) && resultCode == RESULT_OK && data != null) {
+                Uri single = data.getData();
+                if (single != null) {
+                    results = new Uri[]{ single };
+                } else if (data.getClipData() != null && data.getClipData().getItemCount() > 0) {
+                    Uri clipUri = data.getClipData().getItemAt(0).getUri();
+                    if (clipUri != null) results = new Uri[]{ clipUri };
+                }
+            }
             if ((results == null || results.length == 0) && resultCode == RESULT_OK && pendingCameraUri != null) {
                 try (android.content.res.AssetFileDescriptor afd = getContentResolver().openAssetFileDescriptor(pendingCameraUri, "r")) {
                     if (afd != null && afd.getLength() != 0) results = new Uri[]{ pendingCameraUri };

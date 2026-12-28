@@ -164,7 +164,11 @@
   html:not(#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k):not([data-ui-theme=dark]) body .statement-entry-amount.got,html:not(#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k):not([data-ui-theme=dark]) body .statement-entry-amount.got *{color:#0a6b50!important}
   html:not(#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k) body .statement-bottom{padding:10px 20px calc(10px + env(safe-area-inset-bottom))!important;gap:10px!important;box-shadow:none!important}
 /* ---- entry sheet ---- */
-  html:not(#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k) body #ledgerEntrySheet{border-radius:14px 14px 0 0!important;box-shadow:none!important}
+  html:not(#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k) body #ledgerEntrySheet{border-radius:14px 14px 0 0!important;box-shadow:none!important;max-height:92dvh!important;scroll-padding-top:68px!important}
+  html:not(#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k) body #ledgerEntrySheet .entry-sheet-heading{position:sticky!important;top:0!important;z-index:4!important;padding:12px 0 8px!important;margin:-12px 0 10px!important;background:#fff!important;border-bottom:1px solid #e3e5ee!important}
+  html:not(#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k)[data-ui-theme=dark] body #ledgerEntrySheet .entry-sheet-heading{background:#17201d!important;border-bottom-color:#273631!important}
+  html:not(#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k) body #ledgerEntrySheet .entry-sheet-footer{position:sticky!important;bottom:0!important;z-index:4!important;padding:10px 0 4px!important;background:#fff!important;border-top:1px solid #eef2ef!important}
+  html:not(#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k)[data-ui-theme=dark] body #ledgerEntrySheet .entry-sheet-footer{background:#17201d!important;border-top-color:#273631!important}
   html:not(#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k) body #ledgerEntryTitle{font-size:18px!important;font-weight:700!important}
   html:not(#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k):not([data-ui-theme=dark]) body #ledgerEntrySheet[data-kind=got] #ledgerEntryTitle{color:#0a6b50!important}
   html:not(#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k#k):not([data-ui-theme=dark]) body #ledgerEntrySheet[data-kind=gave] #ledgerEntryTitle{color:#a83e12!important}
