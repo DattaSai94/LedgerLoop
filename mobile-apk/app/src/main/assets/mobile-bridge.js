@@ -256,7 +256,7 @@
       event.preventDefault();
       if (!window.AndroidBridge || typeof window.AndroidBridge.reconnect !== 'function') {
         const status = document.querySelector('#accountReconnectStatus');
-        if (status) status.textContent = 'Google sign-in is available in the LedgerLoop Android app.';
+        if (status) status.textContent = 'Google sign-in is available in the LedgerMate Android app.';
         return;
       }
       reconnect.disabled = true;
