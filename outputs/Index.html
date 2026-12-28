@@ -6505,6 +6505,302 @@ html body #ledgerReportDialog #ledgerReportPhotos{width:18px!important;min-width
 })();
 
 </script>
+<script>
+(function(){
+  'use strict';
+  var main=document.querySelector('main'), home=document.querySelector('#homePage');
+  if(!main||!home) return;
+  if(document.getElementById('lmInsightsStyle')) return;
+
+  /* ---------- styles (runtime-injected; palette matches the app, themes with it) ---------- */
+  var CSS=''+
+  '#insightsPage{--lm-in:#17834f;--lm-out:#c52b45;--lm-neutral:#343c96;--lm-ink:#1e3552;--lm-muted:#6b7a90}'+
+  '[data-ui-theme=dark] #insightsPage{--lm-in:#42c98a;--lm-out:#ff6b81;--lm-neutral:#8ac2ff;--lm-ink:#e8edf6;--lm-muted:#9fb0c6}'+
+  '#insightsPage .lm-title{margin:4px 0 2px;font-size:19px}'+
+  '#insightsPage .lm-status{font-size:11px;color:var(--lm-muted);margin:2px 0 0;min-height:14px}'+
+  '#insightsPage .lm-kpi{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}'+
+  '#insightsPage .lm-tile{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:12px;background:var(--ll-pale,#e6e8f8);border:1px solid var(--ll-line,#d8e3f1)}'+
+  '#insightsPage .lm-tile-label{font-size:11px;color:var(--lm-muted)}'+
+  '#insightsPage .lm-tile-value{font-size:18px;font-weight:700;color:var(--lm-ink);font-variant-numeric:tabular-nums}'+
+  '#insightsPage .lm-tile-sub{font-size:10px;color:var(--lm-muted)}'+
+  '#insightsPage .lm-tile.is-in .lm-tile-value{color:var(--lm-in)}'+
+  '#insightsPage .lm-tile.is-out .lm-tile-value{color:var(--lm-out)}'+
+  '#insightsPage .lm-tile.is-neutral .lm-tile-value{color:var(--lm-neutral)}'+
+  '#insightsPage .lm-card{margin:14px 0}'+
+  '#insightsPage .lm-card h3{font-size:13px;margin:0 0 6px;color:var(--lm-ink);display:flex;align-items:baseline;gap:6px}'+
+  '#insightsPage .lm-card h3 small{font-weight:400;font-size:10px;color:var(--lm-muted);text-transform:uppercase;letter-spacing:.04em}'+
+  '#insightsPage .lm-svg{width:100%;height:auto;display:block}'+
+  '#insightsPage .lm-axis{stroke:var(--ll-line,#d8e3f1);stroke-width:1}'+
+  '#insightsPage .lm-bar-in{fill:var(--lm-in);background:var(--lm-in)}'+
+  '#insightsPage .lm-bar-out{fill:var(--lm-out);background:var(--lm-out)}'+
+  '#insightsPage .lm-bar-neutral{fill:var(--lm-neutral);background:var(--lm-neutral)}'+
+  '#insightsPage .lm-xlabel{fill:var(--lm-muted);font-size:10px}'+
+  '#insightsPage .lm-rlabel{fill:var(--lm-ink);font-size:11px}'+
+  '#insightsPage .lm-rvalue{fill:var(--lm-ink);font-size:11px;font-weight:600}'+
+  '#insightsPage .lm-legend{display:flex;gap:14px;flex-wrap:wrap;font-size:11px;color:var(--lm-muted);margin-top:4px}'+
+  '#insightsPage .lm-hint{font-size:10px;color:var(--lm-muted);margin:5px 0 0}'+
+  '#insightsPage .lm-sw{display:inline-block;width:10px;height:10px;border-radius:3px;vertical-align:middle;margin-right:4px}'+
+  '#insightsPage .lm-empty{font-size:12px;color:var(--lm-muted);padding:8px 0;margin:0}'+
+  '#insightsPage .lm-table{margin-top:6px}'+
+  '#insightsPage .lm-table summary{color:var(--lm-neutral);cursor:pointer;font-size:11px;padding:2px 0}'+
+  '#insightsPage .lm-table table{width:100%;border-collapse:collapse;margin-top:4px;font-size:12px}'+
+  '#insightsPage .lm-table td{padding:3px 6px;border-bottom:1px solid var(--ll-line,#eef2f8);color:var(--lm-ink)}'+
+  '#insightsPage .lm-table .lm-num{text-align:right;font-variant-numeric:tabular-nums}'+
+  '.lm-entry{display:flex;align-items:center;gap:10px;width:100%;margin-top:10px;padding:12px 14px;border-radius:14px;border:1px solid var(--ll-line,#d8e3f1);background:linear-gradient(135deg,rgba(52,60,150,.08),rgba(226,189,112,.14));text-align:left;cursor:pointer}'+
+  '.lm-entry-ic{font-size:22px;line-height:1}'+
+  '.lm-entry-tx{display:flex;flex-direction:column;flex:1}'+
+  '.lm-entry-tx strong{font-size:14px;color:var(--ll-blue-ink,#1e3552)}'+
+  '.lm-entry-tx small{font-size:11px;color:#6b7a90}'+
+  '.lm-entry-go{color:var(--ll-blue,#343c96);font-size:18px}'+
+  '[data-ui-theme=dark] .lm-entry-tx strong{color:#e8edf6}';
+  var styleEl=document.createElement('style'); styleEl.id='lmInsightsStyle'; styleEl.textContent=CSS; document.head.appendChild(styleEl);
+
+  /* ---------- helpers ---------- */
+  function rupee(n){
+    var v=Math.round(Number(n)||0);
+    var neg=v<0; v=Math.abs(v);
+    var s=v.toLocaleString('en-IN');
+    return (neg?'-\u20B9':'\u20B9')+s;
+  }
+  function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
+  function monthKey(d){ return String(d||'').slice(0,7); }
+  function monthLabel(key){
+    var p=String(key).split('-'); if(p.length<2) return key;
+    var names=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    var m=parseInt(p[1],10); return (names[m-1]||p[1])+" '"+String(p[0]).slice(2);
+  }
+  function lastMonths(n){
+    var out=[], d=new Date(); d.setDate(1);
+    for(var i=n-1;i>=0;i--){ var t=new Date(d.getFullYear(),d.getMonth()-i,1); out.push(t.getFullYear()+'-'+('0'+(t.getMonth()+1)).slice(-2)); }
+    return out;
+  }
+
+  /* ---------- SVG chart builders (inline, no external libs) ---------- */
+  /* Grouped vertical bars: money in vs out per month. */
+  function chartCashflow(months){
+    var W=340,H=170, padL=8,padR=8,padT=14,padB=26, plotW=W-padL-padR, plotH=H-padT-padB;
+    var max=0; months.forEach(function(m){ max=Math.max(max,m.in,m.out); });
+    if(max<=0) max=1;
+    var groups=months.length, gap=10, gw=(plotW-gap*(groups-1))/groups, bw=Math.min((gw-4)/2,22);
+    var s='<svg viewBox="0 0 '+W+' '+H+'" class="lm-svg" role="img" aria-label="Monthly cash in and out for the last '+groups+' months" preserveAspectRatio="xMidYMid meet">';
+    s+='<line x1="'+padL+'" y1="'+(padT+plotH)+'" x2="'+(W-padR)+'" y2="'+(padT+plotH)+'" class="lm-axis"/>';
+    months.forEach(function(m,i){
+      var gx=padL+i*(gw+gap)+(gw-(bw*2+4))/2;
+      var hi=Math.round(plotH*m.in/max), ho=Math.round(plotH*m.out/max);
+      var yi=padT+plotH-hi, yo=padT+plotH-ho;
+      if(m.in>0){ s+='<rect x="'+gx.toFixed(1)+'" y="'+yi+'" width="'+bw.toFixed(1)+'" height="'+hi+'" rx="3" class="lm-bar-in"><title>'+monthLabel(m.key)+' \u2191 in '+rupee(m.in)+'</title></rect>'; }
+      if(m.out>0){ s+='<rect x="'+(gx+bw+4).toFixed(1)+'" y="'+yo+'" width="'+bw.toFixed(1)+'" height="'+ho+'" rx="3" class="lm-bar-out"><title>'+monthLabel(m.key)+' \u2193 out '+rupee(m.out)+'</title></rect>'; }
+      s+='<text x="'+(gx+bw+2).toFixed(1)+'" y="'+(padT+plotH+16)+'" class="lm-xlabel" text-anchor="middle">'+monthLabel(m.key)+'</text>';
+    });
+    s+='</svg>';
+    return s;
+  }
+
+  /* Horizontal bar list: label + value, colored per row. */
+  function chartHBars(rows, opts){
+    opts=opts||{};
+    var W=340, rowH=30, padT=4, padB=4, labelW=120, valW=84, barMaxW=W-labelW-valW-8;
+    var H=padT+padB+rows.length*rowH;
+    var max=0; rows.forEach(function(r){ max=Math.max(max,Math.abs(r.value)); });
+    if(max<=0) max=1;
+    var s='<svg viewBox="0 0 '+W+' '+H+'" class="lm-svg" role="img" aria-label="'+esc(opts.aria||'bar chart')+'" preserveAspectRatio="xMidYMid meet">';
+    rows.forEach(function(r,i){
+      var y=padT+i*rowH, cy=y+rowH/2;
+      var bw=Math.max(2,Math.round(barMaxW*Math.abs(r.value)/max));
+      var cls=r.cls||'lm-bar-neutral';
+      s+='<text x="0" y="'+(cy+4)+'" class="lm-rlabel">'+esc(r.label)+'</text>';
+      s+='<rect x="'+labelW+'" y="'+(cy-8)+'" width="'+bw+'" height="16" rx="4" class="'+cls+'"><title>'+esc(r.label)+' '+rupee(r.value)+'</title></rect>';
+      s+='<text x="'+W+'" y="'+(cy+4)+'" class="lm-rvalue" text-anchor="end">'+rupee(r.value)+'</text>';
+    });
+    s+='</svg>';
+    return s;
+  }
+
+  /* Paired bar: receivable vs payable split. */
+  function chartSplit(receivable, payable){
+    var W=340,H=92, padL=8,padR=8, valW=84, barMaxW=W-padL-padR-valW;
+    var max=Math.max(receivable,payable,1);
+    var s='<svg viewBox="0 0 '+W+' '+H+'" class="lm-svg" role="img" aria-label="Receivable '+rupee(receivable)+' versus payable '+rupee(payable)+'" preserveAspectRatio="xMidYMid meet">';
+    var rows=[{lab:'\u2191 To collect',val:receivable,cls:'lm-bar-in'},{lab:'\u2193 To pay',val:payable,cls:'lm-bar-out'}];
+    rows.forEach(function(r,i){
+      var y=12+i*40;
+      var bw=Math.max(2,Math.round(barMaxW*r.val/max));
+      s+='<text x="'+padL+'" y="'+(y-2)+'" class="lm-rlabel">'+r.lab+'</text>';
+      s+='<rect x="'+padL+'" y="'+y+'" width="'+bw+'" height="16" rx="4" class="'+r.cls+'"><title>'+r.lab+' '+rupee(r.val)+'</title></rect>';
+      s+='<text x="'+(W-padR)+'" y="'+(y+13)+'" class="lm-rvalue" text-anchor="end">'+rupee(r.val)+'</text>';
+    });
+    s+='</svg>';
+    return s;
+  }
+
+  function emptyNote(msg){ return '<p class="lm-empty">'+esc(msg)+'</p>'; }
+
+  /* ---------- data loading (works deployed and in local/demo mode) ---------- */
+  function liveRun(method,args){
+    return new Promise(function(res){
+      try{ google.script.run.withSuccessHandler(res).withFailureHandler(function(){res(null);})[method](args); }
+      catch(e){ res(null); }
+    });
+  }
+  function loadData(){
+    if(window.google && google.script && google.script.run){
+      return Promise.all([liveRun('getLedgerOverview',{}), liveRun('getCashbook',{})]).then(function(r){
+        var ov=Array.isArray(r[0])?r[0]:[];
+        var cb=r[1]&&typeof r[1]==='object'?r[1]:{entries:[],summary:{}};
+        var parties=ov.map(function(p){ return {name:p.name, balance:Number(p.balance)||0}; });
+        var cashEntries=Array.isArray(cb.entries)?cb.entries.map(function(e){ return {date:e.date, kind:e.kind, amount:Number(e.amount)||0, category:e.category||'General'}; }):[];
+        var cashBalance=cb.summary?Number(cb.summary.balance)||0:0;
+        return {parties:parties, cash:cashEntries, cashBalance:cashBalance, live:true};
+      });
+    }
+    var parties=[], cash=[], cashBalance=0;
+    try{
+      var entries=JSON.parse(localStorage.getItem('mobileInvoiceLedgerEntries')||'[]');
+      var byParty={};
+      (Array.isArray(entries)?entries:[]).forEach(function(e){
+        var k=String(e.customer||''); if(!k) return;
+        byParty[k]=(byParty[k]||0)+(e.kind==='got'?-1:1)*(Number(e.amount)||0);
+      });
+      parties=Object.keys(byParty).map(function(k){ return {name:k, balance:byParty[k]}; });
+    }catch(_){ }
+    try{
+      var cbArr=JSON.parse(localStorage.getItem('llDemoCashbook')||'[]');
+      (Array.isArray(cbArr)?cbArr:[]).forEach(function(e){
+        cash.push({date:e.date, kind:e.kind==='in'?'in':'out', amount:Number(e.amount)||0, category:e.category||'General'});
+        cashBalance+=(e.kind==='in'?1:-1)*(Number(e.amount)||0);
+      });
+    }catch(_){ }
+    return Promise.resolve({parties:parties, cash:cash, cashBalance:cashBalance, live:false});
+  }
+
+  /* ---------- compute view model ---------- */
+  function compute(data){
+    var receivable=0, payable=0;
+    data.parties.forEach(function(p){ if(p.balance>0) receivable+=p.balance; else if(p.balance<0) payable+=-p.balance; });
+    var top=data.parties.slice().sort(function(a,b){ return Math.abs(b.balance)-Math.abs(a.balance); })
+      .filter(function(p){ return Math.abs(p.balance)>=1; }).slice(0,6)
+      .map(function(p){ return {label:p.name, value:p.balance, cls:p.balance>=0?'lm-bar-in':'lm-bar-out'}; });
+
+    var win=lastMonths(6), inByM={}, outByM={};
+    win.forEach(function(k){ inByM[k]=0; outByM[k]=0; });
+    var catSpend={};
+    data.cash.forEach(function(e){
+      var k=monthKey(e.date), inWindow=(k in inByM);
+      if(e.kind==='in'){ if(inWindow) inByM[k]+=e.amount; }
+      else {
+        if(inWindow) outByM[k]+=e.amount;
+        if(inWindow){ var c=e.category||'General'; catSpend[c]=(catSpend[c]||0)+e.amount; }
+      }
+    });
+    var months=win.map(function(k){ return {key:k, in:inByM[k], out:outByM[k]}; });
+    var cats=Object.keys(catSpend).map(function(c){ return {label:c, value:catSpend[c], cls:'lm-bar-neutral'}; })
+      .sort(function(a,b){ return b.value-a.value; }).slice(0,6);
+
+    var periodIn=0, periodOut=0; months.forEach(function(m){ periodIn+=m.in; periodOut+=m.out; });
+
+    return {
+      receivable:receivable, payable:payable, net:receivable-payable,
+      cashBalance:data.cashBalance, top:top, months:months, cats:cats,
+      periodIn:periodIn, periodOut:periodOut,
+      hasLedger:data.parties.length>0, hasCash:data.cash.length>0, live:data.live
+    };
+  }
+
+  /* ---------- render ---------- */
+  function tile(label, value, cls, sub){
+    return '<div class="lm-tile '+cls+'"><span class="lm-tile-label">'+esc(label)+'</span>'+
+      '<strong class="lm-tile-value">'+rupee(value)+'</strong>'+
+      (sub?'<span class="lm-tile-sub">'+esc(sub)+'</span>':'')+'</div>';
+  }
+  function tableBlock(title, rows){
+    if(!rows.length) return '';
+    var body=rows.map(function(r){ return '<tr><td>'+esc(r[0])+'</td><td class="lm-num">'+esc(r[1])+'</td></tr>'; }).join('');
+    return '<details class="lm-table"><summary>'+esc(title)+'</summary><table><tbody>'+body+'</tbody></table></details>';
+  }
+
+  function render(m){
+    var partyN=m.top.length;
+    var kpi=page.querySelector('#lmKpi');
+    kpi.innerHTML=
+      tile('To collect', m.receivable, 'is-in', (m.receivable>0?'customers owe you':'all settled')) +
+      tile('To pay', m.payable, 'is-out', (m.payable>0?'you owe suppliers':'all settled')) +
+      tile('Net position', m.net, (m.net>=0?'is-in':'is-out'), 'receivable \u2212 payable') +
+      tile('Cash in hand', m.cashBalance, 'is-neutral', 'cashbook balance');
+
+    var splitWrap=page.querySelector('#lmSplit');
+    if(m.receivable>0||m.payable>0){ splitWrap.innerHTML=chartSplit(m.receivable,m.payable); }
+    else { splitWrap.innerHTML=emptyNote('No outstanding balances yet. Add ledger entries to see what you are owed and what you owe.'); }
+
+    var flowWrap=page.querySelector('#lmFlow');
+    if(m.periodIn>0||m.periodOut>0){
+      flowWrap.innerHTML=chartCashflow(m.months)+
+        '<div class="lm-legend"><span><i class="lm-sw lm-bar-in"></i>Money in \u00B7 '+rupee(m.periodIn)+'</span><span><i class="lm-sw lm-bar-out"></i>Money out \u00B7 '+rupee(m.periodOut)+'</span></div>'+
+        tableBlock('Show monthly figures', m.months.map(function(x){ return [monthLabel(x.key), rupee(x.in)+' in / '+rupee(x.out)+' out']; }));
+    } else { flowWrap.innerHTML=emptyNote('No cash in/out recorded in the last 6 months. Add Cashbook entries to see your monthly trend.'); }
+
+    var topWrap=page.querySelector('#lmTop');
+    if(partyN){
+      topWrap.innerHTML=chartHBars(m.top,{aria:'Top outstanding balances by party'})+
+        '<p class="lm-hint"><i class="lm-sw lm-bar-in"></i>they owe you \u00A0 <i class="lm-sw lm-bar-out"></i>you owe them</p>'+
+        tableBlock('Show all figures', m.top.map(function(x){ return [x.label, rupee(x.value)]; }));
+    } else { topWrap.innerHTML=emptyNote('No party balances yet.'); }
+
+    var catWrap=page.querySelector('#lmCats');
+    if(m.cats.length){
+      catWrap.innerHTML=chartHBars(m.cats,{aria:'Spending by category, last 6 months'})+
+        tableBlock('Show all figures', m.cats.map(function(x){ return [x.label, rupee(x.value)]; }));
+    } else { catWrap.innerHTML=emptyNote('No categorised spending in the last 6 months.'); }
+
+    page.querySelector('#lmStatus').textContent = m.live ? '' : 'Preview data from this browser. Sign in to the app for your live figures.';
+  }
+
+  function refresh(){
+    page.querySelector('#lmStatus').textContent='Loading your figures\u2026';
+    loadData().then(compute).then(render).catch(function(err){
+      page.querySelector('#lmStatus').textContent='Could not load analytics: '+((err&&err.message)||'please try again.');
+    });
+  }
+
+  /* ---------- page DOM ---------- */
+  var page=document.createElement('div');
+  page.id='insightsPage'; page.className='card'; page.hidden=true;
+  page.innerHTML=
+    '<button type="button" id="insightsBack" class="lm-back">\u2190 Back</button>'+
+    '<h2 class="lm-title">Business Analytics</h2>'+
+    '<p id="lmStatus" role="status" class="lm-status"></p>'+
+    '<div id="lmKpi" class="lm-kpi"></div>'+
+    '<section class="lm-card"><h3>Receivables &amp; payables <small>current</small></h3><div id="lmSplit"></div></section>'+
+    '<section class="lm-card"><h3>Cash flow <small>last 6 months</small></h3><div id="lmFlow"></div></section>'+
+    '<section class="lm-card"><h3>Top outstanding balances <small>current</small></h3><div id="lmTop"></div></section>'+
+    '<section class="lm-card"><h3>Spending by category <small>last 6 months</small></h3><div id="lmCats"></div></section>';
+  main.appendChild(page);
+
+  /* ---------- entry point on home ---------- */
+  var entry=document.createElement('button');
+  entry.id='goInsights'; entry.type='button'; entry.className='lm-entry';
+  entry.innerHTML='<span class="lm-entry-ic" aria-hidden="true">\uD83D\uDCCA</span><span class="lm-entry-tx"><strong>Business Analytics</strong><small>Receivables, cash flow &amp; trends</small></span><span class="lm-entry-go" aria-hidden="true">\u2192</span>';
+  home.appendChild(entry);
+
+  /* ---------- navigation ---------- */
+  function closeInsights(){ page.hidden=true; }
+  function openInsights(){
+    home.hidden=true;
+    ['#customerPage','#generatePage','#historyPage','#dashboardPage'].forEach(function(sel){ var x=document.querySelector(sel); if(x) x.hidden=true; });
+    page.hidden=false;
+    if(window.scrollTo) window.scrollTo(0,0);
+    refresh();
+  }
+  entry.onclick=openInsights;
+  page.querySelector('#insightsBack').onclick=function(){ page.hidden=true; home.hidden=false; };
+  var tabs=document.querySelectorAll('[data-shell-tab]');
+  for(var i=0;i<tabs.length;i++){ tabs[i].addEventListener('click', closeInsights); }
+  ['goGenerate','goAddCustomer','goHistory','goDashboard','homeFromCustomer','homeFromGenerate','homeFromHistory','homeFromDashboard'].forEach(function(id){
+    var x=document.querySelector('#'+id); if(x) x.addEventListener('click', closeInsights);
+  });
+  window.addEventListener('sales-bill-saved', function(){ if(!page.hidden) refresh(); });
+})();
+
+</script>
 </body>
 </html>
 
