@@ -16,7 +16,7 @@ const T = { invoiceNumber: 'D4', invoiceDate: 'F4', clientName: 'A10:C10',
 function doGet() {
   return ContentService.createTextOutput(JSON.stringify({
     ok: true,
-    service: 'LedgerLoop Mobile API',
+    service: 'LedgerMate Mobile API',
     statementPhotoLinksVersion: 1
   })).setMimeType(ContentService.MimeType.JSON);
 }
@@ -1340,8 +1340,8 @@ function backupSpreadsheet() {
       }
     });
   }
-  let info = backupSpreadsheet.getSheetByName('LedgerLoop Backup Info');
-  if (!info) info = backupSpreadsheet.insertSheet('LedgerLoop Backup Info');
+  let info = backupSpreadsheet.getSheetByName('LedgerMate Backup Info');
+  if (!info) info = backupSpreadsheet.insertSheet('LedgerMate Backup Info');
   info.clear();
   const properties = tenantProperties_().getProperties();
   const settingSnapshot = {};
@@ -1350,7 +1350,7 @@ function backupSpreadsheet() {
   });
   info.getRange(1, 1, 2, 4).setValues([
     ['Backup Type', 'Source Spreadsheet', 'Backed Up At', 'Business Settings JSON'],
-    ['LedgerLoop spreadsheet backup', source.getName(), backedUpAt, JSON.stringify(settingSnapshot)]
+    ['LedgerMate spreadsheet backup', source.getName(), backedUpAt, JSON.stringify(settingSnapshot)]
   ]);
   info.getRange(1, 5, 2, 2).setValues([['Photo Copies', 'Photos Not Copied'], [photoCopies, photoWarnings.length]]);
   info.hideSheet();
@@ -1451,7 +1451,7 @@ function buildSpreadsheetRestorePreview_(backupSpreadsheet) {
 
 function previewSpreadsheetBackup(backupId) {
   const validated = getValidatedSpreadsheetBackup_(backupId);
-  return { backup: validated.metadata, sheets: buildSpreadsheetRestorePreview_(validated.spreadsheet), settingsAvailable: !!validated.spreadsheet.getSheetByName('LedgerLoop Backup Info') };
+  return { backup: validated.metadata, sheets: buildSpreadsheetRestorePreview_(validated.spreadsheet), settingsAvailable: !!validated.spreadsheet.getSheetByName('LedgerMate Backup Info') };
 }
 
 function restoreSpreadsheetBackup(backupId) {
@@ -1481,7 +1481,7 @@ function restoreSpreadsheetBackup(backupId) {
       restored.push({ sheet: definition.name, restored: plan.missing, enriched: plan.enriched });
     });
     // Restore business settings only where the current account has no saved value.
-    const info = sourceSpreadsheet.getSheetByName('LedgerLoop Backup Info');
+    const info = sourceSpreadsheet.getSheetByName('LedgerMate Backup Info');
     let restoredSettings = 0;
     if (info && info.getLastRow() > 1) {
       const json = String(info.getRange(2, 4).getValue() || '');
@@ -2547,11 +2547,11 @@ function doPost(e) {
     // Authentication is checked before dispatch, including for read operations.
     if (!claims || !claims.email) throw new Error('Google sign-in could not be verified.');
     const primaryEmail=String(PropertiesService.getScriptProperties().getProperty('MOBILE_ALLOWED_EMAIL')||'').trim().toLowerCase();
-    if(String(claims.email).trim().toLowerCase()!==primaryEmail && request.workspaceVersion!==1)throw new Error('Update LedgerLoop to use a separate account workspace.');
+    if(String(claims.email).trim().toLowerCase()!==primaryEmail && request.workspaceVersion!==1)throw new Error('Update LedgerMate to use a separate account workspace.');
     mobileTenant_ = resolveMobileTenant_(claims);mobileTenant_.uid=String(claims.sub||'');
     const active=PropertiesService.getScriptProperties().getProperty('firebaseActive:'+mobileTenant_.key)==='true';
     const records=['getNextInvoiceNumber','getNextBillOfSupplyNumber','getCustomers','saveCustomer','deleteCustomer','listInvoices','listRecycleBin','restoreInvoice','permanentlyDeleteInvoice','emptyRecycleBin','getDashboard','getWorkspaceSearch','getHomeActivity','getDayBook','getSalesReportSummary','getCustomerAgeing','getCustomerReconciliation','getLedger','listLedgerCustomers','getLedgerOverview','getLedgerSnapshot','saveLedgerCustomer','setLedgerCustomerHidden','deleteLedgerCustomer','mergeLedgerCustomers','importLedgerCustomers','saveLedgerEntry','deleteLedgerEntry','updateLedgerEntry','getCashbook','saveCashbookEntry','deleteCashbookEntry','listBills','saveBill','deleteBill','syncBillsToLedger','getBillPayments','saveBillPayment','getUnallocatedBillPayments','setBillPaymentAllocation','syncLedgerBillPayments','saveInvoice','deleteInvoice','restoreSpreadsheetBackup'];
-    if(active&&records.indexOf(method)>=0&&request.dataBackend!=='firestore')throw new Error('This account now uses Firebase. Install LedgerLoop 4.55 or newer on every device.');
+    if(active&&records.indexOf(method)>=0&&request.dataBackend!=='firestore')throw new Error('This account now uses Firebase. Install LedgerMate 4.55 or newer on every device.');
     if(method==='getAccountInfo')recordMobileSignIn_(claims);
     return mobileJson_({ ok: true, result: handler.apply(null, args) });
   } catch (error) {
@@ -2705,8 +2705,8 @@ function resolveMobileTenant_(claims){
  const registry='tenantWorkspace:'+key;let saved=properties.getProperty(registry);if(saved){const workspace=JSON.parse(saved);if(firebaseUid)properties.setProperty('tenantUid:'+firebaseUid,JSON.stringify({...workspace,accountKey:key}));return Object.assign(workspace,{email,key,legacy:false});}
  const lock=LockService.getScriptLock();lock.waitLock(30000);let createdSheet=null,folder=null;
  try{saved=properties.getProperty(registry);if(saved)return Object.assign(JSON.parse(saved),{email,key,legacy:false});
- folder=DriveApp.createFolder('LedgerLoop Workspace '+key.slice(0,12));
- createdSheet=SpreadsheetApp.create('LedgerLoop Business '+key.slice(0,12));
+ folder=DriveApp.createFolder('LedgerMate Workspace '+key.slice(0,12));
+ createdSheet=SpreadsheetApp.create('LedgerMate Business '+key.slice(0,12));
  const source=SpreadsheetApp.openById(MASTER_TEMPLATE_ID).getSheetByName(TEMPLATE_SHEET_NAME);if(!source)throw new Error('Invoice template is unavailable.');
  const template=source.copyTo(createdSheet).setName(TEMPLATE_SHEET_NAME);
  template.getRange('A3:C9').clearContent();Object.keys(T).forEach(k=>template.getRange(T[k]).clearContent());
@@ -2764,7 +2764,7 @@ function prepareStatementPhotoLinks(urls){
  try{
   const folders=folder.getFoldersByName('Statement photo links'),shared=folders.hasNext()?folders.next():folder.createFolder('Statement photo links');
   const links=originals.map(original=>{
-   const name='Statement_Photo_'+original.getId()+'_'+original.getLastUpdated().getTime(),marker='LedgerLoop statement photo | '+folderId+' | '+original.getId(),files=shared.getFilesByName(name);let copy=null;
+   const name='Statement_Photo_'+original.getId()+'_'+original.getLastUpdated().getTime(),marker='LedgerMate statement photo | '+folderId+' | '+original.getId(),files=shared.getFilesByName(name);let copy=null;
    while(files.hasNext()){const candidate=files.next();if(!candidate.isTrashed()&&candidate.getDescription()===marker&&candidate.getSize()===original.getSize()&&candidate.getMimeType()===original.getMimeType()){copy=candidate;break;}}
    const created=!copy;
    try{
@@ -2796,7 +2796,7 @@ function verifyCompleteBackup_(ss,tables) {
     if(!expected.length)return;const width=Math.max(1,...expected.map(row=>row.length)),actual=sheet.getRange(1,1,expected.length,width).getValues();
     expected.forEach((row,r)=>{for(let c=0;c<width;c++){const want=canonical(row[c]),got=canonical(actual[r][c]);if(got!==want&&got!==canonical(safeFirestoreCell_(row[c]??'')))throw new Error('New backup data verification failed. Older backups were kept.');}});
   });
-  const info=ss.getSheetByName('LedgerLoop Backup Info');if(!info||JSON.stringify(JSON.parse(String(info.getRange(2,4).getValue())))!==JSON.stringify(Object.fromEntries(tables.Settings)))throw new Error('Backup settings verification failed. Older backups were kept.');
+  const info=ss.getSheetByName('LedgerMate Backup Info');if(!info||JSON.stringify(JSON.parse(String(info.getRange(2,4).getValue())))!==JSON.stringify(Object.fromEntries(tables.Settings)))throw new Error('Backup settings verification failed. Older backups were kept.');
 }
 function rotateCompleteBackups_(created,source,folder) {
   let removed=0,retained=0;const prefix=source.getName()+' Backup ',files=folder.getFiles();
@@ -2804,8 +2804,8 @@ function rotateCompleteBackups_(created,source,folder) {
     const file=files.next();if(file.getId()===created.getId()||file.getId()===source.getId()||file.isTrashed()||file.getMimeType()!=='application/vnd.google-apps.spreadsheet'||file.getName().indexOf(prefix)!==0||!/^\d{8}_\d{6}$/.test(file.getName().slice(prefix.length)))continue;
     try{
       if(file.getDateCreated().getTime()>=created.getDateCreated().getTime())continue;
-      const ss=SpreadsheetApp.openById(file.getId()),info=ss.getSheetByName('LedgerLoop Backup Info');
-      if(!info||String(info.getRange(2,1).getValue())!=='LedgerLoop spreadsheet backup'||String(info.getRange(2,2).getValue())!==source.getName())continue;
+      const ss=SpreadsheetApp.openById(file.getId()),info=ss.getSheetByName('LedgerMate Backup Info');
+      if(!info||String(info.getRange(2,1).getValue())!=='LedgerMate spreadsheet backup'||String(info.getRange(2,2).getValue())!==source.getName())continue;
       const owner=String(info.getRange(2,7).getValue()||'');if(owner!==source.getId())continue;
       file.setTrashed(true);removed++;
     }catch(error){retained++;}
@@ -2816,7 +2816,7 @@ function backupFirestoreTables(tables){
  const lock=LockService.getScriptLock();lock.waitLock(30000);try{
  validateFirestoreTables_(tables);const source=DriveApp.getFileById(tenantSpreadsheetId_()),folder=getTargetFolder_(),copy=source.makeCopy(source.getName()+' Backup '+Utilities.formatDate(new Date(),Session.getScriptTimeZone(),'yyyyMMdd_HHmmss'),folder),ss=SpreadsheetApp.openById(copy.getId());
  ['InvoiceData','Customers','Ledger','Ledger Parties','Bills'].forEach(name=>{const rows=tables[name],sheet=ss.getSheetByName(name)||ss.insertSheet(name);sheet.clearContents();if(rows.length){const width=Math.max(1,...rows.map(row=>row.length));sheet.getRange(1,1,rows.length,width).setValues(rows.map(row=>Array.from({length:width},(_,i)=>safeFirestoreCell_(row[i]??''))));}});
- const info=ss.getSheetByName('LedgerLoop Backup Info')||ss.insertSheet('LedgerLoop Backup Info');info.clear();info.getRange(1,1,2,4).setValues([['Backup Type','Source Spreadsheet','Backed Up At','Business Settings JSON'],['LedgerLoop spreadsheet backup',source.getName(),new Date().toISOString(),JSON.stringify(Object.fromEntries(tables.Settings))]]);info.getRange(1,7,2,1).setValues([['Source Spreadsheet ID'],[tenantSpreadsheetId_()]]);info.hideSheet();SpreadsheetApp.flush();
+ const info=ss.getSheetByName('LedgerMate Backup Info')||ss.insertSheet('LedgerMate Backup Info');info.clear();info.getRange(1,1,2,4).setValues([['Backup Type','Source Spreadsheet','Backed Up At','Business Settings JSON'],['LedgerMate spreadsheet backup',source.getName(),new Date().toISOString(),JSON.stringify(Object.fromEntries(tables.Settings))]]);info.getRange(1,7,2,1).setValues([['Source Spreadsheet ID'],[tenantSpreadsheetId_()]]);info.hideSheet();SpreadsheetApp.flush();
  verifyCompleteBackup_(ss,tables);const rotation=rotateCompleteBackups_(copy,source,folder);return {...rotation,verified:true,name:copy.getName(),url:copy.getUrl(),backedUpAt:new Date().toISOString(),sourceName:source.getName()};}finally{lock.releaseLock();}
 }
 function exportFirestoreRows(method,filters,tables){
@@ -2824,12 +2824,12 @@ function exportFirestoreRows(method,filters,tables){
  if(method==='exportInvoices'){headers=['Document Type','Invoice Number','Invoice Date','Customer','Address','Mobile','GSTIN','City','State','Quantity','Rate','Taxable Amount','Non-taxable Amount','GST 18%','Total Value','PDF Link'];rows=tables.InvoiceData.slice(1).filter(r=>r[0]&&r[19]!==true&&String(r[19]).toLowerCase()!=='true'&&(!filters.documentType||r[16]===filters.documentType)&&(!filters.fromDate||date(r[1])>=filters.fromDate)&&(!filters.toDate||date(r[1])<=filters.toDate)&&(!filters.customer||String(r[2]).toLowerCase().includes(String(filters.customer).toLowerCase()))).map(r=>[r[16]||'Tax Invoice',r[0],date(r[1]),r[2],r[3],r[4],r[5],r[6],r[7],r[8],r[9],r[10],r[18],r[11],r[12],r[15]]);}
  else if(method==='exportLedger'){headers=['Entry ID','Date','Party','Transaction','You Gave','You Got','Invoice No.','Reference'];rows=tables.Ledger.slice(1).filter(r=>r[0]&&(!filters.customer||String(r[2]).toLowerCase()===String(filters.customer).toLowerCase())&&(!filters.fromDate||date(r[1])>=filters.fromDate)&&(!filters.toDate||date(r[1])<=filters.toDate)).map(r=>[r[0],date(r[1]),r[2],r[3],r[4],r[5],r[6],r[8]]);}
  else throw new Error('Invalid export.');
- const temp=SpreadsheetApp.create('LedgerLoop Firebase Export'),sheet=temp.getSheets()[0];sheet.getRange(1,1,1,headers.length).setValues([headers]);if(rows.length)sheet.getRange(2,1,rows.length,headers.length).setValues(rows.map(row=>row.map(value=>safeFirestoreCell_(value??''))));SpreadsheetApp.flush();
- const blob=UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/'+temp.getId()+'/export?mimeType=application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',{headers:{Authorization:'Bearer '+ScriptApp.getOAuthToken()}}).getBlob().setName('LedgerLoop_'+method+'.xlsx'),file=getTargetFolder_().createFile(blob);DriveApp.getFileById(temp.getId()).setTrashed(true);return {name:file.getName(),url:file.getUrl(),downloadUrl:'https://drive.google.com/uc?export=download&id='+file.getId(),count:rows.length};
+ const temp=SpreadsheetApp.create('LedgerMate Firebase Export'),sheet=temp.getSheets()[0];sheet.getRange(1,1,1,headers.length).setValues([headers]);if(rows.length)sheet.getRange(2,1,rows.length,headers.length).setValues(rows.map(row=>row.map(value=>safeFirestoreCell_(value??''))));SpreadsheetApp.flush();
+ const blob=UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/'+temp.getId()+'/export?mimeType=application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',{headers:{Authorization:'Bearer '+ScriptApp.getOAuthToken()}}).getBlob().setName('LedgerMate_'+method+'.xlsx'),file=getTargetFolder_().createFile(blob);DriveApp.getFileById(temp.getId()).setTrashed(true);return {name:file.getName(),url:file.getUrl(),downloadUrl:'https://drive.google.com/uc?export=download&id='+file.getId(),count:rows.length};
 }
 
 function readFirestoreBackup(id){
- const backup=getValidatedSpreadsheetBackup_(id),ss=backup.spreadsheet,tables={};['InvoiceData','Customers','Ledger','Ledger Parties','Bills'].forEach(name=>{const sheet=ss.getSheetByName(name);tables[name]=sheet&&sheet.getLastRow()?sheet.getRange(1,1,sheet.getLastRow(),sheet.getLastColumn()).getValues():[];});const info=ss.getSheetByName('LedgerLoop Backup Info');tables.Settings=info&&info.getLastRow()>1?Object.entries(JSON.parse(String(info.getRange(2,4).getValue()||'{}'))):[];return {metadata:backup.metadata,tables};
+ const backup=getValidatedSpreadsheetBackup_(id),ss=backup.spreadsheet,tables={};['InvoiceData','Customers','Ledger','Ledger Parties','Bills'].forEach(name=>{const sheet=ss.getSheetByName(name);tables[name]=sheet&&sheet.getLastRow()?sheet.getRange(1,1,sheet.getLastRow(),sheet.getLastColumn()).getValues():[];});const info=ss.getSheetByName('LedgerMate Backup Info');tables.Settings=info&&info.getLastRow()>1?Object.entries(JSON.parse(String(info.getRange(2,4).getValue()||'{}'))):[];return {metadata:backup.metadata,tables};
 }
 
 function safeFirestoreCell_(value){return typeof value==='string'&&/^[=+\-@]/.test(value)?"'"+value:value;}

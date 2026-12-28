@@ -1,4 +1,4 @@
-// LedgerLoop themed ledger preview and interaction checks with synthetic data only.
+// LedgerMate themed ledger preview and interaction checks with synthetic data only.
 const fs=require('node:fs'),path=require('node:path');
 const base=fs.readFileSync(path.join(__dirname,'test-report-ui.cjs'),'utf8');
 const start=base.indexOf("await page.goto('https://ledgerloop.test/')");
@@ -19,7 +19,7 @@ assert.equal(await page.locator('#statementEntries .statement-entry-title:visibl
 assert.equal(await page.locator('.statement-entry-title.is-bill-description').isVisible(),false,'Bill item details stay out of the statement card');assert.equal(await page.locator('[data-statement-picture]').count(),1,'Bill photo remains accessible');assert.equal(await page.evaluate(()=>state.Ledger.find(row=>row[0]===receiptEntryId)[state.Ledger[0].indexOf('Description')]),'Bill INV-108 · Synthetic items (Qty 3, PCS 80, Price 32)','Original description remains saved');
 assert.equal(await page.locator('.statement-options .statement-reminder').count(),1,'Collection reminder remains available in filters');
 assert.equal(await page.locator('.statement-flow-summary').isVisible(),false,'The marked totals row is removed from the statement');
-assert.equal(await page.locator('.ledger-native-theme .statement-brand-line').textContent(),'LedgerLoopAccount ledger');
+assert.equal(await page.locator('.ledger-native-theme .statement-brand-line').textContent(),'LedgerMateAccount ledger');
 assert.equal(await page.locator('.statement-entry').first().evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(' ').length),3,'Details, Gave and Got use separate columns');
 assert.equal(await page.locator('.statement-columns span').nth(1).isVisible(),false,'No copied three-column table headings');
 for(const width of [320,390,768]){
@@ -43,6 +43,6 @@ await form.locator('[name=amount]').fill('12500');await form.locator('button[typ
 await page.waitForFunction(()=>document.querySelector('#statementBalance').textContent.includes('9,350'));assert.equal(await page.evaluate(()=>state.Ledger.filter(row=>row[0]===receiptEntryId).length),1);assert.ok(await page.evaluate(()=>state.Ledger.find(row=>row[0]===receiptEntryId)[9].startsWith('data:image/jpeg')),'Editing retains the receipt');
 for(const width of [320,390,768]){await page.setViewportSize({width,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'No horizontal overflow '+width);assert.equal(await page.locator('#statementGave').evaluate(e=>e.getBoundingClientRect().bottom<=innerHeight),true,'Gave button remains fully visible '+width);}
 await page.locator('[data-transaction-edit="'+id+'"]').click();await details.waitFor({state:'visible'});await page.locator('#entryDetailsDelete').click();await details.waitFor({state:'hidden'});await page.waitForFunction(()=>state.Ledger.length===3);await page.locator('#statementBack').click();assert.equal(await page.locator('#ledgerPage').evaluate(e=>e.classList.contains('ledger-detail-open')),false);
-assert.deepEqual(errors,[]);console.log('PASS: LedgerLoop theme/activity rows/reminder, details, nested Back, single-entry PDF payload, edit/receipt retention, delete, visible footer and 320–768px layouts');
+assert.deepEqual(errors,[]);console.log('PASS: LedgerMate theme/activity rows/reminder, details, nested Back, single-entry PDF payload, edit/receipt retention, delete, visible footer and 320–768px layouts');
 }finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});`;
 eval(base.slice(0,start)+suite);

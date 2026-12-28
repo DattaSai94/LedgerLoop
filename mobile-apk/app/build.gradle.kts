@@ -4,11 +4,11 @@ plugins {
 }
 
 android {
-    namespace = "com.svstraders.mobileinvoice"
+    namespace = "com.ledgermate.app"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.svstraders.mobileinvoice"
+        applicationId = "com.ledgermate.app"
         minSdk = 26
         targetSdk = 35
         versionCode = 146

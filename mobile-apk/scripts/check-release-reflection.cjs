@@ -15,4 +15,4 @@ function constructor(className,signature){
  console.log('PASS: final APK retains reflected constructor '+className+'.'+signature);
 }
 constructor('androidx.work.impl.WorkDatabase_Impl','<init>()V');
-constructor('com.svstraders.mobileinvoice.LocalSyncWorker','<init>(Landroid/content/Context;Landroidx/work/WorkerParameters;)V');
+constructor('com.ledgermate.app.LocalSyncWorker','<init>(Landroid/content/Context;Landroidx/work/WorkerParameters;)V');

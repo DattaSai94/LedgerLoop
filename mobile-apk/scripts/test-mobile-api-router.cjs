@@ -106,7 +106,7 @@ test('API GET health check returns JSON without requiring an Index.html file', (
   const api = createApi();
   const response = api.doGet();
   assert.equal(response.mimeType, 'application/json');
-  assert.deepEqual(JSON.parse(response.text), { ok: true, service: 'LedgerLoop Mobile API', statementPhotoLinksVersion: 1 });
+  assert.deepEqual(JSON.parse(response.text), { ok: true, service: 'LedgerMate Mobile API', statementPhotoLinksVersion: 1 });
 });
 
 test('deleting a ledger party with history hides it and preserves all entries', () => {
@@ -729,7 +729,7 @@ test('Admin directory is restricted and reports actual verified signed-in identi
 test('Router rejects outdated other-account clients and clears account context after every request',()=>{
  const {context:c}=tenantTestContext();c.verifyMobileIdToken_=()=>({email:'a@example.com'});
  const invoke=(version,args=[])=>JSON.parse(c.doPost({postData:{contents:JSON.stringify({idToken:'verified',method:'getSettings',args,workspaceVersion:version})}}).text);
- assert.match(invoke(undefined).error,/Update LedgerLoop/);assert.equal(invoke(1,[{email:'owner@example.com',spreadsheetId:'master'}]).result.businessName,'Your business');assert.equal(vm.runInContext('mobileTenant_',c),null);
+ assert.match(invoke(undefined).error,/Update LedgerMate/);assert.equal(invoke(1,[{email:'owner@example.com',spreadsheetId:'master'}]).result.businessName,'Your business');assert.equal(vm.runInContext('mobileTenant_',c),null);
 });
 
 test('Admin blocks and reallows accounts without deleting their records',()=>{
