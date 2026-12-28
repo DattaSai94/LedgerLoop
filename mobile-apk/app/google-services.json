@@ -7,9 +7,46 @@
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:674609073282:android:b317e8ed202574c309f89b",
+        "mobilesdk_app_id": "1:674609073282:android:a4fb2a476c74ef5a09f89b",
         "android_client_info": {
           "package_name": "com.ledgermate.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "674609073282-di1dhb9prv8agee7gsr4t4mpekeu4fmq.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.ledgermate.app",
+            "certificate_hash": "c2a307e94bb5a4a3d502f5df70ed910f1a4ec916"
+          }
+        },
+        {
+          "client_id": "674609073282-bee1l5pprgs4eu662vsgvlt7s6vlq9pe.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCF0CfnUdGe2yhp6Tv_7ke9cdLjF8bOsgo"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "674609073282-bee1l5pprgs4eu662vsgvlt7s6vlq9pe.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:674609073282:android:b317e8ed202574c309f89b",
+        "android_client_info": {
+          "package_name": "com.svstraders.mobileinvoice"
         }
       },
       "oauth_client": [
@@ -17,7 +54,7 @@
           "client_id": "674609073282-deqm6p91pri2sogt6h3nkglkvtqosuui.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
-            "package_name": "com.ledgermate.app",
+            "package_name": "com.svstraders.mobileinvoice",
             "certificate_hash": "c2a307e94bb5a4a3d502f5df70ed910f1a4ec916"
           }
         },
